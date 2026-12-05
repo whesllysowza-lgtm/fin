@@ -198,12 +198,13 @@ function getExpenseValueForCategory(expense: string, entries: Entry[], weslyInvo
   }
   return entries.filter((entry) => entry.person === selectedPerson && entry.expense === expense).reduce((sum, entry) => sum + entry.value, 0);
 }
-function calculatePaidExpenseTotal(month: string, expenses: string[], entries: Entry[], weslyInvoiceEntries: InvoiceEntry[], selectedPerson: string, paidExpenses: Record<string, boolean>) {
-  return displayedExpenseCategories(expenses).reduce((sum, expense) => (
-    isPaidExpense(paidExpenses, month, expense)
-      ? sum + getExpenseValueForCategory(expense, entries, weslyInvoiceEntries, selectedPerson)
-      : sum
-  ), 0);
+function calculateSelectedExpenseTotal(entries: Entry[], weslyInvoiceEntries: InvoiceEntry[], selectedPerson: string) {
+  const isWesly = normalizedLabel(selectedPerson) === "WESLY";
+  const currentEntriesTotal = entries
+    .filter((entry) => !isWesly || !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense))
+    .reduce((sum, entry) => sum + entry.value, 0);
+  const invoiceTotal = isWesly ? weslyInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0) : 0;
+  return currentEntriesTotal + invoiceTotal;
 }
 function entryFingerprint(entry: Entry) {
   return JSON.stringify([entry.id, normalizedLabel(entry.person), normalizedLabel(entry.origin), normalizedLabel(entry.expense), entry.value, entry.purchaseDate || ""]);
@@ -917,8 +918,8 @@ export default function Home() {
     : selectedEntries.filter((entry) => isCardOrigin(entry.origin)).reduce((sum, entry) => sum + entry.value, 0), [selectedPerson, selectedEntries, weslyInvoiceEntries]);
   const invoiceTotal = useMemo(() => currentInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0), [currentInvoiceEntries]);
   const selectedSalary = isSalaryPerson ? summary.salary : 0;
-  const paidExpenseTotal = useMemo(() => calculatePaidExpenseTotal(currentMonth, visibleExpenses, selectedEntries, weslyInvoiceEntries, selectedPerson, paidExpenses), [currentMonth, visibleExpenses, selectedEntries, weslyInvoiceEntries, selectedPerson, paidExpenses]);
-  const leftover = isSalaryPerson ? selectedSalary - paidExpenseTotal : 0;
+  const totalSelectedExpenses = useMemo(() => calculateSelectedExpenseTotal(selectedEntries, weslyInvoiceEntries, selectedPerson), [selectedEntries, weslyInvoiceEntries, selectedPerson]);
+  const leftover = isSalaryPerson ? selectedSalary - totalSelectedExpenses : 0;
   const selectPerson = (name: string) => setSelectedPerson(name);
 
   const filteredEntries = useMemo(() => {
@@ -1832,8 +1833,8 @@ return <section className="categories-view"><div className="section-title"><span
 
 function ExpenseListView({ month, salary, entries, weslyInvoiceEntries, selectedPerson, expenses, paidExpenses, onTogglePaid }: { month: string; salary: number; entries: Entry[]; weslyInvoiceEntries: InvoiceEntry[]; selectedPerson: string; expenses: string[]; paidExpenses: Record<string, boolean>; onTogglePaid: (expense: string) => void }) {
   const displayedExpenses = displayedExpenseCategories(expenses);
-  const paidTotal = calculatePaidExpenseTotal(month, expenses, entries, weslyInvoiceEntries, selectedPerson, paidExpenses);
-  const remainingSalary = salary - paidTotal;
+  const totalExpenses = calculateSelectedExpenseTotal(entries, weslyInvoiceEntries, selectedPerson);
+  const remainingSalary = salary - totalExpenses;
   return (
     <section className="categories-view">
       <div className="section-title"><h1>Controle de despesas</h1></div>
