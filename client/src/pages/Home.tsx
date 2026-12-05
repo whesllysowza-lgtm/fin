@@ -206,6 +206,13 @@ function calculateSelectedExpenseTotal(entries: Entry[], weslyInvoiceEntries: In
   const invoiceTotal = isWesly ? weslyInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0) : 0;
   return currentEntriesTotal + invoiceTotal;
 }
+function calculatePaidExpenseTotal(month: string, expenses: string[], entries: Entry[], weslyInvoiceEntries: InvoiceEntry[], selectedPerson: string, paidExpenses: Record<string, boolean>) {
+  return displayedExpenseCategories(expenses).reduce((sum, expense) => (
+    isPaidExpense(paidExpenses, month, expense)
+      ? sum + getExpenseValueForCategory(expense, entries, weslyInvoiceEntries, selectedPerson)
+      : sum
+  ), 0);
+}
 function entryFingerprint(entry: Entry) {
   return JSON.stringify([entry.id, normalizedLabel(entry.person), normalizedLabel(entry.origin), normalizedLabel(entry.expense), entry.value, entry.purchaseDate || ""]);
 }
@@ -1833,12 +1840,14 @@ return <section className="categories-view"><div className="section-title"><span
 
 function ExpenseListView({ month, salary, entries, weslyInvoiceEntries, selectedPerson, expenses, paidExpenses, onTogglePaid }: { month: string; salary: number; entries: Entry[]; weslyInvoiceEntries: InvoiceEntry[]; selectedPerson: string; expenses: string[]; paidExpenses: Record<string, boolean>; onTogglePaid: (expense: string) => void }) {
   const displayedExpenses = displayedExpenseCategories(expenses);
+  const paidTotal = calculatePaidExpenseTotal(month, expenses, entries, weslyInvoiceEntries, selectedPerson, paidExpenses);
+  const remainingSalary = salary - paidTotal;
   return (
     <section className="categories-view">
       <div className="section-title"><h1>Controle de despesas</h1></div>
       <div className="list-salary-summary">
         <span>SALÁRIO PARA ORGANIZAÇÃO</span>
-        <strong>{brl.format(salary)}</strong>
+        <strong>{brl.format(remainingSalary)}</strong>
       </div>
       <div className="paid-expenses-list">
         {displayedExpenses.map((expense) => {
