@@ -1833,14 +1833,12 @@ return <section className="categories-view"><div className="section-title"><span
 
 function ExpenseListView({ month, salary, entries, weslyInvoiceEntries, selectedPerson, expenses, paidExpenses, onTogglePaid }: { month: string; salary: number; entries: Entry[]; weslyInvoiceEntries: InvoiceEntry[]; selectedPerson: string; expenses: string[]; paidExpenses: Record<string, boolean>; onTogglePaid: (expense: string) => void }) {
   const displayedExpenses = displayedExpenseCategories(expenses);
-  const totalExpenses = calculateSelectedExpenseTotal(entries, weslyInvoiceEntries, selectedPerson);
-  const remainingSalary = salary - totalExpenses;
   return (
     <section className="categories-view">
       <div className="section-title"><h1>Controle de despesas</h1></div>
       <div className="list-salary-summary">
         <span>SALÁRIO PARA ORGANIZAÇÃO</span>
-        <strong>{brl.format(remainingSalary)}</strong>
+        <strong>{brl.format(salary)}</strong>
       </div>
       <div className="paid-expenses-list">
         {displayedExpenses.map((expense) => {
