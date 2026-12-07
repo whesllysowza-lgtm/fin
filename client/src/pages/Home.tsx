@@ -361,6 +361,11 @@ function collectGeneralInvoiceEntries(entries: Entry[], archivedData: Record<str
   for (const entry of weslyCycle?.entries || []) uniqueRows.set(entryFingerprint(entry), entry);
   return Array.from(uniqueRows.values());
 }
+function collectAllProfilesInvoiceEntries(monthEntries: InvoiceEntry[], weslyCycleEntries: InvoiceEntry[]): InvoiceEntry[] {
+  const uniqueRows = new Map<string, InvoiceEntry>();
+  for (const entry of [...monthEntries, ...weslyCycleEntries]) uniqueRows.set(entryFingerprint(entry), entry);
+  return Array.from(uniqueRows.values());
+}
 function migrateLegacyWeslyFaturaEntries(payload: Record<string, unknown>) {
   if (Number(payload.billingCycleMigrationVersion) >= WESLY_FATURA_MIGRATION_VERSION) return { payload, changed: false, moved: 0 };
   const fromMonth = WESLY_FATURA_MIGRATION_FROM;
@@ -1015,8 +1020,7 @@ export default function Home() {
     for (const group of visibleWeslyInvoiceCycles) for (const entry of group.entries) groups.set(entryFingerprint(entry), entry);
     return Array.from(groups.values());
   }, [visibleWeslyInvoiceCycles]);
-  const currentInvoiceEntries = useMemo(() => collectCurrentInvoiceEntries(entries, archivedData, currentMonth, weslyCurrentInvoiceMonth), [weslyCurrentInvoiceMonth, currentMonth, entries, archivedData]);
-  const generalInvoiceEntries = useMemo(() => collectGeneralInvoiceEntries(entries, archivedData, currentMonth, currentMonth), [currentMonth, entries, archivedData]);
+  const generalInvoiceEntries = useMemo(() => collectAllProfilesInvoiceEntries(collectGeneralInvoiceEntries(entries, archivedData, currentMonth, currentMonth), salaryInvoiceEntries), [currentMonth, entries, archivedData, salaryInvoiceEntries]);
   const selectedExpenses = useMemo(() => {
     if (normalizedLabel(selectedPerson) !== "WESLY" || currentMonth !== currentCalendarMonth) {
       return selectedEntries.reduce((sum, entry) => sum + entry.value, 0);
@@ -1030,10 +1034,8 @@ export default function Home() {
   const selectedCard = useMemo(() => normalizedLabel(selectedPerson) === "WESLY"
     ? weslyInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0)
     : selectedEntries.filter((entry) => isCardOrigin(entry.origin)).reduce((sum, entry) => sum + entry.value, 0), [selectedPerson, selectedEntries, weslyInvoiceEntries]);
-  const invoiceTotal = useMemo(() => currentInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0), [currentInvoiceEntries]);
   const generalInvoiceTotal = useMemo(() => generalInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0), [generalInvoiceEntries]);
   const selectedSalary = isSalaryPerson ? summary.salary : 0;
-  const invoicePaid = getInvoicePaidStatus(paidExpenses, weslyCurrentInvoiceMonth) === true;
   const totalSelectedExpenses = useMemo(() => calculateSelectedExpenseTotal(selectedEntries, weslyInvoiceEntries, selectedPerson, salaryInvoiceEntries), [selectedEntries, weslyInvoiceEntries, selectedPerson, salaryInvoiceEntries]);
   const leftover = isSalaryPerson ? selectedSalary - totalSelectedExpenses : 0;
   const selectPerson = (name: string) => setSelectedPerson(name);
@@ -1777,9 +1779,9 @@ export default function Home() {
       <main className="sheet-main">
         <nav className="sheet-tabs" aria-label="Seções da planilha">{[["PAINEL", HomeIcon], ["REGISTRO", ClipboardList], ["HISTÓRICO", History], ["CATEGORIAS", BarChart3], ["LISTA", ClipboardList]].map(([name, Icon]) => <button key={name as string} className={tab === name ? "selected" : ""} type="button" onClick={(event) => { event.preventDefault(); setTab(name as string); }}><Icon size={16} /><span>{name as string}</span></button>)}</nav>
         {message && <div className="sheet-message" role="status">{message}</div>}
-      {tab === "PAINEL" && <Dashboard people={people} settings={settingsForPerson} month={currentMonth} invoiceMonth={weslyCurrentInvoiceMonth} pendingInvoices={pendingWeslyInvoices} archivedMonths={archivedMonths} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} leftover={leftover} card={selectedCard} invoiceTotal={invoiceTotal} generalInvoiceTotal={generalInvoiceTotal} invoicePaid={invoicePaid} isAccountHolder={isSalaryPerson} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
+      {tab === "PAINEL" && <Dashboard people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
         {tab === "REGISTRO" && <Register form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
-        {tab === "HISTÓRICO" && <HistoryView entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={weslyCurrentInvoiceMonth} invoiceEntries={currentInvoiceEntries} generalInvoiceEntries={generalInvoiceEntries} pendingInvoices={pendingWeslyInvoices} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
+        {tab === "HISTÓRICO" && <HistoryView entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={weslyCurrentInvoiceMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
         {tab === "CATEGORIAS" && <CategoriesView people={people} origins={origins} expenses={expenses} hiddenExpenses={hiddenExpensesByMonth[currentMonth] || []} onRename={updateCategory} onAdd={addCategory} onRemove={removeCategory} />}
       {tab === "LISTA" && <ExpenseListView month={currentMonth} salary={isSalaryPerson ? summary.salary : 0} entries={selectedEntries} invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={weslyCurrentInvoiceMonth} selectedPerson={selectedPerson} expenses={visibleExpenses} paidExpenses={paidExpenses} onTogglePaid={togglePaidExpense} onToggleInvoicePaid={toggleInvoicePaid} />}
       </main>
@@ -1792,7 +1794,7 @@ export default function Home() {
   );
 }
 
-function Dashboard({ people, settings, month, invoiceMonth, pendingInvoices, archivedMonths, salary, showSalary, onToggleSalary, expenses, leftover, card, invoiceTotal, generalInvoiceTotal, invoicePaid, isAccountHolder, showMascot, selectedPerson, onPersonChange, onRegister, onHistory, onCurrentMonth, onEditSalary }: { people: string[]; settings: IndicatorSettings; month: string; invoiceMonth: string; pendingInvoices: InvoiceCycleGroup[]; archivedMonths: string[]; salary: number; showSalary: boolean; onToggleSalary: () => void; expenses: number; leftover: number; card: number; invoiceTotal: number; generalInvoiceTotal: number; invoicePaid: boolean; isAccountHolder: boolean; showMascot: boolean; selectedPerson: string; onPersonChange: (name: string) => void; onRegister: () => void; onHistory: () => void; onCurrentMonth: () => void; onEditSalary: () => void }) {
+function Dashboard({ people, settings, month, salary, showSalary, onToggleSalary, expenses, leftover, card, generalInvoiceTotal, showMascot, selectedPerson, onPersonChange, onRegister, onHistory, onCurrentMonth, onEditSalary }: { people: string[]; settings: IndicatorSettings; month: string; salary: number; showSalary: boolean; onToggleSalary: () => void; expenses: number; leftover: number; card: number; generalInvoiceTotal: number; showMascot: boolean; selectedPerson: string; onPersonChange: (name: string) => void; onRegister: () => void; onHistory: () => void; onCurrentMonth: () => void; onEditSalary: () => void }) {
   const face = expenses === 0 ? "😐" : leftover > 0 ? "🙂" : "😟";
   const faceLabel = expenses === 0 ? "Ainda sem lançamentos" : leftover > 0 ? "Saldo positivo" : "Atenção aos gastos";
   return (
@@ -1804,9 +1806,7 @@ function Dashboard({ people, settings, month, invoiceMonth, pendingInvoices, arc
         {settings.expenses && <Metric label="Despesas" value={expenses} tone="danger" />}
         {settings.leftover && <Metric label="Sobrou" value={leftover} tone={leftover > 0 ? "positive" : "danger"} />}
         {settings.card && <Metric label="Gastos com cartão" value={card} tone="danger" />}
-        {settings.card && isAccountHolder && <Metric label={`Fatura atual · ${invoiceMonth}`} value={invoiceTotal} tone={invoicePaid ? "positive" : "danger"} />}
-        {settings.card && normalizedLabel(selectedPerson) === "WESLY" && month !== invoiceMonth && <Metric label={`Fatura geral · ${month}`} value={generalInvoiceTotal} tone="danger" />}
-        {settings.card && normalizedLabel(selectedPerson) === "WESLY" && pendingInvoices.map((invoice) => <Metric key={invoice.month} label={`Fatura pendente · ${invoice.month}`} value={invoice.entries.reduce((sum, entry) => sum + entry.value, 0)} tone="danger" />)}
+        {settings.card && normalizedLabel(selectedPerson) === "WESLY" && <Metric label="Valor total da fatura" value={generalInvoiceTotal} tone="danger" />}
       </div>
       <div className="dashboard-actions"><button type="button" onClick={(event) => { event.preventDefault(); onRegister(); }} className={`green-action ${leftover < 0 ? "danger-action" : ""}`}><CirclePlus size={19} /> Registrar despesa</button><button type="button" onClick={(event) => { event.preventDefault(); onHistory(); }} className="light-action"><History size={18} /> Ver histórico</button></div>
       <div className="balance-face" aria-label={`Status financeiro: ${faceLabel}`}><span aria-hidden="true">{face}</span><small>{faceLabel}</small></div>
@@ -1855,7 +1855,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Select({ value, placeholder, options, onChange }: { value: string; placeholder: string; options: string[]; onChange: (value: string) => void }) { return <div className="select-wrap"><select className="sheet-input" value={value} onChange={(event) => onChange(event.target.value)}><option value="">{placeholder}</option>{options.map((option) => <option key={option} value={option}>{option}</option>)}</select><ChevronDown size={15} /></div>; }
 function QuickChoices({ options, value, onChoose }: { options: string[]; value: string; onChoose: (value: string) => void }) { return options.length > 0 ? <div className="quick-choices" aria-label="Itens usados recentemente">{options.slice(0, 8).map((option) => <button type="button" className={option === value ? "selected" : ""} key={option} onClick={() => onChoose(option)}>{option}</button>)}</div> : <small className="quick-choices-empty">Adicione itens em Categorias</small>; }
 
-function HistoryView({ entries, allEntries, invoiceMonth, invoiceEntries, generalInvoiceEntries, pendingInvoices, search, setSearch, month, archivedMonths, archivedData, summaries, person, onEdit, onDelete, onMonthChange }: { entries: Entry[]; allEntries: Entry[]; invoiceMonth: string; invoiceEntries: InvoiceEntry[]; generalInvoiceEntries: InvoiceEntry[]; pendingInvoices: InvoiceCycleGroup[]; search: string; setSearch: (value: string) => void; month: string; archivedMonths: string[]; archivedData: Record<string, Entry[]>; summaries: Record<string, MonthlySummary>; person: string; onEdit: (month: string, entry: Entry) => void; onDelete: (month: string, id: number) => void; onMonthChange: (month: string) => void }) {
+function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries, search, setSearch, month, archivedMonths, archivedData, summaries, person, onEdit, onDelete, onMonthChange }: { entries: Entry[]; allEntries: Entry[]; invoiceMonth: string; generalInvoiceEntries: InvoiceEntry[]; search: string; setSearch: (value: string) => void; month: string; archivedMonths: string[]; archivedData: Record<string, Entry[]>; summaries: Record<string, MonthlySummary>; person: string; onEdit: (month: string, entry: Entry) => void; onDelete: (month: string, id: number) => void; onMonthChange: (month: string) => void }) {
   const [exportMonth, setExportMonth] = useState(month);
   const [exportMessage, setExportMessage] = useState("");
   const [invoicePersonFilter, setInvoicePersonFilter] = useState("");
@@ -1892,18 +1892,12 @@ function HistoryView({ entries, allEntries, invoiceMonth, invoiceEntries, genera
   });
   const isWeslySelected = normalizedLabel(person) === "WESLY";
   const query = search.trim().toLocaleLowerCase("pt-BR");
-  const visibleInvoiceEntries = isWeslySelected ? invoiceEntries.filter((entry) => {
-    const matchesPerson = !invoicePersonFilter || normalizedLabel(entry.person) === normalizedLabel(invoicePersonFilter);
-    const matchesQuery = !query || `${entry.person} ${entry.origin} ${entry.expense}`.toLocaleLowerCase("pt-BR").includes(query);
-    return matchesPerson && matchesQuery;
-  }) : [];
   const visibleGeneralInvoiceEntries = isWeslySelected ? generalInvoiceEntries.filter((entry) => {
     const matchesPerson = !invoicePersonFilter || normalizedLabel(entry.person) === normalizedLabel(invoicePersonFilter);
     const matchesQuery = !query || `${entry.person} ${entry.origin} ${entry.expense}`.toLocaleLowerCase("pt-BR").includes(query);
     return matchesPerson && matchesQuery;
   }) : [];
-  const invoiceIncludesOtherProfiles = invoiceEntries.some((entry) => normalizedLabel(entry.person) !== "WESLY");
-  const visibleMonthEntries = isWeslySelected && month === invoiceMonth
+  const visibleMonthEntries = isWeslySelected
     ? entries.filter((entry) => !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense))
     : entries;
   // Older states can have the month recorded in only one of these
@@ -1943,35 +1937,15 @@ function HistoryView({ entries, allEntries, invoiceMonth, invoiceEntries, genera
       <div className="history-month-picker"><label className="field-label">VISUALIZAR MÊS<select className="export-month-select" value={month} onChange={(event) => onMonthChange(event.target.value)} aria-label="Abrir outro mês">{monthOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>
       {isWeslySelected && (
         <div className="card-invoice-panel">
-          <div className="card-invoice-heading"><div><span>FATURA ATUAL · {invoiceIncludesOtherProfiles ? "TODOS OS PERFIS" : "WESLY"}</span><strong>{invoiceMonth}</strong></div><small>Fecha dia {WESLY_CARD_CLOSING_DAY} · total {brl.format(invoiceEntries.reduce((sum, entry) => sum + entry.value, 0))}</small></div>
-          <div className="invoice-person-filter-status" role="status"><span>{invoicePersonFilter ? <>{invoiceIncludesOtherProfiles ? "Filtrando por" : "Fatura de Wesly · filtrando por"} <strong>{invoicePersonFilter}</strong>; {invoiceIncludesOtherProfiles ? "o total acima continua incluindo todos os perfis." : "outros perfis continuam no mês selecionado."}</> : invoiceIncludesOtherProfiles ? "Toque no nome de uma pessoa para filtrar os lançamentos." : "Esta fatura mostra somente o ciclo de Wesly; outros perfis ficam no mês selecionado."}</span>{invoicePersonFilter && <button type="button" onClick={() => setInvoicePersonFilter("")}>Mostrar todos</button>}</div>
-          <div className="history-table">
-            <div className="table-head"><span>PESSOA</span><span>ORIGEM</span><span>DESPESA</span><span>VALOR</span><span>AÇÃO</span></div>
-            {rows(visibleInvoiceEntries, invoiceMonth, false, (name) => setInvoicePersonFilter((current) => normalizedLabel(current) === normalizedLabel(name) ? "" : name))}
-            {visibleInvoiceEntries.length === 0 && <div className="no-results">{invoicePersonFilter ? `Nenhum lançamento de FATURA para ${invoicePersonFilter} que corresponda à busca.` : `Nenhum lançamento de FATURA em ${invoiceMonth}.`}</div>}
-          </div>
-        </div>
-      )}
-      {isWeslySelected && month !== invoiceMonth && (
-        <div className="card-invoice-panel">
-          <div className="card-invoice-heading"><div><span>FATURA GERAL · TODOS OS PERFIS</span><strong>{month}</strong></div><small>Total do mês: {brl.format(generalInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0))}</small></div>
-          <div className="invoice-person-filter-status" role="status"><span>{invoicePersonFilter ? <>Filtrando por <strong>{invoicePersonFilter}</strong>; o total acima considera todos os perfis.</> : "Este total reúne as FATURAs lançadas por todos os perfis neste mês."}</span>{invoicePersonFilter && <button type="button" onClick={() => setInvoicePersonFilter("")}>Mostrar todos</button>}</div>
+          <div className="card-invoice-heading"><div><span>VALOR TOTAL DA FATURA</span><strong>TODOS OS PERFIS</strong></div><small>Total geral: {brl.format(generalInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0))}</small></div>
+          <div className="invoice-person-filter-status" role="status"><span>{invoicePersonFilter ? <>Filtrando por <strong>{invoicePersonFilter}</strong>; o total acima continua incluindo todos os perfis.</> : "Este único total soma as FATURAs de todos os perfis, incluindo as faturas atuais e pendentes de Wesly."}</span>{invoicePersonFilter && <button type="button" onClick={() => setInvoicePersonFilter("")}>Mostrar todos</button>}</div>
           <div className="history-table">
             <div className="table-head"><span>PESSOA</span><span>ORIGEM</span><span>DESPESA</span><span>VALOR</span><span>AÇÃO</span></div>
             {rows(visibleGeneralInvoiceEntries, month, false, (name) => setInvoicePersonFilter((current) => normalizedLabel(current) === normalizedLabel(name) ? "" : name))}
-            {visibleGeneralInvoiceEntries.length === 0 && <div className="no-results">Nenhuma FATURA lançada por qualquer perfil em {month}.</div>}
+            {visibleGeneralInvoiceEntries.length === 0 && <div className="no-results">Nenhuma FATURA encontrada para os perfis neste período.</div>}
           </div>
         </div>
       )}
-      {isWeslySelected && pendingInvoices.map((invoice) => (
-        <div className="card-invoice-panel" key={`pending-${invoice.month}`}>
-          <div className="card-invoice-heading"><div><span>FATURA PENDENTE · WESLY</span><strong>{invoice.month}</strong></div><small>Valor em aberto: {brl.format(invoice.entries.reduce((sum, entry) => sum + entry.value, 0))}</small></div>
-          <div className="history-table">
-            <div className="table-head"><span>PESSOA</span><span>ORIGEM</span><span>DESPESA</span><span>VALOR</span><span>AÇÃO</span></div>
-            {rows(invoice.entries, invoice.month, false, (name) => setInvoicePersonFilter((current) => normalizedLabel(current) === normalizedLabel(name) ? "" : name))}
-          </div>
-        </div>
-      ))}
       <div className="export-panel"><div><span>EXPORTAR PLANILHA</span><strong>Escolha o mês desejado</strong></div><div className="export-controls"><select className="export-month-select" value={exportMonth} onChange={(event) => setExportMonth(event.target.value)} aria-label="Mês para exportar">{monthOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select><button type="button" className="export-button" onClick={exportSpreadsheet}><Download size={16} /> Exportar</button></div></div>
       {exportMessage && <div className="export-message" role="status">{exportMessage}</div>}
       <div className="history-toolbar"><div className="sheet-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar pessoa, origem ou despesa" />{search && <button type="button" onClick={(event) => { event.preventDefault(); setSearch(""); }} aria-label="Limpar pesquisa"><X size={15} /></button>}</div></div>
