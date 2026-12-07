@@ -211,6 +211,10 @@ function calculateSelectedExpenseTotal(entries: Entry[], weslyInvoiceEntries: In
   const invoiceTotal = Array.from(invoiceRows.values()).reduce((sum, entry) => sum + entry.value, 0);
   return currentEntriesTotal + invoiceTotal;
 }
+function calculateCardTotal(entries: Entry[], weslyInvoiceEntries: InvoiceEntry[], selectedPerson: string) {
+  if (normalizedLabel(selectedPerson) === "WESLY") return weslyInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0);
+  return entries.filter((entry) => isCardOrigin(entry.origin)).reduce((sum, entry) => sum + entry.value, 0);
+}
 function calculatePaidExpenseTotal(month: string, expenses: string[], entries: Entry[], invoiceCycles: InvoiceCycleGroup[], selectedPerson: string, paidExpenses: Record<string, boolean>, currentInvoiceMonth: string) {
   const regularPaidTotal = displayedExpenseCategories(expenses).filter((expense) => !isInvoiceExpense(expense)).reduce((sum, expense) => (
     isPaidExpense(paidExpenses, month, expense)
@@ -1031,9 +1035,7 @@ export default function Home() {
     const weslyInvoiceTotal = weslyInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0);
     return currentMonthWithoutWeslyInvoice + weslyInvoiceTotal;
   }, [selectedEntries, selectedPerson, currentMonth, currentCalendarMonth, weslyInvoiceEntries]);
-  const selectedCard = useMemo(() => normalizedLabel(selectedPerson) === "WESLY"
-    ? weslyInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0)
-    : selectedEntries.filter((entry) => isCardOrigin(entry.origin)).reduce((sum, entry) => sum + entry.value, 0), [selectedPerson, selectedEntries, weslyInvoiceEntries]);
+  const selectedCard = useMemo(() => calculateCardTotal(selectedEntries, salaryInvoiceEntries, selectedPerson), [selectedPerson, selectedEntries, salaryInvoiceEntries]);
   const generalInvoiceTotal = useMemo(() => generalInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0), [generalInvoiceEntries]);
   const selectedSalary = isSalaryPerson ? summary.salary : 0;
   const totalSelectedExpenses = useMemo(() => calculateSelectedExpenseTotal(selectedEntries, weslyInvoiceEntries, selectedPerson, salaryInvoiceEntries), [selectedEntries, weslyInvoiceEntries, selectedPerson, salaryInvoiceEntries]);
