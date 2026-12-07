@@ -29,6 +29,10 @@ export default function AuthGate({ children }: AuthGateProps) {
       if (!active) return;
       setSignedIn(Boolean(data.session));
       setSessionReady(true);
+    }).catch(() => {
+      if (!active) return;
+      setSessionReady(true);
+      setError("Não foi possível verificar sua sessão. Tente entrar novamente.");
     });
     const { data: listener } = supabase.auth.onAuthStateChange((event, currentSession) => {
       if (!active) return;
@@ -45,7 +49,9 @@ export default function AuthGate({ children }: AuthGateProps) {
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     resetNotice();
+    if (busy) return;
     setBusy(true);
+    try {
     if (mode === "forgot") {
       if (!email.trim()) { setBusy(false); setError("Informe o e-mail cadastrado."); return; }
       const redirectTo = `${window.location.origin}/`;
@@ -72,6 +78,11 @@ export default function AuthGate({ children }: AuthGateProps) {
     if (result.error) { setError(friendlyAuthError(result.error.message)); return; }
     if (mode === "signup" && !result.data.session) setMessage("Cadastro criado. Confirme o e-mail recebido e depois entre na sua conta.");
     else setMessage("Conta pronta. Carregando sua planilha...");
+    } catch {
+      setError("Não foi possível concluir a solicitação. Verifique sua conexão e tente novamente.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (!sessionReady) return <div className="auth-loading">Carregando acesso seguro...</div>;
