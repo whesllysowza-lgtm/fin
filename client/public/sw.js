@@ -1,4 +1,4 @@
-const CACHE_NAME = "financas-wesly-v7";
+const CACHE_NAME = "financas-wesly-v8";
 const CACHE_PREFIX = "financas-wesly-";
 const APP_SHELL = ["/", "/manifest.webmanifest", "/icons/finance-icon.svg", "/icons/finance-wallet.svg", "/icons/finance-chart.svg", "/icons/finance-coin.svg", "/icons/finance-piggy.svg", "/icons/finance-wallet-192.png", "/icons/finance-wallet-512.png", "/icons/finance-chart-192.png", "/icons/finance-chart-512.png", "/icons/finance-coin-192.png", "/icons/finance-coin-512.png", "/icons/finance-piggy-192.png", "/icons/finance-piggy-512.png", "/manifests/finance-wallet.webmanifest", "/manifests/finance-chart.webmanifest", "/manifests/finance-coin.webmanifest", "/manifests/finance-piggy.webmanifest"];
 
@@ -6,7 +6,6 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME)
       .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
   );
 });
 
@@ -39,10 +38,18 @@ self.addEventListener("fetch", (event) => {
       .then((response) => {
         if (response.ok) {
           const copy = response.clone();
-          void caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy)).catch(() => {}));
         }
         return response;
       })
-      .catch(() => caches.match(event.request).then((cached) => cached || caches.match("/")))
+      .catch(async () => {
+        const cached = await caches.match(event.request);
+        if (cached) return cached;
+        if (event.request.mode === "navigate") {
+          const shell = await caches.match("/");
+          if (shell) return shell;
+        }
+        return Response.error();
+      })
   );
 });
