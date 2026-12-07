@@ -327,10 +327,15 @@ function pendingWeslyInvoiceCycles(invoiceCycles: InvoiceCycleGroup[], currentIn
 }
 function collectCurrentInvoiceEntries(entries: Entry[], archivedData: Record<string, Entry[]>, currentMonth: string, weslyInvoiceMonth: string): InvoiceEntry[] {
   const uniqueRows = new Map<string, InvoiceEntry>();
-  for (const entry of entries) {
-    if (isCardOrigin(entry.origin) && isInvoiceExpense(entry.expense) && normalizedLabel(entry.person) !== "WESLY") {
-      const fingerprint = entryFingerprint(entry);
-      uniqueRows.set(fingerprint, { ...entry, sourceMonth: currentMonth });
+  // Other profiles remain calendar-month based. Only combine them with Wesly
+  // when the displayed month is also the invoice month; never relabel an older
+  // month of their entries as a future Wesly cycle.
+  if (currentMonth === weslyInvoiceMonth) {
+    for (const entry of entries) {
+      if (isCardOrigin(entry.origin) && isInvoiceExpense(entry.expense) && normalizedLabel(entry.person) !== "WESLY") {
+        const fingerprint = entryFingerprint(entry);
+        uniqueRows.set(fingerprint, { ...entry, sourceMonth: currentMonth });
+      }
     }
   }
   const currentCycle = collectWeslyInvoiceCycles(entries, archivedData, currentMonth).find((group) => group.month === weslyInvoiceMonth);
@@ -1870,6 +1875,7 @@ function HistoryView({ entries, allEntries, invoiceMonth, invoiceEntries, pendin
     const matchesQuery = !query || `${entry.person} ${entry.origin} ${entry.expense}`.toLocaleLowerCase("pt-BR").includes(query);
     return matchesPerson && matchesQuery;
   }) : [];
+  const invoiceIncludesOtherProfiles = invoiceEntries.some((entry) => normalizedLabel(entry.person) !== "WESLY");
   const visibleMonthEntries = isWeslySelected && month === invoiceMonth
     ? entries.filter((entry) => !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense))
     : entries;
@@ -1906,12 +1912,12 @@ function HistoryView({ entries, allEntries, invoiceMonth, invoiceEntries, pendin
   };
   return (
     <section className="history-view">
-      <div className="section-title"><span>HISTÓRICO</span><h1>Lançamentos registrados</h1><p>Registros de {month} para {person}. A fatura atual reúne os lançamentos FATURA de todos os perfis, separada do mês-calendário.</p></div>
+      <div className="section-title"><span>HISTÓRICO</span><h1>Lançamentos registrados</h1><p>Registros de {month} para {person}. A fatura de Wesly segue o ciclo pela data da compra; outros perfis permanecem no mês selecionado.</p></div>
       <div className="history-month-picker"><label className="field-label">VISUALIZAR MÊS<select className="export-month-select" value={month} onChange={(event) => onMonthChange(event.target.value)} aria-label="Abrir outro mês">{monthOptions.map((option) => <option key={option} value={option}>{option}</option>)}</select></label></div>
       {isWeslySelected && (
         <div className="card-invoice-panel">
-          <div className="card-invoice-heading"><div><span>FATURA ATUAL · TODOS OS PERFIS</span><strong>{invoiceMonth}</strong></div><small>Fecha dia {WESLY_CARD_CLOSING_DAY} · total {brl.format(invoiceEntries.reduce((sum, entry) => sum + entry.value, 0))}</small></div>
-          <div className="invoice-person-filter-status" role="status"><span>{invoicePersonFilter ? <>Filtrando por <strong>{invoicePersonFilter}</strong>; o total acima continua incluindo todos os perfis.</> : "Toque no nome de uma pessoa para filtrar os lançamentos."}</span>{invoicePersonFilter && <button type="button" onClick={() => setInvoicePersonFilter("")}>Mostrar todos</button>}</div>
+          <div className="card-invoice-heading"><div><span>FATURA ATUAL · {invoiceIncludesOtherProfiles ? "TODOS OS PERFIS" : "WESLY"}</span><strong>{invoiceMonth}</strong></div><small>Fecha dia {WESLY_CARD_CLOSING_DAY} · total {brl.format(invoiceEntries.reduce((sum, entry) => sum + entry.value, 0))}</small></div>
+          <div className="invoice-person-filter-status" role="status"><span>{invoicePersonFilter ? <>{invoiceIncludesOtherProfiles ? "Filtrando por" : "Fatura de Wesly · filtrando por"} <strong>{invoicePersonFilter}</strong>; {invoiceIncludesOtherProfiles ? "o total acima continua incluindo todos os perfis." : "outros perfis continuam no mês selecionado."}</> : invoiceIncludesOtherProfiles ? "Toque no nome de uma pessoa para filtrar os lançamentos." : "Esta fatura mostra somente o ciclo de Wesly; outros perfis ficam no mês selecionado."}</span>{invoicePersonFilter && <button type="button" onClick={() => setInvoicePersonFilter("")}>Mostrar todos</button>}</div>
           <div className="history-table">
             <div className="table-head"><span>PESSOA</span><span>ORIGEM</span><span>DESPESA</span><span>VALOR</span><span>AÇÃO</span></div>
             {rows(visibleInvoiceEntries, invoiceMonth, false, (name) => setInvoicePersonFilter((current) => normalizedLabel(current) === normalizedLabel(name) ? "" : name))}
