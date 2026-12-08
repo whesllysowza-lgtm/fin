@@ -96,3 +96,45 @@ export function auditPeriodIntegrity(active:RecordedEntry[],archive:Record<strin
  }
  return issues;
 }
+
+// Scoped to the authenticated finance_state row (RLS user_id = auth.uid()).
+// Legacy rows lack individual owner IDs: their existing profile label is interpreted
+// only inside that verified account, never across accounts.
+type InvoiceOwnershipEntry = RecordedEntry & {
+ invoiceOwnerUserId?: string | null;
+ status?: string;
+ kind?: string;
+};
+export function bindInvoiceOwner<T extends RecordedEntry & {invoiceOwnerUserId?:string|null}>(entry:T,accountId:string,previous?:T):T {
+ const samePerson=previous && previous.person===entry.person;
+ const owner=samePerson && previous.invoiceOwnerUserId!==undefined
+   ? previous.invoiceOwnerUserId
+   : normalized(entry.person)==="WESLY" ? accountId : null;
+ return {...entry,invoiceOwnerUserId:owner};
+}
+export function weslyInvoiceExpenseTotal(active:readonly InvoiceOwnershipEntry[],archive:Record<string,InvoiceOwnershipEntry[]>,current:string,target:string,accountId:string|null):number {
+ if(!accountId || !isValidMonth(current) || !isValidMonth(target))return 0;
+ const rows=target===current?active:(archive[target]||[]);
+ const byId=new Map<number,InvoiceOwnershipEntry>();
+ const conflicts=new Set<number>();
+ const key=(e:InvoiceOwnershipEntry)=>JSON.stringify([e.id,e.person,e.origin,e.expense,e.value,e.purchaseDate||"",e.invoiceOwnerUserId,e.status,e.kind]);
+ for(const row of rows){
+   if(!Number.isSafeInteger(row.id))continue;
+   const prior=byId.get(row.id);
+   if(prior && key(prior)!==key(row))conflicts.add(row.id);
+   else if(!prior)byId.set(row.id,row);
+ }
+ const amounts:number[]=[];
+ for(const row of byId.values()){
+   if(conflicts.has(row.id)||!isRecordedCard(row.origin)||!isRecordedInvoice(row.expense))continue;
+   const belongs=row.invoiceOwnerUserId===undefined?normalized(row.person)==="WESLY":row.invoiceOwnerUserId===accountId;
+   if(!belongs || !Number.isFinite(row.value))continue;
+   const status=normalized(row.status||"");
+   if(["CANCELADO","CANCELADA","CANCELED","CANCELLED","VOID","ANULADO","ANULADA"].includes(status))continue;
+   const kind=normalized(row.kind||"");
+   // A stored reversal is signed negative; an explicit refund kind may carry
+   // a positive magnitude. The original purchase is not moved or deleted.
+   amounts.push(["REFUND","ESTORNO","REVERSAL"].includes(kind)?-Math.abs(row.value):row.value);
+ }
+ return sumMoney(amounts);
+}

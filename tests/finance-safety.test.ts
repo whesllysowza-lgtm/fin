@@ -34,3 +34,35 @@ test("payment flags stay in reference month and do not create expense rows",()=>
 test("three manually scheduled installments preserve independent periods, no automatic installment feature assumed",()=>{const s={...blank(),entries:[buy(1,100)],archivedData:{"Dezembro 2026":[buy(2,100)],"Janeiro 2027":[buy(3,100)]}};for(const m of ["Novembro 2026","Dezembro 2026","Janeiro 2027"])assert.equal(financialPeriod(s.entries,s.archivedData,s.currentMonth,m,"Wesly").expenses,100);assert.equal(financialPeriod(s.entries,s.archivedData,s.currentMonth,"Fevereiro 2027","Wesly").expenses,0);});
 test("300 deterministic sequences with independent integer-cent oracle, edits, deletes, explicit moves, reload and restore",()=>{const months=["Novembro 2026","Dezembro 2026","Janeiro 2027","Fevereiro 2027"];for(let seed=1;seed<=300;seed++){let s=blank();const oracle=new Map<string,Map<number,number>>(months.map(m=>[m,new Map()]));let random=seed;const rnd=(n:number)=>{random=(Math.imul(random,1664525)+1013904223)>>>0;return random%n;};let id=0;for(let step=0;step<24;step++){const m=months[rnd(4)];s=moveMonth(s,m);const expected=oracle.get(m)!;const op=rnd(4);if(op===0||!expected.size){const cents=1+rnd(100000);id++;s={...s,entries:[...s.entries,buy(id,cents/100)]};expected.set(id,cents);}else{const [key,old]=Array.from(expected)[rnd(expected.size)];if(op===1){const cents=1+rnd(100000);s=changeRecordedEntry(s,m,key,buy(key,cents/100));expected.set(key,cents);}else if(op===2){s=changeRecordedEntry(s,m,key,null);expected.delete(key);}else{const dest=months[rnd(4)];s=changeRecordedEntry(s,m,key,buy(key,old/100),dest);expected.delete(key);oracle.get(dest)!.set(key,old);}}if(step%3===0){const backup=JSON.stringify(s);s=JSON.parse(backup);assert.equal(JSON.stringify(s),backup);}for(const target of months){const want=oracle.get(target)!;const total=Array.from(want.values()).reduce((a,b)=>a+b,0);const got=financialPeriod(s.entries,s.archivedData,s.currentMonth,target,"Wesly");assert.equal(Math.round(got.expenses*100),total);assert.equal(Math.round(got.card*100),total);assert.equal(got.rows.length,want.size);assert.equal(Math.round(sumMoney(expenseGroups(got.rows).map(x=>x.value))*100),total);}}}});
 test("remote snapshot orientation keeps local chosen month and all incoming entries",()=>{const incoming={...blank(),entries:[buy(1,93.02)],archivedData:{"Dezembro 2026":[buy(2,12)]}};const oriented=moveMonth(incoming,"Dezembro 2026");assert.equal(oriented.currentMonth,"Dezembro 2026");assert.equal(financialPeriod(oriented.entries,oriented.archivedData,oriented.currentMonth,"Dezembro 2026","Wesly").expenses,12);assert.equal(financialPeriod(oriented.entries,oriented.archivedData,oriented.currentMonth,"Novembro 2026","Wesly").expenses,93.02);assert.equal(incoming.currentMonth,"Novembro 2026");});
+
+import {weslyInvoiceExpenseTotal,bindInvoiceOwner} from "../client/src/lib/financeSafety.ts";
+test("DESPESAS only Wesly's invoice origin, other metrics remain independent",()=>{
+ const rows=[buy(1,582.03),buy(2,886.82,"Cristiano"),buy(3,893,"Wesly","DESPESAS SIMPLES","CASA")];
+ const p=financialPeriod(rows,{},"Novembro 2026","Novembro 2026","Wesly");
+ assert.equal(weslyInvoiceExpenseTotal(rows,{},"Novembro 2026","Novembro 2026","account-w"),582.03);
+ assert.deepEqual([p.expenses,p.card,p.generalInvoiceTotal,sumMoney([2000,-p.expenses])],[1475.03,582.03,1468.85,524.97]);
+});
+test("DESPESAS account UUID overrides display name and excludes foreign owners",()=>{
+ const rows=[bindInvoiceOwner(buy(1,71),"account-w"),{...buy(2,22.02,"Nome alterado"),invoiceOwnerUserId:"account-w"},{...buy(3,900),invoiceOwnerUserId:"account-other"},bindInvoiceOwner(buy(4,150,"Pai"),"account-w"),{...buy(5,99),invoiceOwnerUserId:null}];
+ assert.equal(weslyInvoiceExpenseTotal(rows,{},"Novembro 2026","Novembro 2026","account-w"),93.02);
+ assert.equal(weslyInvoiceExpenseTotal(rows,{},"Novembro 2026","Novembro 2026",null),0);
+ assert.equal(bindInvoiceOwner({...rows[0],person:"Pai"},"account-w",rows[0]).invoiceOwnerUserId,null);
+ assert.equal(bindInvoiceOwner({...rows[0],value:80},"account-w",rows[0]).invoiceOwnerUserId,"account-w");
+});
+test("DESPESAS monthly competence, edits, deletion and year transition",()=>{
+ let s={...blank(),entries:[buy(1,71),buy(2,22.02),buy(3,300,"Pai")],archivedData:{"Dezembro 2026":[buy(4,100)],"Janeiro 2027":[buy(5,100)]}};
+ const calc=()=>weslyInvoiceExpenseTotal(s.entries,s.archivedData,s.currentMonth,s.currentMonth,"account-w");
+ assert.equal(calc(),93.02);
+ s=moveMonth(s,"Dezembro 2026");assert.equal(calc(),100);
+ s=moveMonth(s,"Janeiro 2027");assert.equal(calc(),100);
+ s=moveMonth(s,"Fevereiro 2027");assert.equal(calc(),0);
+ s=moveMonth(s,"Novembro 2026");assert.equal(calc(),93.02);
+ s=changeRecordedEntry(s,"Novembro 2026",1,buy(1,80));assert.equal(calc(),102.02);
+ s=changeRecordedEntry(s,"Novembro 2026",2,null);assert.equal(calc(),80);
+ s={...s,entries:[...s.entries,buy(6,10)]};assert.equal(calc(),90);
+});
+test("DESPESAS deduplicates identifiers and handles explicit cancellation and reversal fixtures",()=>{
+ const a=buy(1,100),rows=[a,{...a},{...buy(2,60),status:"cancelado"},{...buy(3,20),kind:"estorno"},buy(4,-5),buy(5,999,"Pai"),buy(6,10),buy(6,11)];
+ assert.equal(weslyInvoiceExpenseTotal(rows,{},"Novembro 2026","Novembro 2026","account-w"),75);
+ assert.equal(weslyInvoiceExpenseTotal(rows,{},"Novembro 2026","Dezembro 2026","account-w"),0);
+});

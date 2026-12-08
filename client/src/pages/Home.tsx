@@ -3,7 +3,7 @@ import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline, clearOfflin
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { NativeReminder } from "@/lib/nativeReminder";
-import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups, parseMoney, sumMoney, changeRecordedEntry, isValidMonth, financialPeriod, auditPeriodIntegrity, uniqueRecordedEntries, recordedEntriesForMonth, isRecordedCard, isRecordedInvoice } from "@/lib/financeSafety";
+import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups, parseMoney, sumMoney, changeRecordedEntry, isValidMonth, financialPeriod, auditPeriodIntegrity, uniqueRecordedEntries, recordedEntriesForMonth, isRecordedCard, isRecordedInvoice, weslyInvoiceExpenseTotal, bindInvoiceOwner } from "@/lib/financeSafety";
 import FinanceMascot from "@/components/FinanceMascot";
 import AppUpdateSettings from "@/components/AppUpdateSettings";
 import PasskeySettings from "@/components/PasskeySettings";
@@ -14,7 +14,7 @@ import { isPaidExpense, normalizePaidExpenses, paidExpenseKey, renamePaidExpense
 import { useTheme } from "@/contexts/ThemeContext";
 import { Menu, BarChart3, ChevronDown, CirclePlus, ClipboardList, History, Home as HomeIcon, Plus, Search, Settings2, Download, X, Pencil, Trash2, Undo2, LogOut, Eye, EyeOff, Bold, RefreshCw } from "lucide-react";
 
-type Entry = { id: number; person: string; origin: string; expense: string; value: number; purchaseDate?: string };
+type Entry = { id: number; person: string; origin: string; expense: string; value: number; purchaseDate?: string; invoiceOwnerUserId?: string | null };
 type InvoiceEntry = Entry & { sourceMonth: string };
 type InvoiceCycleGroup = { month: string; entries: InvoiceEntry[] };
 type HistoryRowEntry = Entry & { sourceMonth?: string };
@@ -634,8 +634,9 @@ export default function Home() {
       userIdRef.current = user.id;
       const metadata = user.user_metadata as { full_name?: string; name?: string } | undefined;
       setAccountLabel(metadata?.full_name?.trim() || metadata?.name?.trim() || user.email || "usuário");
-      const { data, error } = localIdentity ? {data:null,error:new Error("Offline")} : await supabase.from("finance_state").select("payload, updated_at").eq("user_id", user.id).maybeSingle();
+      const { data, error } = localIdentity ? {data:null,error:new Error("Offline")} : await supabase.from("finance_state").select("user_id, payload, updated_at").eq("user_id", user.id).maybeSingle();
       if (!active) return;
+      if (data && data.user_id !== user.id) { setCloudLoadError("Não foi possível confirmar a titularidade dos dados."); setCloudLoaded(true); return; }
       if (error) {
         const localDraftKey = `finance-state-draft:${user.id}`;
         const draft=readDraft<Record<string,unknown>>(localStorage,localDraftKey);
@@ -868,6 +869,10 @@ export default function Home() {
   const visibleWeslyInvoiceCycles = useMemo(() => [{month: currentMonth, entries: period.profileInvoices.map(entry => ({...entry, sourceMonth: currentMonth}))}], [period, currentMonth]);
   const generalInvoiceEntries = useMemo(() => period.invoices.map(entry => ({...entry, sourceMonth: currentMonth})), [period, currentMonth]);
   const selectedExpenses = period.expenses;
+  // Only the DESPESAS metric uses Wesly’s own invoice entries. All other formulas retain their original inputs.
+  const dashboardExpenses = normalizedLabel(selectedPerson) === "WESLY"
+    ? weslyInvoiceExpenseTotal(entries, archivedData, currentMonth, currentMonth, userIdRef.current)
+    : selectedExpenses;
   const selectedCard = period.card;
   const generalInvoiceTotal = period.generalInvoiceTotal;
   const integrityIssues = useMemo(() => auditPeriodIntegrity(entries, archivedData, currentMonth, summaries), [entries, archivedData, currentMonth, summaries]);
@@ -1548,7 +1553,9 @@ export default function Home() {
     const destination = requestedMonth || month;
     try {
       if (updated && (!Number.isFinite(updated.value) || updated.value <= 0 || !updated.person.trim() || !updated.origin.trim() || !updated.expense.trim())) throw new Error("Lançamento inválido.");
-      const next = changeRecordedEntry<Entry, AppSnapshot>(snapshot, month, id, updated, destination);
+      const original = (month === snapshot.currentMonth ? snapshot.entries : (snapshot.archivedData[month] || [])).find(entry => entry.id === id);
+      const attributed = updated ? bindInvoiceOwner(updated, uid, original) : null;
+      const next = changeRecordedEntry<Entry, AppSnapshot>(snapshot, month, id, attributed, destination);
       let summaries = recalculateMonth(month, month === next.currentMonth ? next.entries : (next.archivedData[month] || []), snapshot.summaries);
       if (destination !== month && updated) summaries = recalculateMonth(destination, destination === next.currentMonth ? next.entries : (next.archivedData[destination] || []), summaries);
       next.summaries = summaries;
@@ -1601,9 +1608,9 @@ export default function Home() {
       return;
     }
     const entryMonth = currentMonth;
-    const newEntry: Entry = { id: Date.now()*4096+crypto.getRandomValues(new Uint16Array(1))[0]%4096, person, origin, expense, value, ...(usesBillingCycle ? { purchaseDate } : {}) };
     const snapshot=latestSnapshotRef.current,uid=userIdRef.current;
     if(!snapshot||!uid||snapshot.currentMonth!==currentMonth)return;
+    const newEntry: Entry = bindInvoiceOwner({ id: Date.now()*4096+crypto.getRandomValues(new Uint16Array(1))[0]%4096, person, origin, expense, value, ...(usesBillingCycle ? { purchaseDate } : {}) },uid);
     if(!Number.isSafeInteger(newEntry.id) || [snapshot.entries,...Object.values(snapshot.archivedData)].some(rows=>rows.some(row=>row.id===newEntry.id))){notify("Identificador em conflito. Tente registrar novamente.");return;}
     const nextMonthRows = [newEntry, ...snapshot.entries];
     const draft:AppSnapshot={...snapshot,entries:entryMonth===currentMonth?nextMonthRows:snapshot.entries,archivedData:entryMonth===currentMonth?snapshot.archivedData:{...snapshot.archivedData,[entryMonth]:nextMonthRows},archivedMonths:entryMonth===currentMonth?snapshot.archivedMonths:Array.from(new Set([entryMonth,...snapshot.archivedMonths])),summaries:recalculateMonth(entryMonth,nextMonthRows,snapshot.summaries)};
@@ -1663,7 +1670,7 @@ export default function Home() {
         
         {message && <div className="sheet-message" role="status">{message}</div>}
         {integrityIssues.length > 0 && <div className="sheet-message" role="alert">Inconsistência financeira detectada ({integrityIssues.length}). Nenhum registro foi corrigido automaticamente. {integrityIssues[0].month}: {integrityIssues[0].kind}.</div>}
-      {tab === "PAINEL" && <Dashboard insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
+      {tab === "PAINEL" && <Dashboard insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} dashboardExpenses={dashboardExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
         {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={selectedEntries}/></section>}
         {tab === "REGISTRO" && <Register month={currentMonth} form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
         {tab === "HISTÓRICO" && <HistoryView entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={currentMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
@@ -1679,7 +1686,7 @@ export default function Home() {
   );
 }
 
-function Dashboard({ insights, people, settings, month, salary, showSalary, onToggleSalary, expenses, leftover, card, generalInvoiceTotal, showMascot, selectedPerson, onPersonChange, onRegister, onHistory, onCharts, onCurrentMonth, onEditSalary }: { insights: Entry[]; people: string[]; settings: IndicatorSettings; month: string; salary: number; showSalary: boolean; onToggleSalary: () => void; expenses: number; leftover: number; card: number; generalInvoiceTotal: number; showMascot: boolean; selectedPerson: string; onPersonChange: (name: string) => void; onRegister: () => void; onHistory: () => void; onCharts:()=>void; onCurrentMonth: () => void; onEditSalary: () => void }) {
+function Dashboard({ insights, people, settings, month, salary, showSalary, onToggleSalary, expenses, dashboardExpenses, leftover, card, generalInvoiceTotal, showMascot, selectedPerson, onPersonChange, onRegister, onHistory, onCharts, onCurrentMonth, onEditSalary }: { insights: Entry[]; people: string[]; settings: IndicatorSettings; month: string; salary: number; showSalary: boolean; onToggleSalary: () => void; expenses: number; dashboardExpenses: number; leftover: number; card: number; generalInvoiceTotal: number; showMascot: boolean; selectedPerson: string; onPersonChange: (name: string) => void; onRegister: () => void; onHistory: () => void; onCharts:()=>void; onCurrentMonth: () => void; onEditSalary: () => void }) {
   const [showBalance, setShowBalance] = useState(true);
   const face = expenses === 0 ? "😐" : leftover > 0 ? "🙂" : "😟";
   const faceLabel = expenses === 0 ? "Ainda Sem Lançamentos" : leftover > 0 ? "Saldo Positivo" : leftover < 0 ? "Saldo Negativo" : "Saldo Zerado";
@@ -1690,7 +1697,7 @@ function Dashboard({ insights, people, settings, month, salary, showSalary, onTo
         <div className="welcome-copy"><span>Bem-Vindo,</span><EmeraldSelect className="person-switcher" value={selectedPerson} onChange={onPersonChange} options={people} placeholder={people.length ? "Selecionar" : "Sem pessoas"} label="Selecionar nome" /></div>
         {settings.leftover && <div className={`aurora-hero ${leftover < 0 ? "aurora-negative" : ""}`}><div className="aurora-hero-copy"><span className="aurora-eyebrow">SALDO DISPONÍVEL</span><strong>{showBalance ? <AuroraMoney key={`${month}:${selectedPerson}:saldo`} value={leftover} /> : "R$ •••••"}</strong><small>{faceLabel}</small><button type="button" className="aurora-balance-toggle" onClick={() => setShowBalance(v => !v)} aria-label={showBalance ? "Ocultar saldo" : "Mostrar saldo"}>{showBalance ? <Eye size={16}/> : <EyeOff size={16}/>}</button></div>{showBalance && showSalary && settings.salary && <AuroraBalanceRing salary={salary} leftover={leftover} />}</div>}
         {settings.salary && <Metric key={`${month}:${selectedPerson}:Salário`} label="Salário" value={salary} visible={showSalary} onToggleVisibility={onToggleSalary} editable onClick={onEditSalary} />}
-        {settings.expenses && <Metric key={`${month}:${selectedPerson}:Despesas`} label="Despesas" value={expenses} tone="danger" />}
+        {settings.expenses && <Metric key={`${month}:${selectedPerson}:Despesas`} label="Despesas" value={dashboardExpenses} tone="danger" />}
         {settings.card && <Metric key={`${month}:${selectedPerson}:Gastos com cartão`} label="Gastos com cartão" value={card} tone="danger" />}
         {settings.card && normalizedLabel(selectedPerson) === "WESLY" && <Metric key={`${month}:${selectedPerson}:Valor total da fatura`} label="Valor total da fatura" value={generalInvoiceTotal} tone="danger" />}
       </div>
