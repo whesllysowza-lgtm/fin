@@ -26,3 +26,5 @@ export function chooseOfflineSnapshot<T>(draft:T|null,cache:T|null,resolved:T|nu
  for(const [source,snapshot] of choices)if(snapshot!==null&&valid(snapshot))return {source,snapshot};
  return null;
 }
+
+export function invoiceEntriesForMonth<T>(cycles:ReadonlyArray<{month:string;entries:T[]}>,month:string):T[]{return cycles.filter(group=>group.month===month).flatMap(group=>group.entries);}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {nextMonthSafe,moveMonth,writeVerified,readDraft,chooseOfflineSnapshot} from "../client/src/lib/financeSafety.ts";
+import {nextMonthSafe,moveMonth,writeVerified,readDraft,chooseOfflineSnapshot,invoiceEntriesForMonth} from "../client/src/lib/financeSafety.ts";
 const entry=(id:number,value:number)=>({id,value});
 const december={currentMonth:"Dezembro 2026",entries:[entry(1,150)],archivedMonths:["Janeiro 2027","Novembro 2026"],archivedData:{"Janeiro 2027":[entry(2,85)],"Novembro 2026":[entry(3,42)]},summaries:{"Dezembro 2026":{salary:900},"Janeiro 2027":{salary:800}},paidExpenses:{"test":true}};
 test("December to January, all twelve calendar transitions",()=>{let m="Janeiro 2026"; for(let i=0;i<12;i++)m=nextMonthSafe(m);assert.equal(m,"Janeiro 2027");assert.equal(nextMonthSafe("Fevereiro 2028"),"Março 2028");assert.throws(()=>nextMonthSafe("invalido"));});
@@ -10,3 +10,5 @@ test("recover persisted draft after simulated network failure and restart",()=>{
 test("reject disk quota and silent write failure before closing month",()=>{assert.throws(()=>writeVerified({setItem:()=>{throw Error("quota")},getItem:()=>null},"draft",december));assert.throws(()=>writeVerified({setItem:()=>{},getItem:()=>null},"draft",december));});
 
 test("offline startup selects complete pending data before a confirmed cache",()=>{const cache={entries:[entry(1,10)]},draft={entries:[entry(1,10),entry(2,20)]};const valid=(v:unknown):v is typeof cache=>!!v&&Array.isArray((v as typeof cache).entries);assert.deepEqual(chooseOfflineSnapshot(draft,cache,null,null,valid),{source:"draft",snapshot:draft});assert.deepEqual(chooseOfflineSnapshot(null,cache,null,null,valid),{source:"cache",snapshot:cache});assert.deepEqual(chooseOfflineSnapshot(null,null,cache,null,valid),{source:"resolved",snapshot:cache});assert.equal(chooseOfflineSnapshot(null,null,null,null,valid),null);});
+
+test("monthly invoice totals exclude previous and future billing cycles",()=>{const cycles=[{month:"Novembro 2026",entries:[entry(1,582.03)]},{month:"Janeiro 2027",entries:[entry(2,80)]}];assert.equal(invoiceEntriesForMonth(cycles,"Dezembro 2026").reduce((sum,e)=>sum+e.value,0),0);assert.equal(invoiceEntriesForMonth(cycles,"Novembro 2026")[0].value,582.03);assert.deepEqual(invoiceEntriesForMonth(cycles,"Janeiro 2027"),[entry(2,80)]);assert.deepEqual(invoiceEntriesForMonth([...cycles,{month:"Dezembro 2026",entries:[entry(3,24)]}],"Dezembro 2026"),[entry(3,24)]);});

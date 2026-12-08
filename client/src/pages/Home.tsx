@@ -3,7 +3,7 @@ import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline } from "@/li
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { NativeReminder } from "@/lib/nativeReminder";
-import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot } from "@/lib/financeSafety";
+import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth } from "@/lib/financeSafety";
 import FinanceMascot from "@/components/FinanceMascot";
 import AppUpdateSettings from "@/components/AppUpdateSettings";
 import PasskeySettings from "@/components/PasskeySettings";
@@ -1048,27 +1048,14 @@ export default function Home() {
     if (!visibleCycles.some((group) => group.month === weslyCurrentInvoiceMonth)) visibleCycles.push({ month: weslyCurrentInvoiceMonth, entries: [] });
     return visibleCycles.sort((left, right) => (monthOrdinal(right.month) ?? 0) - (monthOrdinal(left.month) ?? 0));
   }, [weslyInvoiceCycles, weslyCurrentInvoiceMonth, previousWeslyInvoiceMonth, pendingWeslyInvoices]);
-  const salaryInvoiceEntries = useMemo(() => {
-    const groups = new Map<string, InvoiceEntry>();
-    for (const group of visibleWeslyInvoiceCycles) for (const entry of group.entries) groups.set(entryFingerprint(entry), entry);
-    return Array.from(groups.values());
-  }, [visibleWeslyInvoiceCycles]);
-  const generalInvoiceEntries = useMemo(() => collectAllProfilesInvoiceEntries(collectGeneralInvoiceEntries(entries, archivedData, currentMonth, currentMonth), salaryInvoiceEntries), [currentMonth, entries, archivedData, salaryInvoiceEntries]);
-  const selectedExpenses = useMemo(() => {
-    if (normalizedLabel(selectedPerson) !== "WESLY" || currentMonth !== currentCalendarMonth) {
-      return selectedEntries.reduce((sum, entry) => sum + entry.value, 0);
-    }
-    const currentMonthWithoutWeslyInvoice = selectedEntries
-      .filter((entry) => !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense))
-      .reduce((sum, entry) => sum + entry.value, 0);
-    const weslyInvoiceTotal = weslyInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0);
-    return currentMonthWithoutWeslyInvoice + weslyInvoiceTotal;
-  }, [selectedEntries, selectedPerson, currentMonth, currentCalendarMonth, weslyInvoiceEntries]);
-  const selectedCard = useMemo(() => calculateCardTotal(selectedEntries, salaryInvoiceEntries, selectedPerson), [selectedPerson, selectedEntries, salaryInvoiceEntries]);
+  // Dashboard totals belong to the selected accounting month, not the list of pending invoice cycles.
+  const monthInvoiceEntries = useMemo(() => invoiceEntriesForMonth(weslyInvoiceCycles,currentMonth),[weslyInvoiceCycles,currentMonth]);
+  const generalInvoiceEntries = useMemo(() => collectGeneralInvoiceEntries(entries, archivedData, currentMonth, currentMonth), [currentMonth, entries, archivedData]);
+  const selectedExpenses = useMemo(() => calculateSelectedExpenseTotal(selectedEntries, monthInvoiceEntries, selectedPerson),[selectedEntries,monthInvoiceEntries,selectedPerson]);
+  const selectedCard = useMemo(() => calculateCardTotal(selectedEntries, monthInvoiceEntries, selectedPerson), [selectedPerson, selectedEntries, monthInvoiceEntries]);
   const generalInvoiceTotal = useMemo(() => generalInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0), [generalInvoiceEntries]);
   const selectedSalary = isSalaryPerson ? summary.salary : 0;
-  const totalSelectedExpenses = useMemo(() => calculateSelectedExpenseTotal(selectedEntries, weslyInvoiceEntries, selectedPerson, salaryInvoiceEntries), [selectedEntries, weslyInvoiceEntries, selectedPerson, salaryInvoiceEntries]);
-  const leftover = isSalaryPerson ? selectedSalary - totalSelectedExpenses : 0;
+  const leftover = isSalaryPerson ? selectedSalary - selectedExpenses : 0;
   const selectPerson = (name: string) => setSelectedPerson(name);
 
   const filteredEntries = useMemo(() => {
@@ -1854,7 +1841,7 @@ export default function Home() {
       <main className="sheet-main">
         
         {message && <div className="sheet-message" role="status">{message}</div>}
-      {tab === "PAINEL" && <Dashboard insights={normalizedLabel(selectedPerson) === "WESLY" && currentMonth === currentCalendarMonth ? [...selectedEntries.filter(entry => !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense)), ...weslyInvoiceEntries] : selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
+      {tab === "PAINEL" && <Dashboard insights={normalizedLabel(selectedPerson) === "WESLY" ? [...selectedEntries.filter(entry => !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense)), ...monthInvoiceEntries] : selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
         {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={normalizedLabel(selectedPerson) === "WESLY" && currentMonth === currentCalendarMonth ? [...selectedEntries.filter(entry => !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense)), ...weslyInvoiceEntries] : selectedEntries}/></section>}
         {tab === "REGISTRO" && <Register form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
         {tab === "HISTÓRICO" && <HistoryView entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={weslyCurrentInvoiceMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
