@@ -30,7 +30,7 @@ const emptyMonthlySummary = (): MonthlySummary => ({ salary: 0, expenses: 0, car
 
 const defaultPalette: ThemePalette = { primary: "#38a9e8", background: "#f0f9ff", card: "#d9f1ff", text: "#12344d" };
 const dangerPalette: ThemePalette = { primary: "#b42318", background: "#fff5f4", card: "#fbe3e0", text: "#4a1713" };
-const gradientPresets = [["Esmeralda","#06543d","#15966c"],["Oceano","#164492","#287bc2"],["Violeta","#56309a","#9462ce"],["Dourado","#795018","#ae8739"],["Rosé","#8f3155","#c45f89"],["Grafite","#303030","#606775"],["Turquesa","#075b61","#159b94"],["Rubi","#881c39","#bc4056"],["Safira","#293779","#6269bc"]];
+const gradientPresets = [["Esmeralda","#06543d","#15966c"],["Oceano","#164492","#287bc2"],["Violeta","#56309a","#9462ce"],["Dourado","#795018","#ae8739"],["Rosé","#8f3155","#c45f89"],["Grafite","#303030","#606775"],["Turquesa","#075b61","#159b94"],["Rubi","#881c39","#bc4056"],["Safira","#293779","#6269bc"],["Logo Premium","#29074b","#8e35e9"],["Violeta Neon","#3d0b78","#b96bff"],["Ametista","#19082f","#7539cb"],["Lilás Premium","#522099","#d4a0ff"]];
 const validColor = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 function gradientEnd(primary:string) {const {h,s}=hexToHsl(primary);return hslToHex(h,Math.max(.25,s),.43); }
 function smartPalette(primary: string): ThemePalette {
@@ -47,7 +47,7 @@ type AppSnapshot = { boldText: boolean; appIcon: AppIcon; people: string[]; orig
  reminderTime: string; reminderDay: number };
 
 const localBackupKey = (userId: string) => `finance-json-backups:${userId}`;
-const registerPluginForUpdate=registerPlugin<{check():Promise<{available:boolean}>}>("FinanceUpdate");
+const registerPluginForUpdate=registerPlugin<{check():Promise<{available:boolean;version?:string}>}>("FinanceUpdate");
 const offlineCacheKey = (userId:string) => `finance-offline-cache:${userId}`;
 const offlineBaseKey = (userId:string) => `finance-offline-base:${userId}`;
 const localBackupResolvedKey = (userId: string) => `finance-json-backup-resolved:${userId}`;
@@ -525,6 +525,7 @@ function nextMonth(label: string) { return nextMonthSafe(label); }
 
 export default function Home() {
   const [tab, setTab] = useState("PAINEL");
+  const [availableUpdate,setAvailableUpdate]=useState<string|null>(null);
   const [menuOpen,setMenuOpen]=useState(false);
   const [settingsTab,setSettingsTab]=useState("Aparência");
   const [notificationReliability,setNotificationReliability]=useState<{exact:boolean;unrestricted:boolean;granted:boolean}|null>(null);
@@ -1121,7 +1122,19 @@ export default function Home() {
     const timer=window.setInterval(retry,30000);
     return ()=>{window.removeEventListener("online",retry);document.removeEventListener("visibilitychange",resume);window.clearInterval(timer);};
   },[cloudLoaded,cloudLoadError,isSyncing,syncConflict]);
-  useEffect(()=>{if(!Capacitor.isNativePlatform()||!cloudLoaded)return;let active=true;const updater=registerPluginForUpdate;const check=()=>{if(navigator.onLine)void updater.check().then(r=>{if(active&&r.available)void NativeReminder.event({kind:"update"}).catch(()=>{});}).catch(()=>{});};check();window.addEventListener("online",check);const timer=window.setInterval(check,3600000);return()=>{active=false;window.removeEventListener("online",check);window.clearInterval(timer);};},[cloudLoaded]);
+  useEffect(()=>{
+    if(!Capacitor.isNativePlatform())return;
+    let active=true,checking=false,lastCheck=0;
+    const check=()=>{
+      if(!active||checking||!navigator.onLine||Date.now()-lastCheck<60000)return;
+      checking=true;lastCheck=Date.now();
+      void registerPluginForUpdate.check().then(r=>{if(active)setAvailableUpdate(r.available?(r.version||"Nova versão"):null);}).catch(()=>{}).finally(()=>{checking=false;});
+    };
+    const visible=()=>{if(document.visibilityState==="visible")check();};
+    check();window.addEventListener("online",check);document.addEventListener("visibilitychange",visible);
+    const timer=window.setInterval(check,3600000);
+    return()=>{active=false;window.removeEventListener("online",check);document.removeEventListener("visibilitychange",visible);window.clearInterval(timer);};
+  },[]);
   const closeSettings = () => {
     setShowSettings(false);
     notify("Cores e configurações salvas.");
@@ -1675,6 +1688,7 @@ export default function Home() {
       <main className="sheet-main">
         
         {message && <div className="sheet-message" role="status">{message}</div>}
+        {availableUpdate && <button type="button" className="premium-passkey-button" onClick={()=>{setSettingsTab("Atualização");setShowSettings(true);}}><Download size={17}/> Atualização disponível: {availableUpdate}</button>}
         {integrityIssues.length > 0 && <div className="sheet-message" role="alert">Inconsistência financeira detectada ({integrityIssues.length}). Nenhum registro foi corrigido automaticamente. {integrityIssues[0].month}: {integrityIssues[0].kind}.</div>}
       {tab === "PAINEL" && <Dashboard insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} dashboardExpenses={dashboardExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
         {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={selectedEntries}/></section>}

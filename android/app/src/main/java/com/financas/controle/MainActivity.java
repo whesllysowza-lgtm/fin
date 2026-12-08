@@ -9,6 +9,8 @@ public class MainActivity extends BridgeActivity {
    registerPlugin(FinanceUpdatePlugin.class);
    registerPlugin(FinanceReminderPlugin.class);
    super.onCreate(savedInstanceState);
+   FinanceUpdateCheck.channel(this);
+   FinanceUpdateJob.schedule(this);
    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
    WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
    getBridge().getWebView().setLayerType(android.view.View.LAYER_TYPE_NONE, null);

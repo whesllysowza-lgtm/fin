@@ -6,7 +6,9 @@ import android.os.Build;
 import android.provider.Settings;
 import androidx.core.content.FileProvider;
 import com.getcapacitor.*;
-import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.*;
+import android.Manifest;
+import android.content.Context;
 import org.json.*;
 import java.net.*;
 import java.io.*;
@@ -14,7 +16,7 @@ import java.util.Arrays;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ExecutorService;
 
-@CapacitorPlugin(name="FinanceUpdate")
+@CapacitorPlugin(name="FinanceUpdate",permissions={@Permission(alias="updateNotifications",strings={Manifest.permission.POST_NOTIFICATIONS})})
 public class FinanceUpdatePlugin extends Plugin {
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private static final String API="https://api.github.com/repos/whesllysowza-lgtm/fin/releases?per_page=50";
@@ -28,19 +30,14 @@ public class FinanceUpdatePlugin extends Plugin {
   HttpURLConnection c=(HttpURLConnection)u.openConnection();c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setRequestProperty("User-Agent","Financas-Premium-Android");c.setInstanceFollowRedirects(false);return c;
  }
  private void lookup() throws Exception {
-  asset="";version="";code=versionCode(installed());
-  HttpURLConnection c=connect(API);
-  try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){
-   byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1){out.write(b,0,n);if(out.size()>4000000)throw new IOException();}
-   JSONArray releases=new JSONArray(out.toString("UTF-8"));
-   for(int i=0;i<releases.length();i++){JSONObject r=releases.getJSONObject(i);String tag=r.optString("tag_name");
-    if(r.optBoolean("draft")||r.optBoolean("prerelease")||!tag.matches("android-v[0-9]+"))continue;
-    long v=Long.parseLong(tag.substring(9));if(v<=code)continue;
-    JSONArray a=r.getJSONArray("assets");for(int j=0;j<a.length();j++){JSONObject x=a.getJSONObject(j);String u=x.optString("browser_download_url");if(x.optString("name").equals("Financas-Premium.apk")&&u.startsWith(PREFIX+tag+"/")){code=v;asset=u;version=r.optString("name",tag);}}
-   }
-  }finally{c.disconnect();}
+  FinanceUpdateCheck.Release found=FinanceUpdateCheck.lookup(getContext());
+  code=found.code;asset=found.asset;version=found.version;
  }
- @PluginMethod public void check(PluginCall call){worker.execute(()->{try{lookup();JSObject r=new JSObject();r.put("installed",installed().versionName);r.put("available",!asset.isEmpty());r.put("version",version);call.resolve(r);}catch(Exception e){call.reject("Não foi possível consultar as atualizações.");}});}
+ @PluginMethod public void check(PluginCall call){worker.execute(()->{try{lookup();if(!asset.isEmpty())FinanceUpdateCheck.notifyAvailable(getContext(),code,version);JSObject r=new JSObject();r.put("installed",installed().versionName);r.put("available",!asset.isEmpty());r.put("version",version);r.put("notificationsEnabled",FinanceUpdateCheck.allowed(getContext()));call.resolve(r);}catch(Exception e){call.reject("Não foi possível consultar as atualizações.");}});}
+ private void permissionResultValue(PluginCall call){JSObject r=new JSObject();r.put("granted",FinanceUpdateCheck.allowed(getContext()));call.resolve(r);}
+ @PluginMethod public void notificationPermission(PluginCall call){FinanceUpdateCheck.channel(getContext());if(Build.VERSION.SDK_INT>=33&&getPermissionState("updateNotifications")!=PermissionState.GRANTED){requestPermissionForAlias("updateNotifications",call,"updatePermissionResult");}else permissionResultValue(call);}
+ @PermissionCallback private void updatePermissionResult(PluginCall call){permissionResultValue(call);}
+ @PluginMethod public void notificationSettings(PluginCall call){try{FinanceUpdateCheck.channel(getContext());Intent intent=new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getContext().getPackageName());if(Build.VERSION.SDK_INT>=26&&androidx.core.app.NotificationManagerCompat.from(getContext()).areNotificationsEnabled()){intent=new Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,getContext().getPackageName()).putExtra(Settings.EXTRA_CHANNEL_ID,FinanceUpdateCheck.CHANNEL);}getActivity().startActivity(intent);call.resolve();}catch(Exception e){call.reject("Abra as configurações de notificações do aplicativo.");}}
  @PluginMethod public void install(PluginCall call){worker.execute(()->{File apk=null;try{
   lookup();if(asset.isEmpty()){call.reject("Nenhuma atualização disponível.");return;}
   if(Build.VERSION.SDK_INT>=26&&!getContext().getPackageManager().canRequestPackageInstalls()){
