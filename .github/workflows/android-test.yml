@@ -1,7 +1,5 @@
 name: Android APK Teste
 on:
-  push:
-    branches: [mobile-android]
   workflow_dispatch:
 permissions:
   contents: read
@@ -89,6 +87,6 @@ jobs:
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: Financas-Premium-1.1-QA
+          name: Financas-Premium-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

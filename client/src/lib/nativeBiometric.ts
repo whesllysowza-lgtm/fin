@@ -19,7 +19,8 @@ export const nativeSessionStorage={
   }
  },
  async removeItem(key:string){
-  const existed=memory.delete(key);
-  if(existed&&key.endsWith("-auth-token")){enabledUser="";await FinanceBiometric.disable();}
+  memory.delete(key);
+  // SDK session cleanup may occur on a failed restore; only explicit account logout disables the vault.
+  if(key.endsWith("-auth-token"))enabledUser="";
  }
 };

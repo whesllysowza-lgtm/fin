@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { FinanceBiometric, setVaultUser } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import FinanceMascot from "@/components/FinanceMascot";
@@ -1567,6 +1568,27 @@ export default function Home() {
         }
       }
     }
+    if (Capacitor.isNativePlatform()) {
+      try {
+        const status = await FinanceBiometric.status();
+        if (status.userId && status.userId === userId) {
+          // Keep the encrypted session, never revoke its refresh token on a local lock.
+          await supabase.auth.stopAutoRefresh();
+          const { data, error } = await supabase.auth.getSession();
+          if (error || !data.session || data.session.user.id !== userId) throw new Error("Sessão indisponível");
+          await FinanceBiometric.save({userId, session: JSON.stringify(data.session)});
+          setVaultUser("");
+          window.location.reload();
+          return;
+        }
+        setVaultUser("");
+        await FinanceBiometric.disable();
+      } catch {
+        void supabase.auth.startAutoRefresh();
+        notify("Não foi possível bloquear com digital. Sua sessão continua aberta; tente novamente.");
+        return;
+      }
+    }
     await supabase.auth.signOut();
     resetAppState();
     pendingSyncConflictRef.current = null;
@@ -1589,6 +1611,9 @@ export default function Home() {
   };
   const leaveLegacyRecovery = async () => {
     setLegacyRecoveryError("");
+    if (Capacitor.isNativePlatform()) {
+      try { setVaultUser(""); await FinanceBiometric.disable(); } catch { setLegacyRecoveryError("Não foi possível desativar a digital. Tente novamente."); return; }
+    }
     const { error } = await supabase.auth.signOut();
     if (error) {
       setLegacyRecoveryError("Não foi possível sair agora. Os dados antigos continuam preservados neste aparelho.");
