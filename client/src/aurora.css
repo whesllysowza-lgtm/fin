@@ -419,3 +419,7 @@ body { color: var(--aurora-ink); }
 .sheet-app.aurora-app .panel-view > .welcome-strip .emerald-select.person-switcher > span { display:block !important; width:auto !important; flex:1 1 auto !important; min-width:0 !important; white-space:nowrap !important; overflow-wrap:normal !important; word-break:normal !important; overflow:hidden !important; text-overflow:ellipsis !important; }
 .sheet-app.aurora-app .month-chip strong { color:var(--aurora-ink) !important; }
 @media(max-width:720px) { .sheet-app.aurora-app .palette-grid { grid-template-columns:minmax(0,1fr); } }
+
+/* Cabeçalho sem o botão de novo mês; ação preservada em Configurações. */
+@media(max-width:720px){.sheet-app.aurora-app .sheet-brand{grid-column:1/-1;max-width:100%!important;}}
+.sheet-app.aurora-app .month-management-button{width:100%;min-height:44px;margin-top:12px;color:var(--aurora-ink)!important;background:var(--aurora-surface)!important;border:1px solid var(--aurora-border)!important;}
