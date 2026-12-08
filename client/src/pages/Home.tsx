@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { FinanceBiometric, setVaultUser } from "@/lib/nativeBiometric";
+import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { moveMonth, nextMonthSafe, writeVerified, readDraft } from "@/lib/financeSafety";
@@ -46,6 +46,8 @@ type AppSnapshot = { boldText: boolean; appIcon: AppIcon; people: string[]; orig
  reminderTime: string; reminderDay: number };
 
 const localBackupKey = (userId: string) => `finance-json-backups:${userId}`;
+const offlineCacheKey = (userId:string) => `finance-offline-cache:${userId}`;
+const offlineBaseKey = (userId:string) => `finance-offline-base:${userId}`;
 const localBackupResolvedKey = (userId: string) => `finance-json-backup-resolved:${userId}`;
 const localDraftSavedAtKey = (userId: string) => `finance-state-draft-saved-at:${userId}`;
 function saveLocalJsonBackup(userId: string, snapshot: AppSnapshot) {
@@ -725,6 +727,9 @@ export default function Home() {
   const [reminderDay, setReminderDay] = useState(28);
   const [accountLabel, setAccountLabel] = useState("usuário");
   const [cloudLoaded, setCloudLoaded] = useState(false);
+  const [networkOnline,setNetworkOnline]=useState(navigator.onLine);
+  const [pendingLocal,setPendingLocal]=useState(false);
+  useEffect(()=>{const update=()=>setNetworkOnline(navigator.onLine);window.addEventListener("online",update);window.addEventListener("offline",update);return()=>{window.removeEventListener("online",update);window.removeEventListener("offline",update)}},[]);
   const [cloudLoadError, setCloudLoadError] = useState("");
   const [legacyRecoveryPayload, setLegacyRecoveryPayload] = useState<Record<string, unknown> | null>(null);
   const [legacyRecoveryError, setLegacyRecoveryError] = useState("");
@@ -784,8 +789,9 @@ export default function Home() {
   useEffect(() => {
     let active = true;
     const loadCloudState = async () => {
-      const { data: userData, error: userError } = await supabase.auth.getUser();
-      const user = userData.user;
+      const localIdentity = Capacitor.isNativePlatform() ? offlineUser() : null;
+      const { data: userData, error: userError } = localIdentity ? {data:{user:null},error:null} : await supabase.auth.getUser();
+      const user = localIdentity || userData.user;
       if (userError || !user) {
         console.warn("[Supabase Auth] Usuário não autenticado:", userError?.message || "sessão ausente");
         return;
@@ -793,7 +799,7 @@ export default function Home() {
       userIdRef.current = user.id;
       const metadata = user.user_metadata as { full_name?: string; name?: string } | undefined;
       setAccountLabel(metadata?.full_name?.trim() || metadata?.name?.trim() || user.email || "usuário");
-      const { data, error } = await supabase.from("finance_state").select("payload, updated_at").eq("user_id", user.id).maybeSingle();
+      const { data, error } = localIdentity ? {data:null,error:new Error("Offline")} : await supabase.from("finance_state").select("payload, updated_at").eq("user_id", user.id).maybeSingle();
       if (!active) return;
       if (error) {
         console.warn("[Supabase] Não foi possível ler o estado online:", error.message);
@@ -802,7 +808,7 @@ export default function Home() {
         localRecovery = readDraft<Record<string, unknown>>(localStorage,localDraftKey);
         if (!isSnapshotRecord(localRecovery)) localRecovery = null;
         const localBackup = readNewestLocalJsonBackup(user.id);
-        if (!localRecovery) localRecovery = localBackup?.snapshot || null;
+        if (!localRecovery) localRecovery = readDraft<Record<string,unknown>>(localStorage,offlineCacheKey(user.id)) || localBackup?.snapshot || null;
         else if (localBackup) {
           const draftSavedAt = Number(localStorage.getItem(localDraftSavedAtKey(user.id)) || 0);
           const draftIsComplete = isSnapshotComplete(localRecovery);
@@ -820,8 +826,9 @@ export default function Home() {
           const migration = migrateLegacyWeslyFaturaEntries(localRecovery);
           localStorage.setItem(localDraftKey, JSON.stringify(migration.payload));
           localStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
-          lastCloudUpdatedAtRef.current = null;
+          lastCloudUpdatedAtRef.current = readDraft<string>(localStorage,offlineBaseKey(user.id));
           localDirtyRef.current = true;
+          setPendingLocal(true);
           hydratingRef.current = false;
           skipNextPersistRef.current = false;
           applyPayloadToState(migration.payload as Record<string, unknown>);
@@ -909,9 +916,12 @@ export default function Home() {
         localDraft = null;
         recoveredFromBackup = false;
       }
-      const hasSyncConflict = Boolean(localDraft && cloudState && !sameSnapshot(migrateLegacyWeslyFaturaEntries(localDraft).payload, cloudStateNormalized));
+      const baseMatches = Boolean(localDraft && loadedUpdatedAt && readDraft<string>(localStorage,offlineBaseKey(user.id))===loadedUpdatedAt);
+      const hasSyncConflict = Boolean(localDraft && cloudState && !baseMatches && !sameSnapshot(migrateLegacyWeslyFaturaEntries(localDraft).payload, cloudStateNormalized));
+      if(cloudStateNormalized && !hasSyncConflict){try{writeVerified(localStorage,offlineCacheKey(user.id),cloudStateNormalized);writeVerified(localStorage,offlineBaseKey(user.id),loadedUpdatedAt);}catch{}}
+      if(baseMatches){localDirtyRef.current=true;setPendingLocal(true);}
       if (!hasSyncConflict && cloudStateNormalized) localStorage.setItem(localBackupResolvedKey(user.id), stableStringify(cloudStateNormalized));
-      const sourcePayload = (cloudState || localDraft) as Record<string, unknown> | null;
+      const sourcePayload = ((baseMatches ? localDraft : cloudState) || localDraft) as Record<string, unknown> | null;
       if (!sourcePayload) {
         setCloudLoaded(true);
         return;
@@ -924,7 +934,7 @@ export default function Home() {
         notify(recoveredFromBackup ? "Backup local recuperado; será sincronizado novamente na nuvem." : "Rascunho deste usuário recuperado do aparelho; será salvo novamente na nuvem.");
       }
       if (migration.moved > 0) notify(`${migration.moved} lançamento(s) de FATURA de Wesly foram reclassificados pela data da compra.`);
-      hydratingRef.current = !(!hasSyncConflict && (!cloudState || migration.changed));
+      hydratingRef.current = !(!hasSyncConflict && (!cloudState || baseMatches || migration.changed));
       skipNextPersistRef.current = false;
       applyPayloadToState(cloudPayload);
       const localBold = localStorage.getItem(`finance-bold:${user.id}`);
@@ -966,6 +976,8 @@ export default function Home() {
     localDirtyRef.current = true;
     try { writeVerified(localStorage,localDraftKey,payload); localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now())); } catch { notify("Falha no armazenamento local. Não feche o aplicativo; tente sincronizar."); return; }
     saveLocalJsonBackup(userId, payload);
+    setPendingLocal(true);
+    if(!navigator.onLine){notify("Salvo no aparelho. Aguardando internet.");return;}
     notify("Salvando alteração...");
     if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current);
     persistTimerRef.current = window.setTimeout(() => {
@@ -973,6 +985,7 @@ export default function Home() {
       if(writeInFlightRef.current) return;
       writeInFlightRef.current=true;
       void (async () => { try {
+      await restoreOnline(supabase.auth);
       const { data: { user } } = await supabase.auth.getUser();
       if (!user || user.id!==userId) return;
       const { data: remoteState, error: remoteReadError } = await supabase.from("finance_state").select("payload, updated_at").eq("user_id", user.id).maybeSingle();
@@ -1007,6 +1020,7 @@ export default function Home() {
       }
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
       try { localStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
+      writeVerified(localStorage,offlineCacheKey(user.id),payload);writeVerified(localStorage,offlineBaseKey(user.id),saveResult.updatedAt);
       const monthlyError = await saveMonthlySnapshots(user.id, payload, saveResult.updatedAt);
       if (monthlyError) {
         console.warn("[Supabase] Estado principal salvo, mas o snapshot mensal falhou:", monthlyError.message);
@@ -1024,6 +1038,7 @@ export default function Home() {
         legacyStorageKeys.forEach((key) => localStorage.removeItem(key));
         legacyImportPendingRef.current = false;
       }
+      if(!localDirtyRef.current)setPendingLocal(false);
       notify("Alteração salva no Supabase.");
       } catch { notify("Sincronização interrompida. O rascunho local foi preservado."); } finally { writeInFlightRef.current=false; }
       })();
@@ -1142,7 +1157,7 @@ export default function Home() {
     const localDraftKey = `finance-state-draft:${userId}`;
 
     const applyRemoteRow = (row: Record<string, unknown> | null) => {
-      if (!active || !row || row.user_id !== userId) return;
+      if (!active || !row || row.user_id !== userId || writeInFlightRef.current) return;
       const remoteUpdatedAt = typeof row.updated_at === "string" && Number.isFinite(Date.parse(row.updated_at)) ? row.updated_at : null;
       const remotePayload = row.payload;
       if (remoteUpdatedAt === null) return;
@@ -1178,6 +1193,7 @@ export default function Home() {
       const migration = migrateLegacyWeslyFaturaEntries(remoteState);
       const appliedPayload = (migration.payload || remoteState) as Record<string, unknown>;
       lastCloudUpdatedAtRef.current = remoteUpdatedAt;
+      try{writeVerified(localStorage,offlineCacheKey(userId),appliedPayload);writeVerified(localStorage,offlineBaseKey(userId),remoteUpdatedAt);}catch{}
       if (sameSnapshot(latestSnapshotRef.current, appliedPayload)) return;
 
       localDirtyRef.current = false;
@@ -1220,7 +1236,7 @@ export default function Home() {
   const syncNow = async () => {
     const userId = userIdRef.current;
     const payload = latestSnapshotRef.current;
-    if (!userId || !payload || isSyncing || writeInFlightRef.current) return;
+    if (!userId || !payload || isSyncing || writeInFlightRef.current || !navigator.onLine) return;
     if (pendingSyncConflictRef.current) {
       notify("Escolha qual versão manter antes de sincronizar.");
       return;
@@ -1233,6 +1249,7 @@ export default function Home() {
       writeVerified(localStorage,localDraftKey,payload);
       localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
       notify("Sincronizando com o Supabase...");
+      await restoreOnline(supabase.auth);
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError || !user || user.id !== userId) throw new Error("Sessão não autenticada.");
       const { data: remoteState, error: remoteReadError } = await supabase.from("finance_state").select("payload, updated_at").eq("user_id", userId).maybeSingle();
@@ -1258,12 +1275,14 @@ export default function Home() {
       }
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
       try { localStorage.setItem(localBackupResolvedKey(userId), stableStringify(payload)); } catch {}
+      writeVerified(localStorage,offlineCacheKey(userId),payload);writeVerified(localStorage,offlineBaseKey(userId),saveResult.updatedAt);
       const monthlyError = await saveMonthlySnapshots(userId, payload, saveResult.updatedAt);
       if (monthlyError) throw monthlyError;
       if (sameSnapshot(latestSnapshotRef.current, payload)) {
         localDirtyRef.current = false;
         localStorage.removeItem(localDraftKey);
         localStorage.removeItem(localDraftSavedAtKey(userId));
+        setPendingLocal(false);
         notify("Sincronização concluída no Supabase.");
       } else {
         localDirtyRef.current = true;
@@ -1529,6 +1548,7 @@ export default function Home() {
     notify("Backup JSON salvo no aparelho.");
   };
   const handleSignOut = async () => {
+    if(Capacitor.isNativePlatform()&&!navigator.onLine){const uid=userIdRef.current,snapshot=latestSnapshotRef.current;try{const status=await FinanceBiometric.status();if(!uid||!snapshot||status.userId!==uid)throw Error();if(localDirtyRef.current)writeVerified(localStorage,`finance-state-draft:${uid}`,snapshot);window.location.reload();}catch{notify("Não foi possível bloquear com segurança. Ative a digital quando estiver online.");}return;}
     if(writeInFlightRef.current){notify("Aguarde a sincronização antes de sair.");return;}
     if (pendingSyncConflictRef.current) {
       notify("Resolva o conflito entre as versões antes de sair.");
@@ -1761,9 +1781,14 @@ export default function Home() {
       return;
     }
     const entryMonth = invoiceMonth || currentMonth;
-    const newEntry: Entry = { id: Date.now(), person, origin, expense, value, ...(usesBillingCycle ? { purchaseDate } : {}) };
+    const newEntry: Entry = { id: Date.now()*4096+crypto.getRandomValues(new Uint16Array(1))[0]%4096, person, origin, expense, value, ...(usesBillingCycle ? { purchaseDate } : {}) };
     const monthRows = entryMonth === currentMonth ? entries : (archivedData[entryMonth] || []);
     const nextMonthRows = [newEntry, ...monthRows];
+    const snapshot=latestSnapshotRef.current,uid=userIdRef.current;
+    if(!snapshot||!uid)return;
+    const draft:AppSnapshot={...snapshot,entries:entryMonth===currentMonth?nextMonthRows:snapshot.entries,archivedData:entryMonth===currentMonth?snapshot.archivedData:{...snapshot.archivedData,[entryMonth]:nextMonthRows},archivedMonths:entryMonth===currentMonth?snapshot.archivedMonths:Array.from(new Set([entryMonth,...snapshot.archivedMonths])),summaries:recalculateMonth(entryMonth,nextMonthRows,snapshot.summaries)};
+    if(usesBillingCycle){draft.selectedPerson=person;const k=paidExpenseKey(entryMonth,"FATURA");if(typeof draft.paidExpenses[k]!=="boolean")draft.paidExpenses={...draft.paidExpenses,[k]:false};}
+    try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;}catch{notify("Falha ao salvar no aparelho. Registro não efetuado.");return;}
     if (entryMonth === currentMonth) setEntries(nextMonthRows);
     else {
       setArchivedData((current) => ({ ...current, [entryMonth]: nextMonthRows }));
@@ -1810,6 +1835,7 @@ export default function Home() {
   return (
       <div className={`sheet-app aurora-app ${tab === "PAINEL" ? "premium-home" : ""} ${boldText ? "strong-mode" : ""}`} style={{ "--aurora-account-accent": dangerMode ? "#f07488" : palette.primary.toLowerCase() === defaultPalette.primary ? "#35d69f" : palette.primary, "--theme-primary": activePalette.primary, "--theme-background": activePalette.background, "--theme-card": activePalette.card, "--theme-text": activePalette.text, "--theme-gradient-accent": gradientAccent } as React.CSSProperties}>
       <header className="sheet-topbar"><button type="button" className="premium-menu-trigger" aria-label="Abrir menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><Menu size={21}/></button><button className="sheet-brand account-button" type="button" onClick={() => setShowIconPicker(true)} aria-label="Escolher ícone do aplicativo" title="Escolher ícone"><span className="sheet-logo"><img src={Capacitor.isNativePlatform() ? "/icons/premium-mobile.jpg" : `/icons/${appIcon}.svg`} alt="" /></span><span><strong>{selectedPerson || "Wesly"}</strong><small>{currentMonth}</small></span></button><div className="top-actions"><AuroraThemeButton /><button className="top-icon" type="button" onClick={(event) => { event.preventDefault(); setShowSettings(true); }} aria-label="Configurações"><Settings2 size={18} /></button></div></header>
+      <button type="button" onClick={()=>{if(networkOnline)void syncNow();}} style={{margin:"4px 12px",padding:"8px",border:"1px solid var(--aurora-border)",borderRadius:10,background:"var(--aurora-surface)",color:"var(--aurora-ink)",fontSize:12}} aria-live="polite">{!networkOnline ? (pendingLocal?"Offline · alterações pendentes no aparelho":"Offline · dados locais") : syncConflict?"Conflito · cópias preservadas":pendingLocal||isSyncing?"Alterações pendentes · tocar para sincronizar":"Conectado · tocar para sincronizar"}</button>
       {menuOpen && <div className="premium-menu-overlay" onClick={()=>setMenuOpen(false)}><aside className="premium-menu" aria-label="Menu de navegação" onClick={e=>e.stopPropagation()}><div className="premium-menu-heading"><strong>FINANÇAS</strong><button type="button" aria-label="Fechar menu" onClick={()=>setMenuOpen(false)}><X size={20}/></button></div><nav>{[["PAINEL",HomeIcon],["REGISTRO",ClipboardList],["HISTÓRICO",History],["CATEGORIAS",BarChart3],["LISTA",ClipboardList],["GRÁFICOS",BarChart3]].map(([name,Icon])=><button key={name as string} className={tab===name?"selected":""} type="button" onClick={()=>{setTab(name as string);setMenuOpen(false)}}><Icon size={19}/><span>{String(name).toLocaleLowerCase("pt-BR").replace(/^./, c => c.toLocaleUpperCase("pt-BR"))}</span></button>)}<button type="button" onClick={()=>{setMenuOpen(false);setShowSettings(true)}}><Settings2 size={19}/>Configurações</button></nav><div className="premium-menu-tools"><button type="button" className={`sync-now-button ${isSyncing ? "is-syncing" : ""}`} onClick={() => { void syncNow(); }} disabled={isSyncing} aria-label="Sincronizar agora" title={isSyncing ? "Sincronizando..." : "Sincronizar agora"}><RefreshCw size={15} /> <span>{isSyncing ? "Salvando" : "Sincronizar"}</span></button><button type="button" className={`bold-toggle ${boldText ? "active" : ""}`} onClick={toggleBoldText} aria-label="Alternar texto em negrito" title="Alternar negrito"><Bold size={15} /><span>Negrito</span></button><button className="undo-button" type="button" onClick={(event) => { event.preventDefault(); undoLastAction(); }} disabled={!canUndo} aria-label="Desfazer última ação" title="Desfazer última ação (Ctrl+Z)"><Undo2 size={16} /><span>Desfazer</span></button><button className="top-icon sign-out-button" type="button" onClick={() => { void handleSignOut(); }} aria-label="Sair da conta" title="Sair"><LogOut size={18} /><span>Sair</span></button></div></aside></div>}
       {showIconPicker && <div className="icon-picker-backdrop" role="presentation" onClick={() => setShowIconPicker(false)}><div className="icon-picker-modal" role="dialog" aria-modal="true" aria-labelledby="icon-picker-title" onClick={(event) => event.stopPropagation()}><div className="icon-picker-heading"><strong id="icon-picker-title">Escolher ícone</strong><button type="button" onClick={() => setShowIconPicker(false)} aria-label="Fechar escolha de ícone"><X size={16} /></button></div><div className="icon-picker-options">{appIconOptions.map((option) => <button type="button" className={appIcon === option.id ? "selected" : ""} key={option.id} onClick={() => chooseAppIcon(option.id)}><img src={`/icons/${option.id}.svg`} alt="" /><span>{option.label}</span></button>)}</div><small>Salvo automaticamente nesta conta.</small></div></div>}
       <main className="sheet-main">

@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { FinanceBiometric, setVaultUser } from "@/lib/nativeBiometric";
+import { FinanceBiometric, setVaultUser, unlockOffline, offlineUser } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useState } from "react";
 import { KeyRound, MailCheck, Fingerprint, Eye, EyeOff } from "lucide-react";
 import AuroraThemeButton from "@/components/AuroraThemeButton";
@@ -33,7 +33,7 @@ export default function AuthGate({ children }: AuthGateProps) {
     let active = true;
     void supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
-      setSignedIn(Boolean(data.session));
+      setSignedIn(Boolean(data.session) || Boolean(native && offlineUser()));
       if(active)setSessionReady(true);
     }).catch(() => {
       if (!active) return;
@@ -43,7 +43,7 @@ export default function AuthGate({ children }: AuthGateProps) {
     const { data: listener } = supabase.auth.onAuthStateChange((event, currentSession) => {
       if (!active) return;
       if (event === "PASSWORD_RECOVERY") setMode("recovery");
-      setSignedIn(Boolean(currentSession));
+      setSignedIn(Boolean(currentSession) || Boolean(native && offlineUser()));
       if(!native || event!=="INITIAL_SESSION")setSessionReady(true);
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
@@ -94,7 +94,7 @@ export default function AuthGate({ children }: AuthGateProps) {
   };
 
   const signInDigital = async () => {
-    if(native){if(busy)return;resetNotice();setBusy(true);try{const status=await FinanceBiometric.status();if(!status.userId)throw new Error("Entre com sua senha primeiro e cadastre a digital nas configurações.");const result=await FinanceBiometric.authenticate({enroll:false});if(!result.session)throw new Error("Sessão indisponível.");const session=JSON.parse(result.session);if(session.user?.id!==status.userId)throw new Error("Conta incompatível.");setVaultUser(status.userId);const {data,error}=await supabase.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});if(error||!data.session)throw new Error("Não foi possível restaurar a sessão. Confira a conexão ou entre com sua senha.");await FinanceBiometric.save({userId:status.userId,session:JSON.stringify(data.session)});setNativeLocked(false);}catch(e){setVaultUser("");setError(e instanceof Error?e.message:"Digital indisponível. Use sua senha.");}finally{setBusy(false);}return;}
+    if(native){if(busy)return;resetNotice();setBusy(true);try{const status=await FinanceBiometric.status();if(!status.userId)throw new Error("Entre com sua senha primeiro e cadastre a digital nas configurações.");const result=await FinanceBiometric.authenticate({enroll:false});if(!result.session)throw new Error("Sessão indisponível.");const session=JSON.parse(result.session);if(session.user?.id!==status.userId)throw new Error("Conta incompatível.");if(!navigator.onLine){unlockOffline(session);setSignedIn(true);setNativeLocked(false);return;}setVaultUser(status.userId);const {data,error}=await supabase.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});if(error||!data.session)throw new Error("Não foi possível restaurar a sessão. Confira a conexão ou entre com sua senha.");await FinanceBiometric.save({userId:status.userId,session:JSON.stringify(data.session)});setNativeLocked(false);}catch(e){setVaultUser("");setError(e instanceof Error?e.message:"Digital indisponível. Use sua senha.");}finally{setBusy(false);}return;}
     if (busy) return; resetNotice();
     if (!window.isSecureContext || !window.PublicKeyCredential) {setError("Este navegador não oferece suporte a chaves de acesso. Use sua senha.");return;}
     setBusy(true);try {const {data,error}=await supabase.auth.signInWithPasskey();if(error){setError(error.code==="passkey_disabled"?"A digital ainda precisa ser habilitada no serviço de autenticação. Use sua senha.":"Não foi possível entrar com a chave de acesso. Confira o dispositivo ou use sua senha.");}else if(!data.session){setError("Não foi possível iniciar a sessão. Use sua senha.");}}catch{setError("A autenticação foi cancelada ou não está disponível. Use sua senha.");}finally{setBusy(false);}

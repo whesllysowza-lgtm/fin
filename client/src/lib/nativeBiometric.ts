@@ -24,3 +24,16 @@ export const nativeSessionStorage={
   if(key.endsWith("-auth-token"))enabledUser="";
  }
 };
+
+// Only set after Android Keystore biometric decryption. Never grant server access locally.
+let offlineSession: {user:{id:string;email?:string;user_metadata?:Record<string,unknown>};access_token:string;refresh_token:string}|null=null;
+export function unlockOffline(session:NonNullable<typeof offlineSession>){offlineSession=session;}
+export function offlineUser(){return offlineSession?.user??null;}
+export async function restoreOnline(auth:{setSession:(tokens:{access_token:string;refresh_token:string})=>Promise<{data:{session:unknown};error:unknown}>}){
+ if(!offlineSession)return;
+ const session=offlineSession;
+ setVaultUser(session.user.id);
+ const result=await auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
+ if(result.error||!result.data.session)throw new Error("Entre com sua senha quando houver conexão; seus registros locais foram preservados.");
+ offlineSession=null;
+}
