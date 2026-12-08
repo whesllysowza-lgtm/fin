@@ -1,4 +1,4 @@
-import {wakeCommand,greetingName} from "../client/src/lib/batataWake.ts";
+import {wakeCommand,greetingName,heardDelay} from "../client/src/lib/batataWake.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {dashboardFinance,answerFinance,localPlan,validatePlan,greeting,shiftMonth,proactiveAlerts,balanceMood,balanceReaction,balanceTransition,personalityIntro,type FinanceData} from "../client/src/lib/batataFinance.ts";
@@ -71,3 +71,5 @@ test("alerts only on new balance conditions, with distinct zero and deficit and 
 });
 
 test("wake command tolerates common spoken greetings and punctuation",()=>{assert.equal(wakeCommand("Ok, Batata!"),"");assert.equal(wakeCommand("Hey Batata, qual é minha fatura?"),"qual é minha fatura?");assert.equal(wakeCommand("Batata?"),"");});
+
+test("automatic voice retries slow down when there is no transcription",()=>{assert.equal(heardDelay(0),1200);assert.ok(heardDelay(4)>heardDelay(1));assert.equal(heardDelay(100),5000);assert.equal(wakeCommand("Batata… qual é minha fatura?"),"qual é minha fatura?");});

@@ -4,7 +4,7 @@ import {Bot,Mic,MicOff,Send,Volume2,VolumeX,Square,X,Trash2,Settings2} from "luc
 import {answerFinance,localPlan,greeting,proactiveAlerts,balanceMood,balanceTransition,balanceReaction,dashboardFinance,personalityIntro,type BalanceMood,type FinanceData,type Plan} from "@/lib/batataFinance";
 import {askModel,cloudAIConfigured} from "@/lib/batataAI";
 import {createVoice,voiceSupported,wakeSupported} from "@/lib/batataVoice";
-import {wakeCommand} from "@/lib/batataWake";
+import {wakeCommand,heardDelay} from "@/lib/batataWake";
 type Message={id:number;role:"assistant"|"user";text:string;mode?:string};
 type Pref={greet:boolean;mute:boolean;rate:number;volume:number;cloud:boolean;humor:boolean;balanceAlerts:boolean;handsFree:boolean};
 const defaults:Pref={greet:true,mute:false,rate:1,volume:1,cloud:false,humor:true,balanceAlerts:true,handsFree:false};
@@ -13,7 +13,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
  const [open,setOpen]=useState(false),[prefs,setPrefs]=useState(()=>loadPrefs(data.accountId)),[showPrefs,setShowPrefs]=useState(false),[draft,setDraft]=useState(""),[messages,setMessages]=useState<Message[]>([]),[status,setStatus]=useState<"idle"|"listening"|"thinking"|"speaking">("idle"),[notice,setNotice]=useState("");
  const voice=useRef(createVoice()),seq=useRef(0),turn=useRef(0),controller=useRef<AbortController|null>(null),lastPlan=useRef<Plan|null>(null),latest=useRef(data),lastSpeech=useRef(""),greeted=useRef(false),previousPerson=useRef(data.person),list=useRef<HTMLDivElement>(null);
  const [armed,setArmed]=useState(false),[wakeBusy,setWakeBusy]=useState(false),[wakeEpoch,setWakeEpoch]=useState(0),[visible,setVisible]=useState(document.visibilityState==="visible");
- const followUntil=useRef(0), wakeErrors=useRef(0);
+ const followUntil=useRef(0), wakeErrors=useRef(0), silentCycles=useRef(0);
  const moods=useRef(new Map<string,BalanceMood>()),variant=useRef(0),lockedRef=useRef(false);
  latest.current=data;
  const stop=()=>{seq.current++;controller.current?.abort();controller.current=null;voice.current.stop();followUntil.current=0;setStatus("idle");setWakeEpoch(n=>n+1);};
@@ -96,7 +96,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   if(armed||prefs.handsFree){setArmed(false);save({...prefs,handsFree:false});stop();setNotice("");return;}
   if(!window.confirm("Ativar chamada por voz? O microfone ficará ativo enquanto este aplicativo estiver aberto. O reconhecimento automático usa o serviço de voz local do Android. Você pode desligá-lo a qualquer momento."))return;
   stop();setWakeBusy(true);setNotice("");
-  try{await voice.current.prepareWake();if(lockedRef.current)return;wakeErrors.current=0;save({...prefs,handsFree:true,mute:false});setArmed(true);setOpen(false);setShowPrefs(false);}
+  try{await voice.current.prepareWake();if(lockedRef.current)return;wakeErrors.current=0;silentCycles.current=0;save({...prefs,handsFree:true,mute:false});setArmed(true);setOpen(false);setShowPrefs(false);}
   catch(e){setNotice(e instanceof Error?e.message:"Reconhecimento automático indisponível neste aparelho.");setOpen(true);}
   finally{setWakeBusy(false);}
  }
@@ -118,6 +118,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
     const heard=(await voice.current.listen(true)).trim();waiting=false;
     if(!active||token!==seq.current)return;
     wakeErrors.current=0;
+    if(heard){silentCycles.current=0;setNotice("Fala reconhecida. Aguardando comando Batata.");}else{silentCycles.current++;if(silentCycles.current>=3)setNotice("Microfone ativo, mas nenhuma fala reconhecida. Confira o idioma português do reconhecimento local.");}
     const command=wakeCommand(heard);
     const follow=Date.now()<followUntil.current;
     if(heard&&(command!==null||follow)){
@@ -127,7 +128,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
       append("assistant",answer);
       setNotice("Batata reconhecida. Aguarde a saudação e fale sua pergunta.");
       await say(answer,token);
-      if(token===seq.current){followUntil.current=Date.now()+20000;setWakeEpoch(n=>n+1);}
+      if(token===seq.current){followUntil.current=Date.now()+30000;setWakeEpoch(n=>n+1);}
       return;
      }
      const question=command===null?heard:command;
@@ -137,14 +138,14 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
     waiting=false;if(!active||token!==seq.current)return;
     if(++wakeErrors.current>=3){setArmed(false);setNotice(e instanceof Error?e.message:"Escuta automática interrompida.");return;}
    }
-   if(active&&token===seq.current)timer=window.setTimeout(()=>void cycle(),wakeErrors.current?2000:650);
+   if(active&&token===seq.current)timer=window.setTimeout(()=>void cycle(),wakeErrors.current?4000:Date.now()<followUntil.current?350:heardDelay(silentCycles.current));
   }
-  timer=window.setTimeout(()=>void cycle(),650);
+  timer=window.setTimeout(()=>void cycle(),Date.now()<followUntil.current?350:900);
   return()=>{active=false;window.clearTimeout(timer);if(waiting&&seq.current===token)voice.current.stop();};
  },[armed,visible,status,wakeBusy,wakeEpoch,prefs]);
  function close(){setShowPrefs(false);setOpen(false);}
  return <>
-  <button type="button" className="top-icon batata-launch" aria-label={armed?"Abrir Batata — escuta por voz ativa":"Abrir assistente Batata"} title={status==="speaking"?"Batata está falando":status==="thinking"?"Batata está analisando":armed?"Batata — escuta ativa":notice||"Batata"} onClick={()=>{setOpen(true);}}><Bot size={20}/>{(status==="speaking"||status==="thinking")?<i className="batata-dot" aria-hidden="true"/>:armed?<i className="batata-listening-dot" aria-hidden="true"/>:prefs.handsFree?<i className="batata-warning-dot" aria-hidden="true"/>:null}</button>
+  <button type="button" className="top-icon batata-launch" aria-label={armed?"Abrir Batata — escuta por voz ativa":"Abrir assistente Batata"} title={status==="speaking"?"Batata está falando":status==="thinking"?"Batata está analisando":armed?(notice||"Batata — escuta ativa"):notice||"Batata"} onClick={()=>{setOpen(true);}}><Bot size={20}/>{(status==="speaking"||status==="thinking")?<i className="batata-dot" aria-hidden="true"/>:armed?<i className="batata-listening-dot" aria-hidden="true"/>:prefs.handsFree?<i className="batata-warning-dot" aria-hidden="true"/>:null}</button>
   {open&&createPortal(<div className="batata-backdrop" onClick={close}><section className="batata-dialog" role="dialog" aria-modal="true" aria-label="Batata, assistente financeira" onClick={e=>e.stopPropagation()}>
    <header className="batata-header"><div className="batata-avatar"><Bot size={26}/></div><div><h2>Batata</h2><small>Assistente financeira • somente leitura</small></div><button type="button" aria-label="Configurações da Batata" onClick={()=>setShowPrefs(v=>!v)}><Settings2 size={19}/></button><button type="button" aria-label="Fechar" onClick={close}><X size={22}/></button></header>
    <div className="batata-scope">{data.person||"Selecione um perfil"} · {data.currentMonth}</div>

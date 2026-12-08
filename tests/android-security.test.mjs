@@ -55,3 +55,5 @@ test("Batata can listen and answer without opening the conversation dialog",()=>
  assert.match(s,/prepareWake\(false\)/);
  assert.match(s,/lockedRef.current\|\|status!=="idle"/);
 });
+
+test("native speech returns partial recognition when final recognition times out",()=>{const s=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");assert.match(s,/EXTRA_PARTIAL_RESULTS,true/);assert.match(s,/onPartialResults\(Bundle b\).*partial=words.get\(0\)/);assert.match(s,/handsFree&&!local/);});

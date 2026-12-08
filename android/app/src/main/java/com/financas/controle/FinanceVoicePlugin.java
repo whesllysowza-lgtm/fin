@@ -18,7 +18,8 @@ public class FinanceVoicePlugin extends Plugin {
  private TextToSpeech tts;
  private boolean ready=false,failed=false;
  private String utterance="";
- private final Runnable timeout=()->finishListen(listening!=null&&Boolean.TRUE.equals(listening.getBoolean("handsFree",false))?"":null,"Tempo de escuta encerrado.");
+ private String partial="";
+ private final Runnable timeout=()->finishListen(partial.isEmpty()?(listening!=null&&Boolean.TRUE.equals(listening.getBoolean("handsFree",false))?"":null):partial,"Tempo de escuta encerrado.");
  private final Runnable speechTimeout=()->stopSpeech("Tempo de reprodução encerrado.");
  @Override public void load(){
   main.post(()->{tts=new TextToSpeech(getContext(),status->main.post(()->{
@@ -52,14 +53,14 @@ public class FinanceVoicePlugin extends Plugin {
    boolean local=Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(getContext());
    if(handsFree&&!local){call.reject("Reconhecimento local indisponível.");return;}
    recognizer=local?SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext()):SpeechRecognizer.createSpeechRecognizer(getContext());
-   listening=call;
+   listening=call;partial="";
    recognizer.setRecognitionListener(new RecognitionListener(){
-    public void onReadyForSpeech(Bundle b){} public void onBeginningOfSpeech(){} public void onRmsChanged(float f){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){} public void onPartialResults(Bundle b){} public void onEvent(int t,Bundle b){}
-    public void onError(int e){main.post(()->{if(listening==call)finishListen(handsFree&&(e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT)?"":null,e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS?"Permita o microfone.":"Não consegui reconhecer a fala. Tente novamente ou digite.");});}
-    public void onResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> results=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);finishListen(results!=null&&!results.isEmpty()?results.get(0):null,"Nenhuma pergunta reconhecida.");});}
+    public void onReadyForSpeech(Bundle b){} public void onBeginningOfSpeech(){} public void onRmsChanged(float f){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){} public void onPartialResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> words=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(words!=null&&!words.isEmpty()&&!words.get(0).trim().isEmpty())partial=words.get(0);});} public void onEvent(int t,Bundle b){}
+    public void onError(int e){main.post(()->{if(listening==call)finishListen((e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT)?(!partial.isEmpty()?partial:handsFree?"":null):null,"Falha no reconhecimento de voz (Android "+e+"). "+(e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS?"Permita o microfone.":"Confira o reconhecimento de português no aparelho."));});}
+    public void onResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> results=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);finishListen(results!=null&&!results.isEmpty()?results.get(0):partial.isEmpty()?null:partial,"Nenhuma pergunta reconhecida.");});}
    });
-   Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"pt-BR").putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
-   main.postDelayed(timeout,20000);recognizer.startListening(i);
+   Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"pt-BR").putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
+   main.postDelayed(timeout,25000);recognizer.startListening(i);
   }catch(Exception e){if(listening==call)finishListen(null,"Falha ao iniciar o microfone.");else call.reject("Falha ao iniciar o microfone.");}
  });}
  private void finishListen(String text,String error){
