@@ -878,7 +878,7 @@ export default function Home() {
   const visibleWeslyInvoiceCycles = useMemo(() => [{month: currentMonth, entries: period.profileInvoices.map(entry => ({...entry, sourceMonth: currentMonth}))}], [period, currentMonth]);
   const generalInvoiceEntries = useMemo(() => period.invoices.map(entry => ({...entry, sourceMonth: currentMonth})), [period, currentMonth]);
   const batataData = {accountId:userIdRef.current||"",person:selectedPerson,salaryPerson,currentMonth,entries,archivedData,summaries,paidExpenses};
-  const dashboardRead = dashboardFinance(batataData,currentMonth);
+  const dashboardRead = useMemo(()=>dashboardFinance(batataData,currentMonth),[entries,archivedData,currentMonth,selectedPerson,salaryPerson,summaries,userIdRef.current]);
   const selectedExpenses = dashboardRead.expenses;
   const dashboardExpenses = dashboardRead.dashboardExpenses;
   const selectedCard = dashboardRead.card;

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {dashboardFinance,answerFinance,localPlan,validatePlan,greeting,shiftMonth,type FinanceData} from "../client/src/lib/batataFinance.ts";
+import {dashboardFinance,answerFinance,localPlan,validatePlan,greeting,shiftMonth,proactiveAlerts,type FinanceData} from "../client/src/lib/batataFinance.ts";
 const d:FinanceData={accountId:"test-account",person:"Wesly",salaryPerson:"Wesly",currentMonth:"Novembro 2026",entries:[{id:1,person:"Wesly",origin:"CONTA SIMPLES",expense:"Moradia",value:893},{id:2,person:"Wesly",origin:"CARTÃO",expense:"FATURA",value:582.03},{id:3,person:"Perfil B",origin:"CARTÃO",expense:"FATURA",value:886.82}],archivedData:{"Dezembro 2026":[],"Outubro 2026":[{id:4,person:"Wesly",origin:"CONTA SIMPLES",expense:"Moradia",value:500}]},summaries:{"Novembro 2026":{salary:2000,expenses:2361.85,card:1468.85},"Outubro 2026":{salary:2000,expenses:500,card:0}},paidExpenses:{"Novembro 2026::Moradia":true,"Novembro 2026::FATURA":false}};
 const q=(s:string,previous?:ReturnType<typeof localPlan>)=>localPlan(s,d.currentMonth,previous);
 const answer=(s:string)=>answerFinance(q(s),d).replace(/\u00a0/g," ");
@@ -12,3 +12,6 @@ test("account and write requests are refused",()=>{assert.match(answer("apague m
 test("inconsistent records prevent numeric answers",()=>{const bad={...d,entries:[...d.entries,d.entries[0]]};assert.match(answerFinance(q("saldo"),bad),/inconsistência/);});
 test("missing salary never represented as spendable funds",()=>{assert.match(answerFinance(q("saldo"),{...d,person:"Perfil B"}),/Não há salário/);});
 test("greeting uses local hour, varies and avoids email address",()=>{assert.match(greeting("Wesly",8,0),/Bom dia, Wesly/);assert.match(greeting("Wesly",14,1),/Boa tarde/);assert.match(greeting("Wesly",20,2),/Boa noite/);assert.ok(!greeting("private@example.com",8,0).includes("@"));assert.notEqual(greeting("Wesly",8,0),greeting("Wesly",8,1));});
+
+test("proactive alerts reflect recorded growth and unpaid invoice, not invented overdue dates",()=>{const a=proactiveAlerts(d).join(" ");assert.match(a,/aumentaram/);assert.match(a,/pendente/);assert.match(a,/não confirma/);});
+test("annual comparison uses matched periods only",()=>{const data={...d,archivedData:{...d.archivedData,"Novembro 2025":[{id:9,person:"Wesly",origin:"CONTA SIMPLES",expense:"Moradia",value:600}]}};assert.match(answerFinance(q("compare este ano com o ano passado"),data),/600,00/);});

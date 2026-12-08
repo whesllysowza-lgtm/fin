@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Bot,Mic,MicOff,Send,Volume2,VolumeX,Square,X,Trash2,Settings2} from "lucide-react";
-import {answerFinance,localPlan,greeting,type FinanceData,type Plan} from "@/lib/batataFinance";
+import {answerFinance,localPlan,greeting,proactiveAlerts,type FinanceData,type Plan} from "@/lib/batataFinance";
 import {askModel,cloudAIConfigured} from "@/lib/batataAI";
 import {createVoice,voiceSupported} from "@/lib/batataVoice";
 type Message={id:number;role:"assistant"|"user";text:string;mode?:string};
@@ -9,7 +9,7 @@ const defaults:Pref={greet:true,mute:false,rate:1,volume:1,cloud:false};
 function loadPrefs(id:string):Pref{try{const p=JSON.parse(localStorage.getItem("batata-settings:"+id)||"{}");return {greet:p.greet!==false,mute:p.mute===true,rate:typeof p.rate==="number"?Math.max(.7,Math.min(1.3,p.rate)):1,volume:typeof p.volume==="number"?Math.max(0,Math.min(1,p.volume)):1,cloud:p.cloud===true};}catch{return defaults;}}
 export default function Batata({data,name,checkFreshness}:{data:FinanceData;name:string;checkFreshness:()=>Promise<string>}){
  const [open,setOpen]=useState(false),[prefs,setPrefs]=useState(()=>loadPrefs(data.accountId)),[showPrefs,setShowPrefs]=useState(false),[draft,setDraft]=useState(""),[messages,setMessages]=useState<Message[]>([]),[status,setStatus]=useState<"idle"|"listening"|"thinking"|"speaking">("idle"),[notice,setNotice]=useState("");
- const voice=useRef(createVoice()),seq=useRef(0),turn=useRef(0),controller=useRef<AbortController|null>(null),lastPlan=useRef<Plan|null>(null),latest=useRef(data),lastSpeech=useRef(""),greeted=useRef(false),list=useRef<HTMLDivElement>(null);
+ const voice=useRef(createVoice()),seq=useRef(0),turn=useRef(0),controller=useRef<AbortController|null>(null),lastPlan=useRef<Plan|null>(null),latest=useRef(data),lastSpeech=useRef(""),greeted=useRef(false),previousPerson=useRef(data.person),list=useRef<HTMLDivElement>(null);
  latest.current=data;
  const stop=()=>{seq.current++;controller.current?.abort();controller.current=null;voice.current.stop();setStatus("idle");};
  const append=(role:Message["role"],text:string,mode?:string)=>setMessages(v=>[...v.slice(-78),{id:++turn.current,role,text,mode}]);
@@ -26,7 +26,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   if(prefs.greet&&!prefs.mute){const token=++seq.current;void say(text,token);}
  },[]);
  useEffect(()=>{const hidden=()=>{if(document.visibilityState!=="visible")stop();};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",stop);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",stop);};},[]);
- useEffect(()=>{lastPlan.current=null;stop();setMessages([]);setDraft("");lastSpeech.current="";},[data.person]);
+ useEffect(()=>{if(previousPerson.current===data.person)return;previousPerson.current=data.person;lastPlan.current=null;stop();setMessages([]);setDraft("");lastSpeech.current="";},[data.person]);
  useEffect(()=>{list.current?.scrollTo({top:list.current.scrollHeight,behavior:"smooth"});},[messages,status]);
  async function ask(input:string){
   const q=input.trim().slice(0,1000);if(!q)return;
@@ -35,17 +35,17 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   const local=localPlan(q,current.currentMonth,lastPlan.current||undefined);
   let plan=local,mode="Análise local";
   const ac=new AbortController();controller.current=ac;const timeout=window.setTimeout(()=>ac.abort(),10000);
-  try{if(local.topic!=="readonly"){const result=await askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal);if(result){plan=result.plan;mode=result.mode;}}}
+  try{if(local.topic!=="readonly"&&local.topic!=="missing"){const result=await askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal);if(result){plan=result.plan;mode=result.mode;}}}
   catch{if(token===seq.current)setNotice("IA indisponível. Usei a análise local sem alterar seus dados.");}
   finally{window.clearTimeout(timeout);}
   if(token!==seq.current)return;
   try{
    // The current authenticated screen owns the data. A remote revision check never writes.
-   const freshness=await checkFreshness();
+   const freshness=await Promise.race([checkFreshness(),new Promise<string>(resolve=>window.setTimeout(()=>resolve("Não foi possível confirmar a revisão online; estes são dados locais."),5000))]);
    if(token!==seq.current||latest.current.accountId!==current.accountId||latest.current.person!==current.person)return;
    const latestData=latest.current;
    lastPlan.current=plan;
-   const answer=answerFinance(plan,latestData)+(freshness?" "+freshness:"");
+   const answer=freshness.startsWith("Há conflito")?"Há conflito de sincronização. Resolva o conflito no painel antes de solicitar valores à Batata.":answerFinance(plan,latestData)+(freshness?" "+freshness:"");
    append("assistant",answer,mode);await say(answer,token);
   }catch{if(token===seq.current){const answer="Não consegui conferir os dados financeiros. Tente novamente após sincronizar o aplicativo. Nenhum registro foi alterado.";append("assistant",answer);await say(answer,token);}}
   finally{if(token===seq.current){controller.current=null;setStatus("idle");}}
@@ -62,6 +62,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   {open&&<div className="batata-backdrop" onClick={close}><section className="batata-dialog" role="dialog" aria-modal="true" aria-label="Batata, assistente financeira" onClick={e=>e.stopPropagation()}>
    <header className="batata-header"><div className="batata-avatar"><Bot size={26}/></div><div><h2>Batata</h2><small>Assistente financeira • somente leitura</small></div><button type="button" aria-label="Configurações da Batata" onClick={()=>setShowPrefs(v=>!v)}><Settings2 size={19}/></button><button type="button" aria-label="Fechar" onClick={close}><X size={22}/></button></header>
    <div className="batata-scope">{data.person||"Selecione um perfil"} · {data.currentMonth}</div>
+   {proactiveAlerts(data).length>0&&<details className="batata-alerts"><summary>Alertas financeiros ({proactiveAlerts(data).length})</summary>{proactiveAlerts(data).map((a,i)=><p key={i}>{a}</p>)}</details>}
    {showPrefs&&<div className="batata-prefs"><label><input type="checkbox" checked={prefs.greet} onChange={e=>save({...prefs,greet:e.target.checked})}/> Saudação automática ao entrar</label><label><input type="checkbox" checked={prefs.mute} onChange={e=>save({...prefs,mute:e.target.checked})}/> Silenciar respostas</label><label>Velocidade da voz <input type="range" min=".7" max="1.3" step=".1" value={prefs.rate} onChange={e=>save({...prefs,rate:Number(e.target.value)})}/></label><label>Volume <input type="range" min="0" max="1" step=".1" value={prefs.volume} onChange={e=>save({...prefs,volume:Number(e.target.value)})}/></label>{cloudAIConfigured&&<label><input type="checkbox" checked={prefs.cloud} onChange={e=>{if(!e.target.checked||window.confirm("A pergunta e o contexto de assunto/mês serão enviados ao provedor de IA. Os registros financeiros ficam no aplicativo. Não inclua dados confidenciais na pergunta."))save({...prefs,cloud:e.target.checked});}}/> Usar IA online (opcional)</label>}<button type="button" onClick={()=>{stop();setMessages([]);lastPlan.current=null;lastSpeech.current="";setDraft("");}}><Trash2 size={15}/> Apagar conversa</button><small>Histórico mantido somente nesta sessão. A voz depende dos serviços instalados no aparelho.</small></div>}
    <div className="batata-messages" ref={list} aria-live="polite">{messages.length?messages.map(m=><article key={m.id} className={"batata-message "+m.role}><small>{m.role==="user"?"Você":"Batata"}{m.mode?" · "+m.mode:""}</small><p>{m.text}</p></article>):<p>Olá! Pergunte sobre suas finanças. Os valores vêm dos lançamentos da conta aberta.</p>}</div>
    <div className="batata-status" role="status">{status==="listening"?"Microfone ativo — fale agora":status==="thinking"?"Analisando sua pergunta…":status==="speaking"?<><span className="batata-wave"><i/><i/><i/><i/><i/></span> Batata está falando</>:"Pronta para conversar"}</div>
