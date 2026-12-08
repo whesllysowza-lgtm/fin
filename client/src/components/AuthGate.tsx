@@ -1,5 +1,6 @@
 import { FormEvent, useEffect, useState } from "react";
 import { KeyRound, MailCheck } from "lucide-react";
+import AuroraThemeButton from "@/components/AuroraThemeButton";
 import { supabase } from "@/lib/supabase";
 
 type AuthGateProps = { children: React.ReactNode };
@@ -91,7 +92,7 @@ export default function AuthGate({ children }: AuthGateProps) {
   const isRecovery = mode === "recovery";
   const title = isRecovery ? "Criar nova senha" : mode === "forgot" ? "Recuperar acesso" : "Sua conta, seus dados";
   const description = isRecovery ? "Escolha uma nova senha para voltar à sua planilha financeira." : mode === "forgot" ? "Enviaremos um link seguro para o seu e-mail cadastrado." : "Cada usuário terá uma planilha individual, sem misturar informações com outras pessoas.";
-  return <main className="auth-screen"><section className="auth-card" aria-labelledby="auth-title"><div className="auth-logo">{isRecovery || mode === "forgot" ? <KeyRound size={24} /> : "$"}</div><span className="modal-kicker">PLANILHA FINANCEIRA</span><h1 id="auth-title">{title}</h1><p>{description}</p><form onSubmit={submit} className="auth-form">
+  return <main className="auth-screen"><section className="auth-card" aria-labelledby="auth-title"><AuroraThemeButton /><div className="auth-logo">{isRecovery || mode === "forgot" ? <KeyRound size={24} /> : "$"}</div><span className="modal-kicker">PLANILHA FINANCEIRA</span><h1 id="auth-title">{title}</h1><p>{description}</p><form onSubmit={submit} className="auth-form">
     {!isRecovery && <label>E-MAIL<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@email.com" /></label>}
     {mode !== "forgot" && <label>{isRecovery ? "NOVA SENHA" : "SENHA"}<input type="password" autoComplete={isRecovery ? "new-password" : mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo de 6 caracteres" /></label>}
     {isRecovery && <label>CONFIRMAR NOVA SENHA<input type="password" autoComplete="new-password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} placeholder="Digite novamente" /></label>}
