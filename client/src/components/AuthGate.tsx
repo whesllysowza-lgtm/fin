@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { FinanceBiometric } from "@/lib/nativeBiometric";
+import { FinanceBiometric, setVaultUser } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useState } from "react";
 import { KeyRound, MailCheck, Fingerprint } from "lucide-react";
 import AuroraThemeButton from "@/components/AuroraThemeButton";
@@ -19,7 +19,6 @@ export default function AuthGate({ children }: AuthGateProps) {
   const [sessionReady, setSessionReady] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [nativeLocked,setNativeLocked]=useState(false);
-  const [nativeUser,setNativeUser]=useState("");
   const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,7 +34,6 @@ export default function AuthGate({ children }: AuthGateProps) {
     void supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
       setSignedIn(Boolean(data.session));
-      if(native && data.session){try{const s=await FinanceBiometric.status();if(active&&s.userId===data.session.user.id){setNativeUser(s.userId);setNativeLocked(true);}}catch{if(active){setNativeLocked(true);setError("Não foi possível verificar a proteção local. Entre com sua senha.");}}}
       if(active)setSessionReady(true);
     }).catch(() => {
       if (!active) return;
@@ -79,6 +77,7 @@ export default function AuthGate({ children }: AuthGateProps) {
       return;
     }
     if (!email.trim() || password.length < 6) { setBusy(false); setError("Use um e-mail válido e uma senha com pelo menos 6 caracteres."); return; }
+    if(native){setVaultUser("");await FinanceBiometric.disable();}
     const result = mode === "login"
       ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
       : await supabase.auth.signUp({ email: email.trim(), password });
@@ -94,7 +93,7 @@ export default function AuthGate({ children }: AuthGateProps) {
   };
 
   const signInDigital = async () => {
-    if(native){if(busy)return;resetNotice();setBusy(true);try{const {data}=await supabase.auth.getSession();const user=data.session?.user.id;if(!user||user!==nativeUser)throw new Error("Entre com sua senha primeiro e cadastre a digital nas configurações.");await FinanceBiometric.authenticate({userId:user,enroll:false});setNativeLocked(false);}catch(e){setError(e instanceof Error?e.message:"Digital não disponível. Use sua senha.");}finally{setBusy(false);}return;}
+    if(native){if(busy)return;resetNotice();setBusy(true);try{const status=await FinanceBiometric.status();if(!status.userId)throw new Error("Entre com sua senha primeiro e cadastre a digital nas configurações.");const result=await FinanceBiometric.authenticate({enroll:false});if(!result.session)throw new Error("Sessão indisponível.");const session=JSON.parse(result.session);if(session.user?.id!==status.userId)throw new Error("Conta incompatível.");setVaultUser(status.userId);const {data,error}=await supabase.auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});if(error||!data.session)throw new Error("Sessão expirada. Entre com sua senha novamente.");setNativeLocked(false);}catch(e){setVaultUser("");setError(e instanceof Error?e.message:"Digital indisponível. Use sua senha.");}finally{setBusy(false);}return;}
     if (busy) return; resetNotice();
     if (!window.isSecureContext || !window.PublicKeyCredential) {setError("Este navegador não oferece suporte a chaves de acesso. Use sua senha.");return;}
     setBusy(true);try {const {data,error}=await supabase.auth.signInWithPasskey();if(error){setError(error.code==="passkey_disabled"?"A digital ainda precisa ser habilitada no serviço de autenticação. Use sua senha.":"Não foi possível entrar com a chave de acesso. Confira o dispositivo ou use sua senha.");}else if(!data.session){setError("Não foi possível iniciar a sessão. Use sua senha.");}}catch{setError("A autenticação foi cancelada ou não está disponível. Use sua senha.");}finally{setBusy(false);}
