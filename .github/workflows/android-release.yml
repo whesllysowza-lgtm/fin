@@ -28,6 +28,7 @@ jobs:
       - run: pnpm run check
       - name: Build original Financas Premium interface
         env:
+          VITE_BATATA_CLOUD_AI_ENABLED: "true"
           VITE_SUPABASE_URL: https://wtljuwxyuamuhnhbfbgz.supabase.co
           VITE_SUPABASE_KEY: sb_publishable_RVJ9KesmlCxCv8HTgtLWsA_PfZjG3qi
         run: |
@@ -150,7 +151,7 @@ jobs:
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: Financas-Premium-1.49-signed
+          name: Financas-Premium-1.51-signed
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Publish signed update
