@@ -353,3 +353,38 @@ body { color: var(--aurora-ink); }
  .sheet-app.aurora-app .balance-face { min-height: 40px; margin-top: 10px; }
 }
 @media (max-width:360px) { .sheet-app.aurora-app { --aurora-gutter: 10px; } .sheet-app.aurora-app .sheet-topbar { padding-inline: 10px !important; } }
+
+/* Esmeralda: correções de contraste e alinhamento reportadas no Android. */
+:root { --emerald-active:#087c5d; --emerald-active-bg:#e2f4ec; }
+:root.dark { --emerald-active:#7be0b8; --emerald-active-bg:#174236; }
+.sheet-app.aurora-app .sheet-brand > span:last-child { display:flex !important; flex-direction:column !important; align-items:flex-start; gap:5px !important; min-width:0; position:static !important; }
+.sheet-app.aurora-app .sheet-brand > span:last-child > :is(strong,small) { display:block !important; position:static !important; transform:none !important; margin:0 !important; line-height:1.25 !important; }
+.sheet-app.aurora-app .sheet-brand > span:last-child > small { color:var(--aurora-muted) !important; }
+.sheet-app.aurora-app .sheet-logo { background:#164b42 !important; border:1px solid #3d9e80; overflow:hidden; }
+.sheet-app.aurora-app .sheet-logo img { filter:grayscale(1) sepia(.8) hue-rotate(105deg) saturate(1.3) brightness(1.15); }
+.sheet-app.aurora-app .top-actions > .new-month-button { color:var(--aurora-ink) !important; background:var(--emerald-active-bg) !important; border-color:var(--aurora-border) !important; }
+.sheet-app.aurora-app .sheet-tabs button.selected, .sheet-app.aurora-app .sheet-tabs button.selected span, .sheet-app.aurora-app .sheet-tabs button.selected svg { color:var(--emerald-active) !important; }
+.sheet-app.aurora-app .sheet-tabs button.selected { background:var(--emerald-active-bg) !important; }
+.sheet-app.aurora-app .sheet-tabs button:not(.selected) :is(span,svg) { color:var(--aurora-muted) !important; }
+.sheet-app.aurora-app .section-title > span, .sheet-app.aurora-app .modal-kicker { color:var(--emerald-active) !important; }
+.sheet-app.aurora-app .top-actions > button:not(:disabled) svg { color:var(--aurora-ink); }
+.sheet-app.aurora-app .top-actions > .bold-toggle.active svg { color:var(--emerald-active); }
+.emerald-select-menu { z-index:200; background:var(--aurora-surface); color:var(--aurora-ink); border:1px solid var(--aurora-border); border-radius:13px; min-width:min(180px,calc(100vw - 24px)); width:max-content; max-width:calc(100vw - 24px); max-height:min(360px,var(--radix-select-content-available-height)); overflow:hidden; box-shadow:0 8px 24px #0003; }
+.emerald-select-viewport { padding:5px; max-height:min(320px,var(--radix-select-content-available-height)); }
+.emerald-select-item { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:12px; min-height:46px; font-size:15px; border-radius:8px; outline:none; cursor:pointer; overflow-wrap:anywhere; }
+.emerald-select-item[data-highlighted],.emerald-select-item[data-state=checked] { background:var(--emerald-active-bg); color:var(--emerald-active); }
+.emerald-select-scroll { display:flex; justify-content:center; padding:5px; color:var(--aurora-muted); }
+.sheet-app.aurora-app .emerald-select { display:flex !important; justify-content:space-between; align-items:center; gap:8px; width:100%; min-width:0; text-align:left; background:var(--aurora-base) !important; color:var(--aurora-ink) !important; border:1px solid var(--aurora-border) !important; border-radius:10px; padding:10px 12px !important; min-height:44px; }
+.sheet-app.aurora-app .emerald-select > span { min-width:0; white-space:normal; overflow-wrap:anywhere; }
+.sheet-app.aurora-app .emerald-select svg { position:static !important; transform:none !important; flex-shrink:0; color:var(--aurora-muted) !important; }
+.sheet-app.aurora-app .select-wrap > svg { display:none !important; }
+.sheet-app.aurora-app .panel-view > .welcome-strip .emerald-select.person-switcher { width:auto; flex:1; font-size:17px !important; border:0 !important; background:transparent !important; }
+@media(max-width:720px) {
+ .sheet-app.aurora-app .sheet-brand { max-width:none !important; }
+ .sheet-app.aurora-app .top-actions > .new-month-button { max-width:none !important; }
+ .sheet-app.aurora-app .register-card { grid-template-columns:minmax(0,1fr) !important; }
+ .sheet-app.aurora-app .register-card > * { grid-column:1/-1 !important; min-width:0; }
+ .sheet-app.aurora-app .register-card .emerald-select { font-size:15px !important; }
+ :root[data-user-theme-active="true"] .install-app-button, .install-app-button { position:fixed !important; top:auto !important; bottom:calc(73px + env(safe-area-inset-bottom)) !important; right:12px !important; left:auto !important; transform:none !important; margin:0 !important; z-index:24 !important; min-height:32px; padding:6px 10px !important; font-size:11px !important; }
+ .sheet-app.aurora-app .sheet-main { padding-bottom:calc(132px + env(safe-area-inset-bottom)) !important; }
+}
