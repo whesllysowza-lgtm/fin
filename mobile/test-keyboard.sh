@@ -1,13 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 mkdir -p mobile/qa-output
-trap 'adb exec-out screencap -p > mobile/qa-output/final.png || true; adb logcat -d -s AndroidRuntime Capacitor/Console Capacitor chromium > mobile/qa-output/logcat.txt || true; cp /tmp/finance-qa.xml mobile/qa-output/ui.xml 2>/dev/null || true' EXIT
+trap 'adb exec-out screencap -p > mobile/qa-output/final.png || true; adb logcat -d -s AndroidRuntime Capacitor/Console Capacitor chromium > mobile/qa-output/logcat.txt || true; adb logcat -b crash -d > mobile/qa-output/crash.txt || true; adb shell dumpsys activity activities > mobile/qa-output/activities.txt || true; adb logcat -d -s ActivityTaskManager ActivityManager > mobile/qa-output/activity-log.txt || true; cp /tmp/finance-qa.xml mobile/qa-output/ui.xml 2>/dev/null || true' EXIT
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -W -n com.whesllysowza.financaspremium/com.financas.controle.MainActivity
 adb shell wm size 1080x2400
 adb shell wm density 420
 adb shell settings put secure show_ime_with_hard_keyboard 1
 sleep 5
+adb logcat -b crash -c
+adb shell am start -W -n com.whesllysowza.financaspremium/com.financas.controle.MainActivity
+sleep 5
+launcher_retries=0
 dump(){ adb shell uiautomator dump /sdcard/finance-qa.xml >/dev/null; adb pull /sdcard/finance-qa.xml /tmp/finance-qa.xml >/dev/null; }
 focus_field(){ python3 - "$1" <<'PY'
 import sys,re,xml.etree.ElementTree as ET,subprocess
@@ -36,7 +39,21 @@ PY
     sleep 3
     continue
   fi
-  if grep -q 'android.widget.EditText' /tmp/finance-qa.xml; then break; fi
+  # A launcher in front of our app is not the login screen. Retry foreground
+  # launch only when the launcher owns the UI, and never ignore an app crash.
+  if grep -q 'package="com.google.android.apps.nexuslauncher"' /tmp/finance-qa.xml && ! grep -q 'package="com.whesllysowza.financaspremium"' /tmp/finance-qa.xml; then
+    if adb logcat -b crash -d | grep -Fq 'com.whesllysowza.financaspremium'; then
+      echo "App crash detected during launch"; exit 1
+    fi
+    if [ "$launcher_retries" -lt 2 ]; then
+      launcher_retries=$((launcher_retries+1))
+      echo "Launcher owns foreground; reopening app ($launcher_retries/2)"
+      adb shell am start -W -n com.whesllysowza.financaspremium/com.financas.controle.MainActivity
+      sleep 5
+      continue
+    fi
+  fi
+  if grep -q 'android.widget.EditText' /tmp/finance-qa.xml && grep -q 'package="com.whesllysowza.financaspremium"' /tmp/finance-qa.xml; then break; fi
   sleep 3
 done
 adb exec-out screencap -p > mobile/qa-output/login.png
