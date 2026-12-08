@@ -72,7 +72,7 @@ test("alerts only on new balance conditions, with distinct zero and deficit and 
 
 test("wake command tolerates common spoken greetings and punctuation",()=>{assert.equal(wakeCommand("Ok, Batata!"),"");assert.equal(wakeCommand("Hey Batata, qual é minha fatura?"),"qual é minha fatura?");assert.equal(wakeCommand("Batata?"),"");});
 
-test("automatic voice retries slow down when there is no transcription",()=>{assert.equal(heardDelay(0),1200);assert.ok(heardDelay(4)>heardDelay(1));assert.equal(heardDelay(100),5000);assert.equal(wakeCommand("Batata… qual é minha fatura?"),"qual é minha fatura?");});
+test("automatic voice retries slow down when there is no transcription",()=>{assert.equal(heardDelay(0),350);assert.ok(heardDelay(4)>heardDelay(1));assert.equal(heardDelay(100),1500);assert.equal(wakeCommand("Batata… qual é minha fatura?"),"qual é minha fatura?");});
 
 test("natural questions and registered profile queries work offline",()=>{for(const s of ["como estão minhas finanças","como estou financeiramente","como está meu orçamento"])assert.equal(q(s).topic,"overview");for(const s of ["quanto sobrou","quanto resta","estou no vermelho"])assert.equal(q(s).topic,"balance");const data={...d,people:["Wesly","Perfil B"]};const p=localPlan("qual a fatura de Perfil B",d.currentMonth,undefined,data.people);assert.equal(p.profile,"Perfil B");assert.match(answerFinance(p,data),/886,82/);assert.doesNotMatch(answerFinance(p,data),/582,03/);assert.equal(socialReply("repete","Resposta anterior",0),"Resposta anterior");assert.ok(socialReply("obrigado","",0));assert.equal(socialReply("qual meu saldo","",0),null);});
 
