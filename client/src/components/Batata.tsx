@@ -10,7 +10,10 @@ type Pref={greet:boolean;mute:boolean;rate:number;volume:number;cloud:boolean;hu
 const defaults:Pref={greet:true,mute:false,rate:1,volume:1,cloud:false,humor:true,balanceAlerts:true,handsFree:false,androidAutomatic:false};
 function loadPrefs(id:string):Pref{try{const p=JSON.parse(localStorage.getItem("batata-settings:"+id)||"{}");return {greet:p.greet!==false,mute:p.mute===true,rate:typeof p.rate==="number"?Math.max(.7,Math.min(1.3,p.rate)):1,volume:typeof p.volume==="number"?Math.max(0,Math.min(1,p.volume)):1,cloud:p.cloud===true,humor:p.humor!==false,balanceAlerts:p.balanceAlerts!==false,handsFree:p.handsFree===true,androidAutomatic:p.androidAutomatic===true};}catch{return defaults;}}
 export default function Batata({data,name,checkFreshness,checkClosing}:{data:FinanceData;name:string;checkFreshness:()=>Promise<string>;checkClosing:()=>Promise<string>}){
- const [open,setOpen]=useState(false),[prefs,setPrefs]=useState(()=>loadPrefs(data.accountId)),[showPrefs,setShowPrefs]=useState(false),[draft,setDraft]=useState(""),[messages,setMessages]=useState<Message[]>([]),[status,setStatus]=useState<"idle"|"listening"|"thinking"|"speaking">("idle"),[notice,setNotice]=useState("");
+ const [open,setOpen]=useState(false),[prefs,setPrefs]=useState(()=>loadPrefs(data.accountId)),[showPrefs,setShowPrefs]=useState(false),[draft,setDraft]=useState(""),[messages,setMessages]=useState<Message[]>([]),[status,renderStatus]=useState<"idle"|"listening"|"thinking"|"speaking">("idle"),[notice,setNotice]=useState("");
+ const statusRef=useRef<typeof status>("idle");
+ const setStatus=(value:typeof status)=>{statusRef.current=value;renderStatus(value);};
+ const [autoStage,setAutoStage]=useState<"waiting"|"hearing"|"retry">("waiting");
  const [diagnostic,setDiagnostic]=useState(false),[trace,setTrace]=useState<Record<string,string>>({});
  const traceStep=(stage:string,text:string)=>setTrace(old=>({...old,[stage]:text.slice(0,300)}));
  const voice=useRef(createVoice()),seq=useRef(0),turn=useRef(0),controller=useRef<AbortController|null>(null),lastPlan=useRef<Plan|null>(null),latest=useRef(data),lastSpeech=useRef(""),greeted=useRef(false),previousPerson=useRef(data.person),list=useRef<HTMLDivElement>(null);
@@ -23,7 +26,7 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
  const append=(role:Message["role"],text:string,mode?:string)=>setMessages(v=>[...v.slice(-78),{id:++turn.current,role,text,mode}]);
  function save(next:Pref){setPrefs(next);try{localStorage.setItem("batata-settings:"+data.accountId,JSON.stringify(next));}catch{}if(next.mute)stop();}
  async function say(text:string,token:number,settings=prefs){
-  lastSpeech.current=text;if(token!==seq.current)return;if(settings.mute||settings.volume===0){if(diagnostic)traceStep("Reprodução","Som silenciado ou volume zero");return;}if(diagnostic)traceStep("Reprodução","Solicitando síntese de voz");
+  lastSpeech.current=text;if(token!==seq.current)return;if(settings.mute||settings.volume===0){if(diagnostic)traceStep("Reprodução","Som silenciado ou volume zero");setStatus("idle");return;}if(diagnostic)traceStep("Reprodução","Solicitando síntese de voz");
   setStatus("speaking");
   try{await voice.current.speak(text,settings.rate,settings.volume);if(token===seq.current&&diagnostic)traceStep("Reprodução","Síntese concluída");}catch(e){if(token===seq.current){const error=e instanceof Error?e.message:"Voz indisponível.";setNotice(error);if(diagnostic)traceStep("Reprodução",error);}}
   finally{if(token===seq.current)setStatus("idle");}
@@ -33,7 +36,7 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
   const text=greeting(name,new Date().getHours(),Math.floor(Math.random()*3));append("assistant",text);
   if(prefs.greet&&!prefs.mute){const token=++seq.current;void say(text,token);}
  },[]);
- useEffect(()=>{const hidden=()=>{const shown=document.visibilityState==="visible";setVisible(shown);if(!shown){setDiagnostic(false);setTrace({});stop();}};const locked=()=>{lockedRef.current=true;setArmed(false);setDiagnostic(false);setTrace({});stop();};const unlocked=()=>{lockedRef.current=false;setWakeEpoch(n=>n+1);};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",locked);window.addEventListener("finance-idle-unlocked",unlocked);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",locked);window.removeEventListener("finance-idle-unlocked",unlocked);};},[]);
+ useEffect(()=>{const hidden=()=>{const shown=document.visibilityState==="visible";setVisible(shown);if(!shown){setDiagnostic(false);setTrace({});stop();}};const locked=()=>{lockedRef.current=true;setArmed(false);setDiagnostic(false);setTrace({});stop();};const unlocked=()=>{lockedRef.current=false;const p=loadPrefs(latest.current.accountId);if(p.handsFree&&wakeSupported())void voice.current.prepareWake(false).then(()=>{if(!lockedRef.current){wakeErrors.current=0;setArmed(true);setWakeEpoch(n=>n+1);}}).catch(()=>setNotice("Confira a permissão do microfone."));setWakeEpoch(n=>n+1);};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",locked);window.addEventListener("finance-idle-unlocked",unlocked);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",locked);window.removeEventListener("finance-idle-unlocked",unlocked);};},[]);
  useEffect(()=>{if(previousPerson.current===data.person)return;previousPerson.current=data.person;setDiagnostic(false);setTrace({});lastPlan.current=null;stop();setMessages([]);setDraft("");lastSpeech.current="";},[data.person]);
  useEffect(()=>{list.current?.scrollTo({top:list.current.scrollHeight,behavior:"smooth"});},[messages,status]);
  // Alerts are produced only by the actual form validation or integrity checker.
@@ -41,6 +44,7 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
   const receive=(event:Event)=>{
    const detail=(event as CustomEvent<{accountId:string;text:string}>).detail;
    if(lockedRef.current||!detail||detail.accountId!==data.accountId||typeof detail.text!=="string"||document.visibilityState!=="visible")return;
+   if(statusRef.current!=="idle"){append("assistant",detail.text,"Aviso do sistema");return;}
    stop();const token=++seq.current;
    append("assistant",detail.text,"Aviso do sistema");
    setNotice(detail.text);
@@ -55,7 +59,7 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
  const mood=balanceMood(data);
  const ownerBalance=mood?dashboardFinance({...data,person:data.salaryPerson},data.currentMonth).balance:0;
  useEffect(()=>{
-  if(!visible||lockedRef.current||!mood||status!=="idle")return;
+  if(!visible||lockedRef.current||!mood||status!=="idle"||statusRef.current!=="idle"||Date.now()<followUntil.current)return;
   const key=data.accountId+":"+data.salaryPerson+":"+data.currentMonth;
   const previous=moods.current.get(key);
   const next=balanceTransition(previous,mood);
@@ -115,22 +119,24 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
   return()=>{active=false;};
  },[]);
  useEffect(()=>{
-  if(!armed||!visible||lockedRef.current||status!=="idle"||wakeBusy)return;
+  if(!armed||!visible||lockedRef.current||status!=="idle"||statusRef.current!=="idle"||wakeBusy)return;
   let active=true,waiting=false,timer=0;
   const token=seq.current;
   async function cycle(){
    if(!active||token!==seq.current||document.visibilityState!=="visible")return;
-   waiting=true;
+   waiting=true;setAutoStage("hearing");
    try{
     const followAtStart=Date.now()<followUntil.current;
     const heard=(await voice.current.listen(true,followAtStart,prefs.androidAutomatic)).trim();waiting=false;
     if(!active||token!==seq.current)return;
     wakeErrors.current=0;
-    if(heard){silentCycles.current=0;setNotice("Fala reconhecida. Aguardando comando Batata.");}else{silentCycles.current++;if(silentCycles.current>=3)setNotice("Microfone ativo, mas nenhuma fala reconhecida. Confira o idioma português do reconhecimento local.");}
+    setAutoStage("waiting");
+    if(heard){silentCycles.current=0;setNotice("");}else{silentCycles.current++;}
     const command=wakeCommand(heard);if(diagnostic)traceStep("Ativação",command!==null?"Nome reconhecido":heard?"Sem palavra de ativação":"Sem fala reconhecida");
-    const follow=followAtStart&&Date.now()<followUntil.current;
+    const follow=followAtStart;
     if(heard&&(command!==null||follow)){
      followUntil.current=0;setNotice("");
+     if(command===""&&farewellRequested(heard)){void ask(heard);return;}
      if(command===""){
       const answer="Oi! Estou ouvindo. Qual é sua pergunta?";
       append("assistant",answer);
@@ -144,29 +150,29 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
     }
    }catch(e){
     waiting=false;if(!active||token!==seq.current)return;
-    if(diagnostic)traceStep("Falha de escuta",e instanceof Error?e.message:String(e));if(++wakeErrors.current>=3){setArmed(false);setNotice(e instanceof Error?e.message:"Escuta automática interrompida.");return;}
+    if(diagnostic)traceStep("Falha de escuta",e instanceof Error?e.message:String(e));setAutoStage("retry");const reason=e instanceof Error?e.message:String(e);if(/permiss[aã]o|permita o microfone/i.test(reason)){setArmed(false);setNotice(reason);return;}wakeErrors.current=Math.min(8,wakeErrors.current+1);setNotice("Reconectando o microfone automaticamente…");
    }
-   if(active&&token===seq.current)timer=window.setTimeout(()=>void cycle(),wakeErrors.current?4000:Date.now()<followUntil.current?350:heardDelay(silentCycles.current));
+   if(active&&token===seq.current)timer=window.setTimeout(()=>void cycle(),wakeErrors.current?Math.min(12000,1500*wakeErrors.current):Date.now()<followUntil.current?250:heardDelay(silentCycles.current));
   }
   timer=window.setTimeout(()=>void cycle(),Date.now()<followUntil.current?350:900);
   return()=>{active=false;window.clearTimeout(timer);if(waiting&&seq.current===token)voice.current.stop();};
- },[armed,visible,status,wakeBusy,wakeEpoch,prefs,diagnostic]);
+ },[armed,visible,status,wakeBusy,wakeEpoch,prefs.androidAutomatic]);
  function close(){setDiagnostic(false);setTrace({});setShowPrefs(false);setOpen(false);}
  return <>
   <button type="button" className="top-icon batata-launch" aria-label={armed?"Abrir Batata — escuta por voz ativa":"Abrir assistente Batata"} title={status==="speaking"?"Batata está falando":status==="thinking"?"Batata está analisando":armed?(notice||"Batata — escuta ativa"):notice||"Batata"} onClick={()=>{setOpen(true);}}><Bot size={20}/>{(status==="speaking"||status==="thinking")?<i className="batata-dot" aria-hidden="true"/>:armed?<i className="batata-listening-dot" aria-hidden="true"/>:prefs.handsFree?<i className="batata-warning-dot" aria-hidden="true"/>:null}</button>
   {open&&createPortal(<div className="batata-backdrop" onClick={close}><section className="batata-dialog" role="dialog" aria-modal="true" aria-label="Batata, assistente financeira" onClick={e=>e.stopPropagation()}>
-   <header className="batata-header"><div className="batata-avatar"><Bot size={26}/></div><div><h2>Batata</h2><small>Assistente financeira • somente leitura</small></div><button type="button" aria-label="Configurações da Batata" onClick={()=>setShowPrefs(v=>!v)}><Settings2 size={19}/></button><button type="button" aria-label="Fechar" onClick={close}><X size={22}/></button></header>
+   <header className="batata-header"><div className="batata-avatar"><Bot size={26}/></div><div><h2>Batata</h2><small>Assistente financeira</small></div><button type="button" aria-label="Configurações da Batata" onClick={()=>setShowPrefs(v=>!v)}><Settings2 size={19}/></button><button type="button" aria-label="Fechar" onClick={close}><X size={22}/></button></header>
    <div className="batata-scope">{data.person||"Selecione um perfil"} · {data.currentMonth}</div>
    {proactiveAlerts(data).length>0&&<details className="batata-alerts"><summary>Alertas financeiros ({proactiveAlerts(data).length})</summary>{proactiveAlerts(data).map((a,i)=><p key={i}>{a}</p>)}</details>}
    {showPrefs&&<div className="batata-prefs">{wakeSupported()&&<button type="button" aria-pressed={armed} disabled={wakeBusy} onClick={()=>void toggleWake()}>{armed?<Mic size={17}/>:<MicOff size={17}/>} {wakeBusy?"Ativando…":armed||prefs.handsFree?"Desativar chamada por voz":"Ativar chamada por voz"}</button>}{wakeSupported()&&<label><input type="checkbox" checked={prefs.androidAutomatic} onChange={e=>{if(!e.target.checked||window.confirm("Usar o mesmo reconhecedor do microfone manual na escuta automática? O serviço de voz do Android poderá enviar áudio para seu provedor, inclusive antes de reconhecer Batata. Use apenas em ambiente privado. O microfone para ao sair ou bloquear o aplicativo. Vosk offline permanece disponível.")){stop();save({...prefs,androidAutomatic:e.target.checked});if(e.target.checked&&prefs.handsFree){wakeErrors.current=0;setArmed(true);}}}}/> Usar reconhecimento Android na escuta automática (recomendado se o microfone manual funciona)</label>}<label><input type="checkbox" checked={prefs.humor} onChange={e=>save({...prefs,humor:e.target.checked})}/> Personalidade divertida</label><label><input type="checkbox" checked={prefs.balanceAlerts} onChange={e=>save({...prefs,balanceAlerts:e.target.checked})}/> Avisos automáticos de saldo</label><label><input type="checkbox" checked={prefs.greet} onChange={e=>save({...prefs,greet:e.target.checked})}/> Saudação automática ao entrar</label><label><input type="checkbox" checked={prefs.mute} onChange={e=>save({...prefs,mute:e.target.checked})}/> Silenciar respostas</label><label>Velocidade da voz <input type="range" min=".7" max="1.3" step=".1" value={prefs.rate} onChange={e=>save({...prefs,rate:Number(e.target.value)})}/></label><label>Volume <input type="range" min="0" max="1" step=".1" value={prefs.volume} onChange={e=>save({...prefs,volume:Number(e.target.value)})}/></label>{cloudAIConfigured&&<label><input type="checkbox" checked={prefs.cloud} onChange={e=>{if(!e.target.checked||window.confirm("A pergunta e o assunto/mês serão enviados ao Gemini. O Google pode usar conteúdo da camada gratuita para melhorar seus produtos. Não fale senhas, valores privados ou dados pessoais. Os lançamentos ficam no aplicativo."))save({...prefs,cloud:e.target.checked});}}/> Usar Gemini gratuito (opcional)</label>}<button type="button" onClick={()=>{stop();setMessages([]);lastPlan.current=null;lastSpeech.current="";setDraft("");}}><Trash2 size={15}/> Apagar conversa</button><small>Histórico mantido somente nesta sessão. A voz depende dos serviços instalados no aparelho.</small></div>}
-   <details className="batata-alerts"><summary>Diagnóstico de voz</summary><button type="button" onClick={()=>{setTrace({});setDiagnostic(v=>!v);}}>{diagnostic?"Desativar diagnóstico":"Ativar diagnóstico temporário"}</button><small>Mostra a fala reconhecida apenas nesta janela enquanto ativado. O diagnóstico não grava áudio nem envia transcrições.</small>{diagnostic&&<div>{Object.entries(trace).map(([k,value])=><p key={k}><strong>{k}:</strong> {value}</p>)}<p>Motor: {prefs.androidAutomatic?"Android com alternativa Vosk":"Vosk offline"} · {armed?"chamada autorizada":"chamada desativada"} · {status}</p><button type="button" onClick={()=>{stop();const token=++seq.current;setStatus("listening");void voice.current.listen(true,true).then(text=>{if(token!==seq.current)return;traceStep("Teste de transcrição",text||"Nenhuma fala reconhecida");setStatus("idle");}).catch(e=>{if(token===seq.current){traceStep("Teste de transcrição",String(e));setStatus("idle");}});}}>Testar escuta Vosk por 30 segundos</button></div>}</details>
+   {showPrefs&&<details className="batata-alerts"><summary>Diagnóstico de voz</summary><button type="button" onClick={()=>{setTrace({});setDiagnostic(v=>!v);}}>{diagnostic?"Desativar diagnóstico":"Ativar diagnóstico temporário"}</button><small>Mostra a fala reconhecida apenas nesta janela enquanto ativado. O diagnóstico não grava áudio nem envia transcrições.</small>{diagnostic&&<div>{Object.entries(trace).map(([k,value])=><p key={k}><strong>{k}:</strong> {value}</p>)}<p>Motor: {prefs.androidAutomatic?"Android com alternativa Vosk":"Vosk offline"} · {armed?"chamada autorizada":"chamada desativada"} · {status}</p><button type="button" onClick={()=>{stop();const token=++seq.current;setStatus("listening");void voice.current.listen(true,true).then(text=>{if(token!==seq.current)return;traceStep("Teste de transcrição",text||"Nenhuma fala reconhecida");setStatus("idle");}).catch(e=>{if(token===seq.current){traceStep("Teste de transcrição",String(e));setStatus("idle");}});}}>Testar escuta Vosk por 30 segundos</button></div>}</details>}
    <div className="batata-messages" ref={list} aria-live="polite">{messages.length?messages.map(m=><article key={m.id} className={"batata-message "+m.role}><small>{m.role==="user"?"Você":"Batata"}{m.mode?" · "+m.mode:""}</small><p>{m.text}</p></article>):<p>Olá! Pergunte sobre suas finanças. Os valores vêm dos lançamentos da conta aberta.</p>}</div>
-   <div className="batata-status" role="status">{status==="listening"?"Microfone ativo — fale agora":status==="thinking"?"Analisando sua pergunta…":status==="speaking"?<><span className="batata-wave"><i/><i/><i/><i/><i/></span> Batata está falando</>:armed?"Escuta automática ativa — diga Batata e sua pergunta":"Pronta para conversar"}</div>
+   <div className="batata-status" role="status">{status==="listening"?"Microfone ativo — fale agora":status==="thinking"?"Analisando sua pergunta…":status==="speaking"?<><span className="batata-wave"><i/><i/><i/><i/><i/></span> Batata está falando</>:armed?(autoStage==="retry"?"Reconectando microfone…":autoStage==="hearing"?"Ouvindo — diga Batata":"Aguardando escuta"):"Pronta para conversar"}</div>
    {notice&&<small className="batata-notice" role="status">{notice}</small>}
-   <div className="batata-suggestions">{["Como está minha situação financeira?","Qual é minha fatura?","Onde estou gastando mais?"].map(q=><button key={q} type="button" onClick={()=>void ask(q)}>{q}</button>)}</div>
+   <div className="batata-suggestions">{["Minha situação financeira","Faturas de cada pessoa","Maiores gastos"].map(q=><button key={q} type="button" onClick={()=>void ask(q)}>{q}</button>)}</div>
    <form className="batata-form" onSubmit={(e:FormEvent)=>{e.preventDefault();void ask(draft);}}><button type="button" disabled={!voiceSupported()} aria-label={status==="listening"?"Parar microfone":"Usar microfone"} aria-pressed={status==="listening"} onClick={()=>void mic()}>{status==="listening"?<MicOff size={21}/>:<Mic size={21}/>}</button><input value={draft} maxLength={1000} onChange={e=>setDraft(e.target.value)} placeholder="Pergunte à Batata…" aria-label="Sua pergunta"/><button type="submit" disabled={!draft.trim()} aria-label="Enviar"><Send size={19}/></button></form>
-   <footer className="batata-footer"><button type="button" onClick={()=>{setArmed(false);save({...prefs,handsFree:false});stop();}}><Square size={14}/> Interromper</button><button type="button" onClick={()=>save({...prefs,mute:!prefs.mute})}>{prefs.mute?<VolumeX size={17}/>:<Volume2 size={17}/>} {prefs.mute?"Ativar som":"Silenciar"}</button><button type="button" onClick={()=>{stop();void say("Olá! Aqui é a Batata. Se você está me ouvindo, a voz está funcionando.",++seq.current,{...prefs,mute:false,volume:1});}}>Testar voz</button><button type="button" disabled={!lastSpeech.current||prefs.mute} onClick={()=>{stop();void say(lastSpeech.current,++seq.current);}}>Repetir voz</button></footer>
-   <small className="batata-privacy">{armed?"Escuta por nome ativa com o app aberto, mesmo sem esta janela. Diga Batata e sua pergunta.":"Escuta por nome desativada. Ative em Configurações da Batata."} O reconhecimento manual e o modo Android automático podem usar o serviço de voz do aparelho. Não guardamos gravações.</small>
+   {showPrefs&&<footer className="batata-footer"><button type="button" onClick={()=>{setArmed(false);save({...prefs,handsFree:false});stop();}}><Square size={14}/> Interromper</button><button type="button" onClick={()=>save({...prefs,mute:!prefs.mute})}>{prefs.mute?<VolumeX size={17}/>:<Volume2 size={17}/>} {prefs.mute?"Ativar som":"Silenciar"}</button><button type="button" onClick={()=>{stop();void say("Olá! Aqui é a Batata. Se você está me ouvindo, a voz está funcionando.",++seq.current,{...prefs,mute:false,volume:1});}}>Testar voz</button><button type="button" disabled={!lastSpeech.current||prefs.mute} onClick={()=>{stop();void say(lastSpeech.current,++seq.current);}}>Repetir voz</button></footer>}
+   {showPrefs&&<small className="batata-privacy">{armed?"Escuta por nome ativa com o app aberto, mesmo sem esta janela. Diga Batata e sua pergunta.":"Escuta por nome desativada. Ative em Configurações da Batata."} O reconhecimento manual e o modo Android automático podem usar o serviço de voz do aparelho. Não guardamos gravações.</small>}
   </section></div>,document.querySelector(".sheet-app.aurora-app")||document.body)}
  </>;
 }
