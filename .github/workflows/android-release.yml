@@ -2,7 +2,7 @@ name: Android APK Distribuição
 on:
   push:
     branches: [mobile-android]
-    paths: ['.github/workflows/android-release.yml', 'android/app/src/main/res/drawable-nodpi/finance_premium_logo.jpg', 'client/public/icons/premium-mobile.jpg']
+    paths: ['.github/workflows/android-release.yml', 'android/**', 'client/**', 'tests/**', 'package.json', 'pnpm-lock.yaml']
   workflow_dispatch:
 permissions:
   contents: write

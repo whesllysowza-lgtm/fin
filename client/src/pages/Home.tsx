@@ -1701,6 +1701,29 @@ export default function Home() {
     : { salary: false, expenses: true, leftover: false, card: true });
   const updateIndicator = (key: IndicatorKey, visible: boolean) => setIndicatorSettings((current) => ({ ...current, [selectedPerson]: { ...(current[selectedPerson] || settingsForPerson), [key]: visible } }));
   const configurableIndicators: [IndicatorKey, string][] = isSalaryPerson ? [["salary", "Salário"], ["expenses", "Despesas"], ["leftover", "Sobrou"], ["card", "Gastos com cartão"]] : [["expenses", "Despesas"], ["card", "Gastos com cartão"]];
+  const switchMonth = (targetMonth: string) => {
+    if (!targetMonth || targetMonth === currentMonth) return;
+    const userId = userIdRef.current, snapshot = latestSnapshotRef.current;
+    if (!userId || !snapshot || pendingSyncConflictRef.current) { notify("Resolva a sincronização antes de trocar o mês."); return; }
+    try {
+      const next = moveMonth(snapshot, targetMonth);
+      next.summaries = {...next.summaries,[targetMonth]:next.summaries[targetMonth] || emptyMonthlySummary()};
+      writeVerified(localStorage,`finance-month-checkpoint:${userId}:${currentMonth}`,snapshot);
+      writeVerified(localStorage,`finance-state-draft:${userId}`,next);
+      localStorage.setItem(localDraftSavedAtKey(userId),String(Date.now()));
+      localDirtyRef.current=true;
+      latestSnapshotRef.current=next;
+      setArchivedMonths(next.archivedMonths);
+      setArchivedData(next.archivedData);
+      setEntries(next.entries);
+      setSummaries(next.summaries);
+      setCurrentMonth(next.currentMonth);
+      setSearch("");
+      setForm(emptyRegistrationForm());
+      setTab("PAINEL");
+      notify("Mês aberto com segurança. Sincronizando...");
+    } catch { notify("Não foi possível conferir o backup local. O mês não foi alterado."); }
+  };
   const goToCurrentMonth = () => { const target=calendarMonth(); if(target===currentMonth){setTab("PAINEL");return;} switchMonth(target); };
   const startNewMonth = () => { try { switchMonth(nextMonth(currentMonth)); } catch { notify("Mês inválido. Nenhum registro foi alterado."); } };
 
