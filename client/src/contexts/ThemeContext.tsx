@@ -1,67 +1,11 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
-
-type Theme = "light" | "dark";
-
-interface ThemeContextType {
-  theme: Theme;
-  toggleTheme?: () => void;
-  switchable: boolean;
-}
-
-const ThemeContext = createContext<ThemeContextType | undefined>(undefined);
-
-interface ThemeProviderProps {
-  children: React.ReactNode;
-  defaultTheme?: Theme;
-  switchable?: boolean;
-}
-
-export function ThemeProvider({
-  children,
-  defaultTheme = "light",
-  switchable = false,
-}: ThemeProviderProps) {
-  const [theme, setTheme] = useState<Theme>(() => {
-    if (switchable) {
-      try {
-        const stored = localStorage.getItem("theme");
-        return stored === "light" || stored === "dark" ? stored : defaultTheme;
-      } catch { return defaultTheme; }
-    }
-    return defaultTheme;
-  });
-
-  useEffect(() => {
-    const root = document.documentElement;
-    if (theme === "dark") {
-      root.classList.add("dark");
-    } else {
-      root.classList.remove("dark");
-    }
-
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0b1723" : "#eef4f5");
-    if (switchable) {
-      try { localStorage.setItem("theme", theme); } catch { /* Tema temporário se o armazenamento estiver indisponível. */ }
-    }
-  }, [theme, switchable]);
-
-  const toggleTheme = switchable
-    ? () => {
-        setTheme(prev => (prev === "light" ? "dark" : "light"));
-      }
-    : undefined;
-
-  return (
-    <ThemeContext.Provider value={{ theme, toggleTheme, switchable }}>
-      {children}
-    </ThemeContext.Provider>
-  );
-}
-
-export function useTheme() {
-  const context = useContext(ThemeContext);
-  if (!context) {
-    throw new Error("useTheme must be used within ThemeProvider");
-  }
-  return context;
-}
+import React,{createContext,useContext,useEffect,useState} from "react";
+type Theme="light"|"dark";type Mode=Theme|"auto";
+const ThemeContext=createContext<{theme:Theme;mode:Mode;setMode:(v:Mode)=>void;toggleTheme?:()=>void;switchable:boolean}|undefined>(undefined);
+export function ThemeProvider({children,defaultTheme="light",switchable=false}:{children:React.ReactNode;defaultTheme?:Theme;switchable?:boolean}){
+const [mode,setMode]=useState<Mode>(()=>{try{const v=localStorage.getItem("finance-theme-mode");return v==="light"||v==="dark"?v:"auto"}catch{return "auto"}});
+const [system,setSystem]=useState<Theme>(()=>typeof window!=="undefined"&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");
+useEffect(()=>{const q=window.matchMedia("(prefers-color-scheme: dark)");const update=()=>setSystem(q.matches?"dark":"light");q.addEventListener("change",update);update();return()=>q.removeEventListener("change",update)},[]);
+const theme=switchable?(mode==="auto"?system:mode):defaultTheme;
+useEffect(()=>{document.documentElement.classList.toggle("dark",theme==="dark");document.documentElement.style.colorScheme=theme;document.querySelector('meta[name="theme-color"]')?.setAttribute("content",theme==="dark"?"#000000":"#e6ebec");try{localStorage.setItem("finance-theme-mode",mode)}catch{}},[theme,mode]);
+return <ThemeContext.Provider value={{theme,mode,setMode,toggleTheme:switchable?()=>setMode(theme==="dark"?"light":"dark"):undefined,switchable}}>{children}</ThemeContext.Provider>}
+export function useTheme(){const c=useContext(ThemeContext);if(!c)throw new Error("ThemeProvider ausente");return c;}
