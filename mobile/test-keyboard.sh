@@ -20,8 +20,22 @@ assert x2>x1 and y2>y1
 subprocess.run(['adb','shell','input','tap',str((x1+x2)//2),str((y1+y2)//2)],check=True)
 PY
 }
-for attempt in $(seq 1 15); do
+for attempt in $(seq 1 25); do
   dump || true
+  # Recover only from the emulator launcher ANR, never dismiss an ANR in the tested app.
+  if grep -q "Pixel Launcher isn't responding" /tmp/finance-qa.xml; then
+    python3 - <<'PY'
+import re,subprocess,xml.etree.ElementTree as ET
+for n in ET.parse('/tmp/finance-qa.xml').iter('node'):
+    if n.get('resource-id')=='android:id/aerr_close':
+        x1,y1,x2,y2=map(int,re.findall(r'\d+',n.get('bounds')))
+        subprocess.run(['adb','shell','input','tap',str((x1+x2)//2),str((y1+y2)//2)],check=True)
+        break
+PY
+    adb shell am start -W -n com.whesllysowza.financaspremium/com.financas.controle.MainActivity
+    sleep 3
+    continue
+  fi
   if grep -q 'android.widget.EditText' /tmp/finance-qa.xml; then break; fi
   sleep 3
 done
