@@ -631,3 +631,27 @@ html.android-native .auth-logo[data-logo-error="true"]::after{content:"F";font-w
 .sheet-app.aurora-app .register-card .emerald-select { gap:6px!important; line-height:1.25!important; }
 .sheet-app.aurora-app .register-card .select-wrap { min-width:0!important; width:100%; }
 @media(max-width:720px) { .sheet-app.aurora-app .register-card .emerald-select { font-size:clamp(12px,3.4vw,14px)!important; padding:6px 10px!important; } }
+
+/* Violeta Premium: login nativo isolado da paleta financeira. */
+.auth-password-field { display:contents; }
+html.android-native .violet-auth { --login-bg:#f3eefb; --login-panel:#fff; --login-field:#faf7ff; --login-border:#d9cce9; --login-ink:#261b36; --login-muted:#655872; --login-accent:#7135bd; --login-soft:#f1e6ff; --login-button:#793bd2; background:var(--login-bg)!important; color:var(--login-ink)!important; }
+html.android-native.dark .violet-auth,html.android-native .dark .violet-auth { --login-bg:#0b0910; --login-panel:#16121d; --login-field:#08070c; --login-border:#392c49; --login-ink:#f5f2fa; --login-muted:#b7b1c2; --login-accent:#b28aff; --login-soft:#201331; --login-button:#793bd2; }
+html.android-native .violet-auth .auth-card { background:var(--login-panel)!important; color:var(--login-ink)!important; border-color:var(--login-border)!important; border-radius:24px!important; padding:24px 18px!important; }
+html.android-native .violet-auth .auth-logo { background:transparent!important; box-shadow:none!important; margin-bottom:18px!important; }
+html.android-native .violet-auth .auth-card h1 { color:var(--login-ink)!important; text-transform:none!important; font-weight:750!important; letter-spacing:-.035em!important; }
+html.android-native .violet-auth .auth-card :is(p,.auth-form label,.native-auth-note) { color:var(--login-muted)!important; }
+html.android-native .violet-auth .auth-card > p { margin-bottom:18px!important; }
+html.android-native .violet-auth .auth-card :is(.modal-kicker,.auth-forgot,.auth-switch,.auth-back) { color:var(--login-accent)!important; }
+html.android-native .violet-auth .auth-form { gap:12px!important; }
+html.android-native .violet-auth .auth-card .auth-form input { width:100%!important; min-width:0!important; background:var(--login-field)!important; color:var(--login-ink)!important; border-color:var(--login-border)!important; font-weight:500!important; }
+html.android-native .violet-auth .auth-form input::placeholder { color:var(--login-muted)!important; opacity:.85; }
+html.android-native .violet-auth .violet-password-field { position:relative; width:100%; min-width:0; }
+html.android-native .violet-auth .violet-password-field input { padding-right:48px!important; }
+html.android-native .violet-auth .auth-card .native-password-toggle { position:absolute!important; right:4px!important; top:0!important; bottom:0!important; margin:0!important; width:44px!important; min-height:44px!important; display:grid!important; place-items:center!important; background:transparent!important; color:var(--login-accent)!important; border:0!important; box-shadow:none!important; }
+html.android-native .violet-auth .auth-form > button[type=submit] { background:var(--login-button)!important; color:#fff!important; border:1px solid transparent!important; min-height:46px!important; font-weight:700!important; }
+html.android-native .violet-auth .auth-card .premium-passkey-button { background:var(--login-soft)!important; color:var(--login-accent)!important; border-color:var(--login-accent)!important; min-height:46px!important; font-weight:650!important; }
+html.android-native .violet-auth .auth-card .aurora-theme-toggle { color:var(--login-accent)!important; background:var(--login-soft)!important; border-color:var(--login-border)!important; }
+html.android-native .violet-auth .auth-card .auth-message { background:var(--login-soft)!important; color:var(--login-accent)!important; }
+html.android-native .violet-auth .auth-card .auth-error { background:var(--login-soft)!important; color:var(--aurora-danger)!important; }
+html.android-native .violet-auth .auth-card :is(input,button):focus-visible { outline:2px solid var(--login-accent)!important; }
+html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid var(--login-border)!important; padding-top:14px!important; }
