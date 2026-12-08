@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { FinanceBiometric, setVaultUser } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
+import { moveMonth, nextMonthSafe, writeVerified, readDraft } from "@/lib/financeSafety";
 import FinanceMascot from "@/components/FinanceMascot";
 import AppUpdateSettings from "@/components/AppUpdateSettings";
 import PasskeySettings from "@/components/PasskeySettings";
@@ -685,12 +686,7 @@ function readNewestLocalJsonBackup(userId: string): { snapshot: Record<string, u
     return null;
   }
 }
-function nextMonth(label: string) {
-  const [month, yearText] = label.split(" ");
-  const index = Math.max(0, monthNames.indexOf(month));
-  const year = Number(yearText) || new Date().getFullYear();
-  return `${monthNames[(index + 1) % 12]} ${index === 11 ? year + 1 : year}`;
-}
+function nextMonth(label: string) { return nextMonthSafe(label); }
 
 export default function Home() {
   const [tab, setTab] = useState("PAINEL");
@@ -737,6 +733,7 @@ export default function Home() {
   const [showMascot, setShowMascot] = useState(() => { try { return localStorage.getItem("finance-mascot-visible") !== "false"; } catch { return true; } });
   const [canUndo, setCanUndo] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
+  const writeInFlightRef = useRef(false);
   const lastSnapshotRef = useRef<AppSnapshot | null>(null);
   const undoSnapshotRef = useRef<AppSnapshot | null>(null);
   const skipHistoryRef = useRef(false);
@@ -756,7 +753,7 @@ export default function Home() {
     const saveBeforeLeaving = () => {
       const userId = userIdRef.current;
       const snapshot = latestSnapshotRef.current;
-      if (userId && snapshot) saveLocalJsonBackup(userId, snapshot);
+      if (userId && snapshot && localDirtyRef.current && !pendingSyncConflictRef.current) { try { writeVerified(localStorage,`finance-state-draft:${userId}`,snapshot); localStorage.setItem(localDraftSavedAtKey(userId),String(Date.now())); } catch { console.warn("Não foi possível persistir o rascunho ao fechar."); } saveLocalJsonBackup(userId,snapshot); }
     };
     const onVisibilityChange = () => { if (document.visibilityState === "hidden") saveBeforeLeaving(); };
     window.addEventListener("pagehide", saveBeforeLeaving);
@@ -802,7 +799,7 @@ export default function Home() {
         console.warn("[Supabase] Não foi possível ler o estado online:", error.message);
         const localDraftKey = `finance-state-draft:${user.id}`;
         let localRecovery: Record<string, unknown> | null = null;
-        try { localRecovery = JSON.parse(localStorage.getItem(localDraftKey) || "null") as Record<string, unknown> | null; } catch { localRecovery = null; }
+        localRecovery = readDraft<Record<string, unknown>>(localStorage,localDraftKey);
         if (!isSnapshotRecord(localRecovery)) localRecovery = null;
         const localBackup = readNewestLocalJsonBackup(user.id);
         if (!localRecovery) localRecovery = localBackup?.snapshot || null;
@@ -967,16 +964,17 @@ export default function Home() {
     const localDraftKey = `finance-state-draft:${userId}`;
     // Grava imediatamente um rascunho e uma cópia versionada antes de tocar no Supabase.
     localDirtyRef.current = true;
-    localStorage.setItem(localDraftKey, JSON.stringify(payload));
-    localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
+    try { writeVerified(localStorage,localDraftKey,payload); localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now())); } catch { notify("Falha no armazenamento local. Não feche o aplicativo; tente sincronizar."); return; }
     saveLocalJsonBackup(userId, payload);
     notify("Salvando alteração...");
     if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current);
     persistTimerRef.current = window.setTimeout(() => {
       persistTimerRef.current = null;
-      void (async () => {
+      if(writeInFlightRef.current) return;
+      writeInFlightRef.current=true;
+      void (async () => { try {
       const { data: { user } } = await supabase.auth.getUser();
-      if (!user) return;
+      if (!user || user.id!==userId) return;
       const { data: remoteState, error: remoteReadError } = await supabase.from("finance_state").select("payload, updated_at").eq("user_id", user.id).maybeSingle();
       if (remoteReadError) {
         console.warn("[Supabase] Não foi possível validar o estado remoto antes de salvar:", remoteReadError.message);
@@ -1027,6 +1025,7 @@ export default function Home() {
         legacyImportPendingRef.current = false;
       }
       notify("Alteração salva no Supabase.");
+      } catch { notify("Sincronização interrompida. O rascunho local foi preservado."); } finally { writeInFlightRef.current=false; }
       })();
     }, 350);
     return () => { if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current); };
@@ -1221,18 +1220,19 @@ export default function Home() {
   const syncNow = async () => {
     const userId = userIdRef.current;
     const payload = latestSnapshotRef.current;
-    if (!userId || !payload || isSyncing) return;
+    if (!userId || !payload || isSyncing || writeInFlightRef.current) return;
     if (pendingSyncConflictRef.current) {
       notify("Escolha qual versão manter antes de sincronizar.");
       return;
     }
+    writeInFlightRef.current = true;
     setIsSyncing(true);
     const localDraftKey = `finance-state-draft:${userId}`;
     localDirtyRef.current = true;
-    localStorage.setItem(localDraftKey, JSON.stringify(payload));
-    localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
-    notify("Sincronizando com o Supabase...");
     try {
+      writeVerified(localStorage,localDraftKey,payload);
+      localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
+      notify("Sincronizando com o Supabase...");
       const { data: { user }, error: authError } = await supabase.auth.getUser();
       if (authError || !user || user.id !== userId) throw new Error("Sessão não autenticada.");
       const { data: remoteState, error: remoteReadError } = await supabase.from("finance_state").select("payload, updated_at").eq("user_id", userId).maybeSingle();
@@ -1257,7 +1257,7 @@ export default function Home() {
         return;
       }
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
-      try { localStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
+      try { localStorage.setItem(localBackupResolvedKey(userId), stableStringify(payload)); } catch {}
       const monthlyError = await saveMonthlySnapshots(userId, payload, saveResult.updatedAt);
       if (monthlyError) throw monthlyError;
       if (sameSnapshot(latestSnapshotRef.current, payload)) {
@@ -1277,9 +1277,19 @@ export default function Home() {
       console.warn("[Supabase] Sincronização manual falhou:", error);
       notify("Não foi possível sincronizar. O rascunho local foi preservado.");
     } finally {
+      writeInFlightRef.current = false;
       setIsSyncing(false);
     }
   };
+  useEffect(() => {
+    if (!cloudLoaded || cloudLoadError) return;
+    const retry = () => { if (localDirtyRef.current && !pendingSyncConflictRef.current && !writeInFlightRef.current && !persistTimerRef.current && navigator.onLine) void syncNow(); };
+    window.addEventListener("online",retry);
+    const resume=()=>{if(document.visibilityState==="visible")retry();};
+    document.addEventListener("visibilitychange",resume);
+    const timer=window.setInterval(retry,30000);
+    return ()=>{window.removeEventListener("online",retry);document.removeEventListener("visibilitychange",resume);window.clearInterval(timer);};
+  },[cloudLoaded,cloudLoadError,isSyncing,syncConflict]);
   const closeSettings = () => {
     setShowSettings(false);
     notify("Cores e configurações salvas.");
@@ -1519,6 +1529,7 @@ export default function Home() {
     notify("Backup JSON salvo no aparelho.");
   };
   const handleSignOut = async () => {
+    if(writeInFlightRef.current){notify("Aguarde a sincronização antes de sair.");return;}
     if (pendingSyncConflictRef.current) {
       notify("Resolva o conflito entre as versões antes de sair.");
       return;
@@ -1558,6 +1569,8 @@ export default function Home() {
           return;
         }
         lastCloudUpdatedAtRef.current = saveResult.updatedAt;
+        const archiveError = await saveMonthlySnapshots(userId, payload, saveResult.updatedAt);
+        if (archiveError) { notify("Dados principais salvos; cópia mensal pendente. Tente sair novamente."); return; }
       try { localStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
         if (sameSnapshot(latestSnapshotRef.current, payload)) {
           localDirtyRef.current = false;
@@ -1668,45 +1681,8 @@ export default function Home() {
     : { salary: false, expenses: true, leftover: false, card: true });
   const updateIndicator = (key: IndicatorKey, visible: boolean) => setIndicatorSettings((current) => ({ ...current, [selectedPerson]: { ...(current[selectedPerson] || settingsForPerson), [key]: visible } }));
   const configurableIndicators: [IndicatorKey, string][] = isSalaryPerson ? [["salary", "Salário"], ["expenses", "Despesas"], ["leftover", "Sobrou"], ["card", "Gastos com cartão"]] : [["expenses", "Despesas"], ["card", "Gastos com cartão"]];
-  const goToCurrentMonth = () => {
-    const realMonth = calendarMonth();
-    if (currentMonth === realMonth) { setTab("PAINEL"); notify(`Você já está no mês atual: ${realMonth}.`); return; }
-    const targetEntries = archivedData[realMonth] || [];
-    if (entries.length > 0) {
-      setArchivedMonths((current) => current.includes(currentMonth) ? current : [currentMonth, ...current]);
-      setArchivedData((current) => ({ ...current, [currentMonth]: entries }));
-    }
-    setEntries(targetEntries);
-    setSummaries((current) => ({ ...current, [realMonth]: current[realMonth] || emptyMonthlySummary() }));
-    setCurrentMonth(realMonth);
-    setTab("PAINEL");
-    notify(`${currentMonth} arquivado. Mês atual aberto: ${realMonth}.`);
-  };
-  const switchMonth = (targetMonth: string) => {
-    if (!targetMonth || targetMonth === currentMonth) return;
-    // Capture the target before updating archivedData so the switch never
-    // reads a stale React state value during the same event.
-    const targetEntries = archivedData[targetMonth] || [];
-    setArchivedMonths((current) => current.includes(currentMonth) ? current : [currentMonth, ...current]);
-    setArchivedData((current) => ({ ...current, [currentMonth]: entries }));
-    setEntries(targetEntries);
-    setCurrentMonth(targetMonth);
-    setSearch("");
-    setForm(emptyRegistrationForm());
-    setTab("PAINEL");
-    notify(`Mês alterado para ${targetMonth}.`);
-  };
-
-  const startNewMonth = () => {
-    const next = nextMonth(currentMonth);
-    setArchivedMonths((current) => current.includes(currentMonth) ? current : [currentMonth, ...current]);
-    setArchivedData((current) => ({ ...current, [currentMonth]: entries }));
-    setEntries([]);
-    setSummaries((current) => ({ ...current, [next]: current[next] || emptyMonthlySummary() }));
-    setCurrentMonth(next);
-    setTab("PAINEL");
-    notify(`${currentMonth} arquivado. Novo mês: ${next}.`);
-  };
+  const goToCurrentMonth = () => { const target=calendarMonth(); if(target===currentMonth){setTab("PAINEL");return;} switchMonth(target); };
+  const startNewMonth = () => { try { switchMonth(nextMonth(currentMonth)); } catch { notify("Mês inválido. Nenhum registro foi alterado."); } };
 
   const recalculateMonth = (month: string, rows: Entry[], current: Record<string, MonthlySummary>) => {
     const previous = current[month] || emptyMonthlySummary();
