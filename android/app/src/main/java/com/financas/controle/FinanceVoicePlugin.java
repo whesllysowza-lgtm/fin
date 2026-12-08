@@ -14,6 +14,7 @@ import java.util.*;
 public class FinanceVoicePlugin extends Plugin {
  private final Handler main=new Handler(Looper.getMainLooper());
  private SpeechRecognizer recognizer;
+ private OfflineBatata offline;
  private PluginCall listening,speaking,permissionCall,pendingSpeech;
  private TextToSpeech tts;
  private boolean ready=false,failed=false;
@@ -34,7 +35,7 @@ public class FinanceVoicePlugin extends Plugin {
   }));});
  }
  @PluginMethod public void wakePermission(PluginCall call){
-  if(Build.VERSION.SDK_INT<31||!SpeechRecognizer.isOnDeviceRecognitionAvailable(getContext())){call.reject("Este aparelho não oferece reconhecimento de voz local compatível. Use o microfone manual.");return;}
+  
   if(getPermissionState("microphone")!=PermissionState.GRANTED&&Boolean.TRUE.equals(call.getBoolean("request",true))){requestPermissionForAlias("microphone",call,"wakePermissionResult");return;}wakePermissionResult(call);
  }
  @PermissionCallback private void wakePermissionResult(PluginCall call){JSObject r=new JSObject();r.put("granted",getPermissionState("microphone")==PermissionState.GRANTED);call.resolve(r);}
@@ -47,6 +48,12 @@ public class FinanceVoicePlugin extends Plugin {
  private void startListening(PluginCall call){main.post(()->{
   finishListen(null,"Escuta interrompida.");stopSpeech(null);
   if(!getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){call.reject("Abra o aplicativo para usar o microfone.");return;}
+  if(Boolean.TRUE.equals(call.getBoolean("handsFree",false))){
+   if(offline==null)offline=new OfflineBatata(getContext());
+   listening=call;
+   offline.listen(Boolean.TRUE.equals(call.getBoolean("follow",false)),(text,error)->{if(listening==call)finishListen(text,error==null?"Nenhuma pergunta reconhecida.":error);});
+   return;
+  }
   try{
    if(!SpeechRecognizer.isRecognitionAvailable(getContext())){call.reject("Serviço de reconhecimento de voz indisponível. Digite sua pergunta.");return;}
    boolean handsFree=Boolean.TRUE.equals(call.getBoolean("handsFree",false));
@@ -64,7 +71,7 @@ public class FinanceVoicePlugin extends Plugin {
   }catch(Exception e){if(listening==call)finishListen(null,"Falha ao iniciar o microfone.");else call.reject("Falha ao iniciar o microfone.");}
  });}
  private void finishListen(String text,String error){
-  main.removeCallbacks(timeout);PluginCall c=listening;listening=null;SpeechRecognizer r=recognizer;recognizer=null;if(r!=null){try{r.cancel();r.destroy();}catch(Exception ignored){}}
+  main.removeCallbacks(timeout);PluginCall c=listening;listening=null;if(offline!=null)offline.stop();SpeechRecognizer r=recognizer;recognizer=null;if(r!=null){try{r.cancel();r.destroy();}catch(Exception ignored){}}
   if(c!=null){if(text!=null&&(!text.trim().isEmpty()||Boolean.TRUE.equals(c.getBoolean("handsFree",false)))){JSObject out=new JSObject();out.put("text",text);c.resolve(out);}else c.reject(error);}
  }
  @PluginMethod public void speak(PluginCall call){main.post(()->{
@@ -83,5 +90,5 @@ public class FinanceVoicePlugin extends Plugin {
  private void cancelPermission(){PluginCall p=permissionCall;permissionCall=null;if(p!=null)p.reject("Solicitação de microfone cancelada.");}
  @PluginMethod public void stop(PluginCall call){main.post(()->{cancelPermission();finishListen(null,"Escuta interrompida.");stopSpeech(null);call.resolve();});}
  @Override protected void handleOnPause(){main.post(()->{finishListen(null,"Escuta encerrada ao sair do aplicativo.");stopSpeech(null);});}
- @Override protected void handleOnDestroy(){main.post(()->{cancelPermission();finishListen(null,"Escuta encerrada.");stopSpeech(null);if(tts!=null){tts.shutdown();tts=null;}ready=false;});}
+ @Override protected void handleOnDestroy(){main.post(()->{cancelPermission();finishListen(null,"Escuta encerrada.");stopSpeech(null);if(offline!=null){offline.destroy();offline=null;}if(tts!=null){tts.shutdown();tts=null;}ready=false;});}
 }

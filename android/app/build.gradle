@@ -7,8 +7,8 @@ android {
         applicationId "com.whesllysowza.financaspremium"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 54
-        versionName "1.43"
+        versionCode 56
+        versionName "1.45"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -31,6 +31,8 @@ repositories {
 }
 
 dependencies {
+    implementation "com.alphacephei:vosk-android:0.3.75"
+    implementation "net.java.dev.jna:jna:5.18.1@aar"
     implementation "androidx.biometric:biometric:1.1.0"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
