@@ -1817,8 +1817,8 @@ function Dashboard({ insights, people, settings, month, salary, showSalary, onTo
         {settings.card && normalizedLabel(selectedPerson) === "WESLY" && <Metric label="Valor total da fatura" value={generalInvoiceTotal} tone="danger" />}
       </div>
       <div className="dashboard-actions"><button type="button" onClick={(event) => { event.preventDefault(); onRegister(); }} className={`green-action ${leftover < 0 ? "danger-action" : ""}`}><CirclePlus size={19} /> Registrar despesa</button><button type="button" onClick={(event) => { event.preventDefault(); onHistory(); }} className="light-action"><History size={18} /> Ver histórico</button></div>
-      {settings.expenses && <AuroraInsights items={insights} />}
-      <div className="balance-face" aria-label={`Status financeiro: ${faceLabel}`}><span aria-hidden="true">{face}</span><small>{faceLabel}</small></div>
+      {settings.expenses && <details className="aurora-dashboard-details"><summary>Detalhes das despesas</summary><AuroraInsights items={insights} /></details>}
+      {!settings.leftover && <div className="balance-face" aria-label={`Status financeiro: ${faceLabel}`}><span aria-hidden="true">{face}</span><small>{faceLabel}</small></div>}
     </section>
   );
 }

@@ -423,3 +423,37 @@ body { color: var(--aurora-ink); }
 /* Cabeçalho sem o botão de novo mês; ação preservada em Configurações. */
 @media(max-width:720px){.sheet-app.aurora-app .sheet-brand{grid-column:1/-1;max-width:100%!important;}}
 .sheet-app.aurora-app .month-management-button{width:100%;min-height:44px;margin-top:12px;color:var(--aurora-ink)!important;background:var(--aurora-surface)!important;border:1px solid var(--aurora-border)!important;}
+
+/* Painel compacto: resumo em uma tela, detalhes expansíveis. */
+.aurora-dashboard-details{border:1px solid var(--aurora-border);border-radius:12px;background:var(--aurora-surface);color:var(--aurora-ink);}
+.aurora-dashboard-details>summary{cursor:pointer;min-height:44px;padding:12px 14px;font-size:13px;font-weight:650;color:var(--emerald-active);}
+.aurora-dashboard-details[open]>.aurora-insights{padding:0 10px 10px;margin:0;}
+@media(max-width:720px){
+.sheet-app.aurora-app .sheet-topbar{padding:8px 12px!important;gap:6px;}
+.sheet-app.aurora-app .sheet-brand{gap:7px;}
+.sheet-app.aurora-app .sheet-logo{width:32px;height:32px;flex-basis:32px;}
+.sheet-app.aurora-app .sheet-brand strong{font-size:14px!important;}
+.sheet-app.aurora-app .sheet-brand small{font-size:10px!important;}
+.sheet-app.aurora-app .sheet-brand>span:last-child{gap:2px!important;}
+.sheet-app.aurora-app .top-actions>button{height:36px!important;min-height:36px!important;}
+.sheet-app.aurora-app .sheet-main{padding:10px 12px calc(72px + env(safe-area-inset-bottom))!important;}
+.sheet-app.aurora-app .month-chip{min-height:28px;margin:0 0 4px!important;padding:4px 8px;font-size:10px;}
+.sheet-app.aurora-app .panel-view>.welcome-strip{gap:7px!important;}
+.sheet-app.aurora-app .panel-view>.welcome-strip .welcome-copy{min-height:32px;padding:0!important;gap:5px!important;}
+.sheet-app.aurora-app .panel-view>.welcome-strip .emerald-select.person-switcher{min-height:32px;padding:3px 6px!important;}
+.aurora-hero{min-height:104px;padding:11px 13px;gap:7px;}
+.aurora-hero-copy{gap:5px;}
+.aurora-hero-copy>strong{font-size:clamp(23px,6.5vw,30px);}
+.aurora-ring{width:54px;height:54px;}
+.aurora-balance-toggle{width:28px;height:28px;}
+.sheet-app.aurora-app .panel-view>.welcome-strip .metric{min-height:65px!important;padding:8px 10px!important;gap:3px;}
+.sheet-app.aurora-app .panel-view>.welcome-strip .metric>span{min-height:18px;font-size:10px!important;}
+.sheet-app.aurora-app .panel-view>.welcome-strip .metric>strong{font-size:clamp(14px,4.3vw,19px)!important;}
+.sheet-app.aurora-app .panel-view>.dashboard-actions{margin:8px 0!important;gap:7px!important;}
+.sheet-app.aurora-app .panel-view>.dashboard-actions>button{min-height:42px;padding:6px!important;font-size:11px!important;}
+.aurora-dashboard-details>summary{min-height:40px;padding:10px 12px;font-size:12px;}
+.sheet-app.aurora-app .sheet-tabs{padding:3px 4px calc(3px + env(safe-area-inset-bottom))!important;}
+.sheet-app.aurora-app .sheet-tabs button{min-height:48px;gap:3px;}
+.sheet-app.aurora-app .site-piggy-walker{width:38px;height:38px;margin:6px auto calc(62px + env(safe-area-inset-bottom));}
+:root[data-user-theme-active="true"] .install-app-button,.install-app-button{position:static!important;display:block;margin:6px auto 66px!important;min-height:32px;}
+}
