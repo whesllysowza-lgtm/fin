@@ -655,3 +655,61 @@ html.android-native .violet-auth .auth-card .auth-message { background:var(--log
 html.android-native .violet-auth .auth-card .auth-error { background:var(--login-soft)!important; color:var(--aurora-danger)!important; }
 html.android-native .violet-auth .auth-card :is(input,button):focus-visible { outline:2px solid var(--login-accent)!important; }
 html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid var(--login-border)!important; padding-top:14px!important; }
+
+
+/* Settings > Lembretes: one scroll area, stable header/footer and full-width day value.
+   Scoped to this tab; other pages keep their existing layout and theme. */
+.sheet-app.aurora-app .settings-modal.settings-reminders-modal {
+  box-sizing:border-box!important;
+  width:min(100%,440px)!important;
+  height:auto!important;
+  max-height:calc(100dvh - 20px)!important;
+  min-height:0!important;
+  overflow:hidden!important;
+  scrollbar-gutter:auto!important;
+  padding:14px!important;
+  gap:10px!important;
+}
+.sheet-app.aurora-app .settings-reminders-modal > .settings-heading,
+.sheet-app.aurora-app .settings-reminders-modal > .settings-segments,
+.sheet-app.aurora-app .settings-reminders-modal > .settings-done {flex:0 0 auto!important;min-width:0!important;}
+.sheet-app.aurora-app .settings-reminders-modal > .settings-heading {padding:0!important;min-height:36px!important;}
+.sheet-app.aurora-app .settings-reminders-modal > .settings-segments {grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important;}
+.sheet-app.aurora-app .settings-reminders-modal > .settings-segments > button {min-width:0!important;min-height:42px!important;height:auto!important;font-size:14px!important;padding:8px 5px!important;overflow-wrap:anywhere!important;}
+.sheet-app.aurora-app .settings-reminders-modal > .settings-done {min-height:44px!important;width:100%!important;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-section {
+ display:flex!important;flex-direction:column!important;flex:1 1 auto!important;min-height:0!important;min-width:0!important;
+ width:100%!important;overflow-x:hidden!important;overflow-y:auto!important;overscroll-behavior-y:contain;
+ gap:12px!important;margin:0!important;padding:0 2px 4px 0!important;border:0!important;scrollbar-width:thin;scrollbar-color:var(--aurora-border) transparent;
+}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-section::-webkit-scrollbar {width:3px;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-section::-webkit-scrollbar-thumb {background:var(--aurora-border);border-radius:8px;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-group {
+ display:flex;flex:0 0 auto;flex-direction:column;gap:10px;min-width:0;
+ padding:12px;border:1px solid var(--aurora-border);border-radius:12px;background:var(--aurora-surface);
+}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-group-title {font-size:15px;line-height:1.3;font-weight:750;color:var(--aurora-ink);margin:0;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-group p,
+.sheet-app.aurora-app .settings-reminders-modal .reminder-group .backup-note {font-size:12px!important;line-height:1.5!important;margin:0!important;opacity:1!important;white-space:normal!important;overflow-wrap:anywhere;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-day-row,
+.sheet-app.aurora-app .settings-reminders-modal .reminder-card-fields {display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-items:end!important;gap:10px!important;min-width:0!important;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-group .field-label {display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:5px!important;font-size:12px!important;line-height:1.3!important;white-space:normal!important;width:100%!important;min-width:0!important;margin:0!important;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-group :is(.sheet-input,.emerald-select) {box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;min-height:44px!important;height:44px!important;margin:0!important;padding:8px 10px!important;font-size:16px!important;line-height:1.3!important;border-radius:10px!important;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-day-select > span:first-child {overflow:visible!important;text-overflow:clip!important;white-space:nowrap!important;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-group .palette-reset {box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:100%!important;min-height:44px!important;height:auto!important;margin:0!important;padding:8px 10px!important;font-size:13px!important;line-height:1.35!important;white-space:normal!important;overflow-wrap:anywhere!important;box-shadow:none!important;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-actions {display:grid;grid-template-columns:minmax(0,1fr);gap:7px;min-width:0;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-status {display:grid;gap:7px;padding:10px;border-radius:10px;background:var(--aurora-base);border:1px solid var(--aurora-border);font-size:12px;line-height:1.35;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-status > div {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 8px;min-width:0;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-status span {color:var(--aurora-muted);}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-status strong {font-size:12px;color:var(--aurora-ink);font-weight:650;overflow-wrap:anywhere;}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-status strong[data-ok="true"] {color:var(--emerald-active);}
+.sheet-app.aurora-app .settings-reminders-modal .reminder-save-button {background:var(--premium-readable)!important;color:#fff!important;}
+@media(max-width:340px) {
+ .sheet-app.aurora-app .settings-modal.settings-reminders-modal {padding:10px!important;}
+ .sheet-app.aurora-app .settings-reminders-modal .reminder-group {padding:9px;}
+ .sheet-app.aurora-app .settings-reminders-modal .reminder-card-fields {grid-template-columns:minmax(0,1fr)!important;}
+}
+@media(max-height:500px) {
+ .sheet-app.aurora-app .settings-modal.settings-reminders-modal {overflow-y:auto!important;}
+ .sheet-app.aurora-app .settings-reminders-modal .reminder-section {flex:0 0 auto!important;overflow:visible!important;}
+}
