@@ -36,8 +36,33 @@ jobs:
         working-directory: android
       - name: Verify packaged interface
         run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'assets/public/assets/'
-      - name: Verify new launcher icon
-        run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'finance_premium_logo'
+      - run: python3 -m pip install Pillow
+      - name: Verify launcher resource and packaged logo
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
+          "$aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
+          "$aapt" dump resources "$apk" > "$RUNNER_TEMP/resources.txt"
+          grep -F 'drawable/finance_premium_logo' "$RUNNER_TEMP/resources.txt"
+          python3 - "$apk" "$RUNNER_TEMP/badging.txt" <<'PY'
+          import sys, re, zipfile
+          from pathlib import Path
+          from PIL import Image
+          from io import BytesIO
+          with zipfile.ZipFile(sys.argv[1]) as z:
+              badging=Path(sys.argv[2]).read_text()
+              paths=re.findall(r"^application-icon-\d+:'([^']+)'",badging,re.M)
+              assert paths, 'Launcher icon missing from manifest'
+              for p in set(paths):
+                  data=z.read(p)
+                  with Image.open(BytesIO(data)) as im:
+                      im.load()
+                      assert min(im.size)>=48, 'Launcher image too small'
+              with Image.open(BytesIO(z.read('assets/public/icons/premium-mobile.jpg'))) as im:
+                  im.load()
+                  assert min(im.size)>=48, 'Web logo too small'
+          PY
       - name: Verify APK signature and manifest
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/debug/app-debug.apk
