@@ -28,10 +28,10 @@ public class MainActivity extends BridgeActivity {
   if(enabled)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
  }
- @Override protected void onPause(){
+ @Override public void onPause(){
   // Older Android versions have no dedicated recent-app snapshot API.
   if(Build.VERSION.SDK_INT<33)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   super.onPause();
  }
- @Override protected void onResume(){super.onResume();applyCaptureProtection();}
+ @Override public void onResume(){super.onResume();applyCaptureProtection();}
 }
