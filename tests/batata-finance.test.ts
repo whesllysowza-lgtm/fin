@@ -69,3 +69,5 @@ test("alerts only on new balance conditions, with distinct zero and deficit and 
  assert.equal(personalityIntro("readonly",0,true),"");
  assert.equal(personalityIntro("invoice",0,false),"");
 });
+
+test("wake command tolerates common spoken greetings and punctuation",()=>{assert.equal(wakeCommand("Ok, Batata!"),"");assert.equal(wakeCommand("Hey Batata, qual é minha fatura?"),"qual é minha fatura?");assert.equal(wakeCommand("Batata?"),"");});
