@@ -612,3 +612,9 @@ html.android-native .auth-form input{font-size:16px!important;min-height:46px!im
 html.android-native .auth-form label{min-width:0!important;}
 html.android-native .auth-card .native-password-toggle{background:transparent!important;color:var(--aurora-ink)!important;min-height:32px!important;padding:4px!important;align-self:flex-end;box-shadow:none!important;}
 html.android-native .native-auth-note{display:block;color:var(--aurora-muted);font-size:12px;line-height:1.4;margin-top:8px;}
+
+/* Let Android resize the window once; document remains scrollable during input. */
+html.android-native{height:100%!important;overflow-y:auto!important;}
+html.android-native body,html.android-native #root{height:auto!important;min-height:100%!important;overflow:visible!important;}
+html.android-native .auth-screen{display:block!important;min-height:0!important;height:auto!important;padding:12px 14px 24px!important;}
+html.android-native .auth-card{transform:none!important;filter:none!important;backdrop-filter:none!important;}
