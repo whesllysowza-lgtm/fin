@@ -382,7 +382,6 @@ function migrateLegacyWeslyFaturaEntries(payload: Record<string, unknown>) {
   if (Number(payload.billingCycleMigrationVersion) >= WESLY_FATURA_MIGRATION_VERSION) return { payload, changed: false, moved: 0 };
   const fromMonth = WESLY_FATURA_MIGRATION_FROM;
   const toMonth = WESLY_FATURA_MIGRATION_TO;
-  const previousVersion = Number(payload.billingCycleMigrationVersion) || 0;
   const oldCurrentMonth = typeof payload.currentMonth === "string" ? payload.currentMonth : calendarMonth();
   const entries = Array.isArray(payload.entries) ? [...payload.entries as Entry[]] : [];
   const archivedSource = payload.archivedData;
@@ -398,9 +397,8 @@ function migrateLegacyWeslyFaturaEntries(payload: Record<string, unknown>) {
     for (const entry of [...sourceRows]) {
       if (!isWeslyFaturaEntry(entry.person, entry.origin, entry.expense)) continue;
       const dateBasedMonth = entry.purchaseDate ? invoiceMonthForCardDate(entry.purchaseDate) : null;
-      // Version 1 moved undated November rows to December. Keep that legacy behavior
-      // for never-migrated snapshots, but do not guess the purchase date in v2.
-      const destinationMonth = dateBasedMonth || (previousVersion < 1 && sourceMonth === fromMonth ? toMonth : sourceMonth);
+      // Never infer a billing month for an undated legacy purchase.
+      const destinationMonth = dateBasedMonth || sourceMonth;
       if (destinationMonth === sourceMonth) continue;
       const fingerprint = entryFingerprint(entry);
       const currentSourceRows = rowsByMonth.get(sourceMonth) || [];
@@ -415,9 +413,7 @@ function migrateLegacyWeslyFaturaEntries(payload: Record<string, unknown>) {
     }
   }
   let currentMonth = oldCurrentMonth;
-  if (oldCurrentMonth === toMonth && calendarMonth() === fromMonth) {
-    currentMonth = fromMonth;
-  }
+
   const summaries = payload.summaries && typeof payload.summaries === "object" && !Array.isArray(payload.summaries)
     ? { ...(payload.summaries as Record<string, MonthlySummary>) }
     : {};
@@ -1656,11 +1652,17 @@ export default function Home() {
     const previous = current[month] || emptyMonthlySummary();
     return { ...current, [month]: { ...previous, expenses: rows.reduce((sum, entry) => sum + entry.value, 0), card: rows.filter((entry) => isCardOrigin(entry.origin)).reduce((sum, entry) => sum + entry.value, 0) } };
   };
-  const editEntry = (month: string, updated: Entry) => {
+  const editEntry = (month: string, updated: Entry, requestedMonth?: string) => {
     const sourceRows = month === currentMonth ? entries : (archivedData[month] || []);
     const destinationMonth = isWeslyFaturaEntry(updated.person, updated.origin, updated.expense) && updated.purchaseDate
       ? invoiceMonthForCardDate(updated.purchaseDate) || month
-      : month;
+      : requestedMonth && monthOrdinal(requestedMonth)!==null ? requestedMonth : month;
+    if(!sourceRows.some(entry=>entry.id===updated.id)){notify("Lançamento não encontrado. Nenhum dado foi alterado.");return;}
+    const destinationExisting=destinationMonth===currentMonth?entries:(archivedData[destinationMonth]||[]);
+    if(destinationMonth!==month && destinationExisting.some(entry=>entry.id===updated.id)){notify("Já existe um lançamento com o mesmo identificador no mês de destino. Nenhum dado foi alterado.");return;}
+    const uid=userIdRef.current,snapshot=latestSnapshotRef.current;
+    if(!uid||!snapshot||pendingSyncConflictRef.current){notify("Resolva a sincronização antes de editar.");return;}
+    try{writeVerified(localStorage,`finance-edit-checkpoint:${uid}`,snapshot);}catch{notify("Não foi possível salvar a cópia de segurança. Nenhum dado foi alterado.");return;}
     if (destinationMonth === month) {
       const sourceUpdated = sourceRows.map((entry) => entry.id === updated.id ? updated : entry);
       if (month === currentMonth) setEntries(sourceUpdated);
@@ -1786,7 +1788,7 @@ export default function Home() {
       {tab === "PAINEL" && <Dashboard insights={normalizedLabel(selectedPerson) === "WESLY" ? [...selectedEntries.filter(entry => !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense)), ...monthInvoiceEntries] : selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
         {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={normalizedLabel(selectedPerson) === "WESLY" && currentMonth === currentCalendarMonth ? [...selectedEntries.filter(entry => !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense)), ...weslyInvoiceEntries] : selectedEntries}/></section>}
         {tab === "REGISTRO" && <Register form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
-        {tab === "HISTÓRICO" && <HistoryView entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={weslyCurrentInvoiceMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
+        {tab === "HISTÓRICO" && <HistoryView entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={currentMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
         {tab === "CATEGORIAS" && <CategoriesView people={people} origins={origins} expenses={expenses} hiddenExpenses={hiddenExpensesByMonth[currentMonth] || []} onRename={updateCategory} onAdd={addCategory} onRemove={removeCategory} />}
       {tab === "LISTA" && <ExpenseListView month={currentMonth} salary={isSalaryPerson ? summary.salary : 0} entries={selectedEntries} invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={weslyCurrentInvoiceMonth} selectedPerson={selectedPerson} expenses={visibleExpenses} paidExpenses={paidExpenses} onTogglePaid={togglePaidExpense} onToggleInvoicePaid={toggleInvoicePaid} />}
       </main>
@@ -1862,7 +1864,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Select({ value, placeholder, options, onChange }: { value: string; placeholder: string; options: string[]; onChange: (value: string) => void }) { return <div className="select-wrap"><EmeraldSelect className="sheet-input" value={value} onChange={onChange} options={options} placeholder={placeholder} label={placeholder} /><ChevronDown size={15} /></div>; }
 function QuickChoices({ options, value, onChoose }: { options: string[]; value: string; onChoose: (value: string) => void }) { return options.length > 0 ? <div className="quick-choices" aria-label="Itens usados recentemente">{options.slice(0, 8).map((option) => <button type="button" className={option === value ? "selected" : ""} key={option} onClick={() => onChoose(option)}>{option}</button>)}</div> : <small className="quick-choices-empty">Adicione itens em Categorias</small>; }
 
-function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries, search, setSearch, month, archivedMonths, archivedData, summaries, person, onEdit, onDelete, onMonthChange }: { entries: Entry[]; allEntries: Entry[]; invoiceMonth: string; generalInvoiceEntries: InvoiceEntry[]; search: string; setSearch: (value: string) => void; month: string; archivedMonths: string[]; archivedData: Record<string, Entry[]>; summaries: Record<string, MonthlySummary>; person: string; onEdit: (month: string, entry: Entry) => void; onDelete: (month: string, id: number) => void; onMonthChange: (month: string) => void }) {
+function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries, search, setSearch, month, archivedMonths, archivedData, summaries, person, onEdit, onDelete, onMonthChange }: { entries: Entry[]; allEntries: Entry[]; invoiceMonth: string; generalInvoiceEntries: InvoiceEntry[]; search: string; setSearch: (value: string) => void; month: string; archivedMonths: string[]; archivedData: Record<string, Entry[]>; summaries: Record<string, MonthlySummary>; person: string; onEdit: (month: string, entry: Entry, requestedMonth?: string) => void; onDelete: (month: string, id: number) => void; onMonthChange: (month: string) => void }) {
   const [historyTab,setHistoryTab]=useState("Lançamentos");const [historyPage,setHistoryPage]=useState(0);
   const [exportMonth, setExportMonth] = useState(month);
   const [exportMessage, setExportMessage] = useState("");
@@ -1871,10 +1873,12 @@ function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries,
   const [draft, setDraft] = useState<Entry | null>(null);
   const [valueDraft, setValueDraft] = useState("");
   const [editError, setEditError] = useState("");
+  const [editMonth,setEditMonth]=useState("");
   const startEdit = (archiveMonth: string, entry: HistoryRowEntry) => {
     const editableEntry = { ...entry };
     delete editableEntry.sourceMonth;
     setEditing({ month: archiveMonth, entry: editableEntry });
+    setEditMonth(archiveMonth);
     setDraft(editableEntry);
     setValueDraft(entry.value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     setEditError("");
@@ -1884,19 +1888,20 @@ function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries,
     const value = parseAmount(valueDraft);
     if (editing && draft && draft.person.trim() && draft.origin.trim() && draft.expense.trim() && Number.isFinite(value) && value > 0) {
       const updated = { ...draft, value, person: draft.person.trim(), origin: draft.origin.trim(), expense: draft.expense.trim() };
-      if (isWeslyFaturaEntry(updated.person, updated.origin, updated.expense) && !invoiceMonthForCardDate(updated.purchaseDate || "")) {
+      if (isWeslyFaturaEntry(updated.person, updated.origin, updated.expense) && updated.purchaseDate && !invoiceMonthForCardDate(updated.purchaseDate)) {
         setEditError("Informe uma data de compra válida para calcular a fatura.");
         return;
       }
       if (!updated.purchaseDate) delete updated.purchaseDate;
-      onEdit(editing.month, updated);
+      if(monthOrdinal(editMonth)===null){setEditError("Escolha um mês válido.");return;}
+      onEdit(editing.month, updated, editMonth);
       closeEdit();
     }
   };
   const rows = (items: HistoryRowEntry[], rowMonth: string, readOnly = false, onPersonClick?: (name: string) => void) => items.map((entry, index) => {
     const sourceMonth = entry.sourceMonth || rowMonth;
     const personCell = onPersonClick ? <button type="button" className="invoice-person-filter-button" aria-pressed={normalizedLabel(invoicePersonFilter) === normalizedLabel(entry.person)} aria-label={`Filtrar fatura por ${entry.person}`} onClick={() => onPersonClick(entry.person)}>{entry.person}</button> : entry.person;
-    return <div className="table-row history-row" key={`${rowMonth}-${entry.id}-${index}`}><span>{personCell}</span><span>{entry.origin}</span><span className="history-expense-cell">{entry.expense}{entry.purchaseDate && <small>Compra em {formatPurchaseDate(entry.purchaseDate)}</small>}</span><strong>{brl.format(entry.value)}</strong><div className="row-actions">{!readOnly && <><button type="button" onClick={() => startEdit(sourceMonth, entry)} aria-label="Editar lançamento"><Pencil size={14} /></button><button type="button" onClick={() => onDelete(sourceMonth, entry.id)} aria-label="Apagar lançamento"><Trash2 size={14} /></button></>}</div></div>;
+    return <div className="table-row history-row" key={`${rowMonth}-${entry.id}-${index}`}><span>{personCell}</span><span>{entry.origin}</span><span className="history-expense-cell">{entry.expense}{entry.purchaseDate ? <small>Compra em {formatPurchaseDate(entry.purchaseDate)}</small> : isWeslyFaturaEntry(entry.person,entry.origin,entry.expense) ? <small>Sem data · mês registrado: {sourceMonth}</small> : null}</span><strong>{brl.format(entry.value)}</strong><div className="row-actions">{!readOnly && <><button type="button" onClick={() => startEdit(sourceMonth, entry)} aria-label="Editar lançamento"><Pencil size={14} /></button><button type="button" onClick={() => onDelete(sourceMonth, entry.id)} aria-label="Apagar lançamento"><Trash2 size={14} /></button></>}</div></div>;
   });
   const isWeslySelected = normalizedLabel(person) === "WESLY";
   const query = search.trim().toLocaleLowerCase("pt-BR");
@@ -1960,7 +1965,7 @@ function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries,
       {exportMessage && <div className="export-message" role="status">{exportMessage}</div>}
       <div className="history-toolbar"><div className="sheet-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar pessoa, origem ou despesa" />{search && <button type="button" onClick={(event) => { event.preventDefault(); setSearch(""); }} aria-label="Limpar pesquisa"><X size={15} /></button>}</div></div>
       {historyTab==="Lançamentos" && <div className="history-table"><div className="table-head"><span>PESSOA</span><span>ORIGEM</span><span>DESPESA</span><span>VALOR</span><span>AÇÃO</span></div>{rows(visibleMonthEntries.slice(hp*4,hp*4+4), month)}{visibleMonthEntries.length === 0 && <div className="no-results">Nenhum registro registrado em {month}.</div>}</div>}{historyTab!=="Exportar" && <PremiumPager page={hp} count={activeHistoryCount} size={4} onChange={setHistoryPage}/>}
-      {editing && draft && <div className="edit-entry-backdrop" role="presentation" onClick={closeEdit}><div className="edit-entry-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}><span className="modal-kicker">EDITAR LANÇAMENTO</span><h2>{editing.month}</h2><input value={draft.person} onChange={(event) => { setDraft({ ...draft, person: event.target.value }); setEditError(""); }} aria-label="Pessoa" /><input value={draft.origin} onChange={(event) => { setDraft({ ...draft, origin: event.target.value }); setEditError(""); }} aria-label="Origem" /><input value={draft.expense} onChange={(event) => { setDraft({ ...draft, expense: event.target.value }); setEditError(""); }} aria-label="Despesa" />{(draft.purchaseDate || isWeslyFaturaEntry(draft.person, draft.origin, draft.expense)) && <><input type="date" value={draft.purchaseDate || ""} onChange={(event) => { setDraft({ ...draft, purchaseDate: event.target.value }); setEditError(""); }} aria-label="Data da compra" />{isWeslyFaturaEntry(draft.person, draft.origin, draft.expense) && invoiceMonthForCardDate(draft.purchaseDate || "") && <small className="card-cycle-note">Esta compra entra na fatura de {invoiceMonthForCardDate(draft.purchaseDate || "")}.</small>}</>}{editError && <p role="alert">{editError}</p>}<input inputMode="decimal" value={valueDraft} onChange={(event) => setValueDraft(event.target.value)} onBlur={() => { const parsed = parseAmount(valueDraft); if (Number.isFinite(parsed)) setValueDraft(parsed.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); }} aria-label="Valor" /><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={closeEdit}>Cancelar</button><button type="button" className="modal-confirm" onClick={saveEdit}>Salvar</button></div></div></div>}
+      {editing && draft && <div className="edit-entry-backdrop" role="presentation" onClick={closeEdit}><div className="edit-entry-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}><span className="modal-kicker">EDITAR LANÇAMENTO</span><h2>{editing.month}</h2>{(!isWeslyFaturaEntry(draft.person,draft.origin,draft.expense)||!draft.purchaseDate)&&<label className="field-label">MÊS DO LANÇAMENTO<select value={editMonth} onChange={e=>setEditMonth(e.target.value)}>{Array.from(new Set([editing.month,previousMonth(editing.month),nextMonth(editing.month),...monthOptions])).map(m=><option key={m} value={m}>{m}</option>)}</select><small>Confira o mês correto antes de salvar. Nenhum valor será apagado.</small></label>}<input value={draft.person} onChange={(event) => { setDraft({ ...draft, person: event.target.value }); setEditError(""); }} aria-label="Pessoa" /><input value={draft.origin} onChange={(event) => { setDraft({ ...draft, origin: event.target.value }); setEditError(""); }} aria-label="Origem" /><input value={draft.expense} onChange={(event) => { setDraft({ ...draft, expense: event.target.value }); setEditError(""); }} aria-label="Despesa" />{(draft.purchaseDate || isWeslyFaturaEntry(draft.person, draft.origin, draft.expense)) && <><input type="date" value={draft.purchaseDate || ""} onChange={(event) => { setDraft({ ...draft, purchaseDate: event.target.value }); setEditError(""); }} aria-label="Data da compra" />{isWeslyFaturaEntry(draft.person, draft.origin, draft.expense) && invoiceMonthForCardDate(draft.purchaseDate || "") && <small className="card-cycle-note">Esta compra entra na fatura de {invoiceMonthForCardDate(draft.purchaseDate || "")}.</small>}</>}{editError && <p role="alert">{editError}</p>}<input inputMode="decimal" value={valueDraft} onChange={(event) => setValueDraft(event.target.value)} onBlur={() => { const parsed = parseAmount(valueDraft); if (Number.isFinite(parsed)) setValueDraft(parsed.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); }} aria-label="Valor" /><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={closeEdit}>Cancelar</button><button type="button" className="modal-confirm" onClick={saveEdit}>Salvar</button></div></div></div>}
     </section>
   );
 }
