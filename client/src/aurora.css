@@ -734,3 +734,5 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
 @media(prefers-reduced-motion:reduce){.batata-wave i,.batata-dot{animation:none}}
 
 .batata-alerts{padding:7px 9px;border:1px solid var(--aurora-border);border-radius:10px;font-size:12px;color:var(--aurora-ink);max-height:20dvh;overflow-y:auto}.batata-alerts summary{cursor:pointer;font-weight:750}.batata-alerts p{margin:6px 0;line-height:1.4}
+
+.batata-launch .batata-warning-dot{position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:50%;background:#eab308;box-shadow:0 0 0 1px var(--aurora-surface)}

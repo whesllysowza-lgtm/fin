@@ -44,3 +44,14 @@ test("update checks migrate obsolete schedules and restart after reboot or repla
  assert.match(receiver,/scheduleCard\(c,1\);scheduleCard\(c,2\)/);
  assert.match(job,/active.get\(id\)==params/);
 });
+
+test("Batata can listen and answer without opening the conversation dialog",()=>{
+ const s=read("client/src/components/Batata.tsx");
+ const loop=s.slice(s.indexOf("async function cycle()"),s.indexOf("function close()"));
+ assert.ok(loop.includes("await say(answer,token)"));
+ assert.ok(loop.includes("void ask(question)"));
+ assert.doesNotMatch(loop,/setOpen\(true\)/);
+ assert.match(s,/function close\(\)\{setShowPrefs\(false\);setOpen\(false\);\}/);
+ assert.match(s,/prepareWake\(false\)/);
+ assert.match(s,/lockedRef.current\|\|status!=="idle"/);
+});

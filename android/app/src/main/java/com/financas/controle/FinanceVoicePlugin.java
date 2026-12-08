@@ -34,7 +34,7 @@ public class FinanceVoicePlugin extends Plugin {
  }
  @PluginMethod public void wakePermission(PluginCall call){
   if(Build.VERSION.SDK_INT<31||!SpeechRecognizer.isOnDeviceRecognitionAvailable(getContext())){call.reject("Este aparelho não oferece reconhecimento de voz local compatível. Use o microfone manual.");return;}
-  if(getPermissionState("microphone")!=PermissionState.GRANTED){requestPermissionForAlias("microphone",call,"wakePermissionResult");return;}wakePermissionResult(call);
+  if(getPermissionState("microphone")!=PermissionState.GRANTED&&Boolean.TRUE.equals(call.getBoolean("request",true))){requestPermissionForAlias("microphone",call,"wakePermissionResult");return;}wakePermissionResult(call);
  }
  @PermissionCallback private void wakePermissionResult(PluginCall call){JSObject r=new JSObject();r.put("granted",getPermissionState("microphone")==PermissionState.GRANTED);call.resolve(r);}
  @PluginMethod public void listen(PluginCall call){
