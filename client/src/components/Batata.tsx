@@ -2,7 +2,8 @@ import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Bot,Mic,MicOff,Send,Volume2,VolumeX,Square,X,Trash2,Settings2} from "lucide-react";
 import {answerFinance,localPlan,greeting,proactiveAlerts,type FinanceData,type Plan} from "@/lib/batataFinance";
 import {askModel,cloudAIConfigured} from "@/lib/batataAI";
-import {createVoice,voiceSupported} from "@/lib/batataVoice";
+import {createVoice,voiceSupported,wakeSupported} from "@/lib/batataVoice";
+import {wakeCommand} from "@/lib/batataWake";
 type Message={id:number;role:"assistant"|"user";text:string;mode?:string};
 type Pref={greet:boolean;mute:boolean;rate:number;volume:number;cloud:boolean};
 const defaults:Pref={greet:true,mute:false,rate:1,volume:1,cloud:false};
@@ -10,8 +11,10 @@ function loadPrefs(id:string):Pref{try{const p=JSON.parse(localStorage.getItem("
 export default function Batata({data,name,checkFreshness}:{data:FinanceData;name:string;checkFreshness:()=>Promise<string>}){
  const [open,setOpen]=useState(false),[prefs,setPrefs]=useState(()=>loadPrefs(data.accountId)),[showPrefs,setShowPrefs]=useState(false),[draft,setDraft]=useState(""),[messages,setMessages]=useState<Message[]>([]),[status,setStatus]=useState<"idle"|"listening"|"thinking"|"speaking">("idle"),[notice,setNotice]=useState("");
  const voice=useRef(createVoice()),seq=useRef(0),turn=useRef(0),controller=useRef<AbortController|null>(null),lastPlan=useRef<Plan|null>(null),latest=useRef(data),lastSpeech=useRef(""),greeted=useRef(false),previousPerson=useRef(data.person),list=useRef<HTMLDivElement>(null);
+ const [armed,setArmed]=useState(false),[wakeBusy,setWakeBusy]=useState(false),[wakeEpoch,setWakeEpoch]=useState(0),[visible,setVisible]=useState(document.visibilityState==="visible");
+ const followUntil=useRef(0), wakeErrors=useRef(0);
  latest.current=data;
- const stop=()=>{seq.current++;controller.current?.abort();controller.current=null;voice.current.stop();setStatus("idle");};
+ const stop=()=>{seq.current++;controller.current?.abort();controller.current=null;voice.current.stop();followUntil.current=0;setStatus("idle");setWakeEpoch(n=>n+1);};
  const append=(role:Message["role"],text:string,mode?:string)=>setMessages(v=>[...v.slice(-78),{id:++turn.current,role,text,mode}]);
  function save(next:Pref){setPrefs(next);try{localStorage.setItem("batata-settings:"+data.accountId,JSON.stringify(next));}catch{}if(next.mute)stop();}
  async function say(text:string,token:number,settings=prefs){
@@ -25,7 +28,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   const text=greeting(name,new Date().getHours(),Math.floor(Math.random()*3));append("assistant",text);
   if(prefs.greet&&!prefs.mute){const token=++seq.current;void say(text,token);}
  },[]);
- useEffect(()=>{const hidden=()=>{if(document.visibilityState!=="visible")stop();};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",stop);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",stop);};},[]);
+ useEffect(()=>{const hidden=()=>{const shown=document.visibilityState==="visible";setVisible(shown);if(!shown)stop();};const locked=()=>{setArmed(false);stop();};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",locked);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",locked);};},[]);
  useEffect(()=>{if(previousPerson.current===data.person)return;previousPerson.current=data.person;lastPlan.current=null;stop();setMessages([]);setDraft("");lastSpeech.current="";},[data.person]);
  useEffect(()=>{list.current?.scrollTo({top:list.current.scrollHeight,behavior:"smooth"});},[messages,status]);
  async function ask(input:string){
@@ -56,9 +59,52 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   try{const t=(await voice.current.listen()).trim();if(token!==seq.current)return;setStatus("idle");if(!t){setNotice("Não entendi. Tente novamente.");return;}if(/^(oi[, ]+)?batata[!. ]*$/i.test(t)){const answer="Estou ouvindo. Qual é sua pergunta?";append("assistant",answer);await say(answer,token);return;}setDraft(t);void ask(t);}
   catch(e){if(token===seq.current){setStatus("idle");setNotice(e instanceof Error?e.message:"Não foi possível usar o microfone.");}}
  }
+ async function toggleWake(){
+  if(wakeBusy)return;
+  if(armed){setArmed(false);stop();setNotice("");return;}
+  if(!window.confirm("Ativar chamada por voz? O microfone ficará ativo enquanto este aplicativo estiver aberto. O reconhecimento automático usa o serviço de voz local do Android. Você pode desligá-lo a qualquer momento."))return;
+  stop();setWakeBusy(true);setNotice("");
+  try{await voice.current.prepareWake();wakeErrors.current=0;setArmed(true);}
+  catch(e){setNotice(e instanceof Error?e.message:"Reconhecimento automático indisponível neste aparelho.");setOpen(true);}
+  finally{setWakeBusy(false);}
+ }
+ useEffect(()=>{
+  if(!armed||!visible||status!=="idle"||wakeBusy)return;
+  let active=true,waiting=false,timer=0;
+  const token=seq.current;
+  async function cycle(){
+   if(!active||token!==seq.current||document.visibilityState!=="visible")return;
+   waiting=true;
+   try{
+    const heard=(await voice.current.listen(true)).trim();waiting=false;
+    if(!active||token!==seq.current)return;
+    wakeErrors.current=0;
+    const command=wakeCommand(heard);
+    const follow=Date.now()<followUntil.current;
+    if(heard&&(command!==null||follow)){
+     followUntil.current=0;setOpen(true);setNotice("");
+     if(command===""&&!follow){
+      const answer="Estou ouvindo. Qual é sua pergunta?";
+      append("assistant",answer);
+      await say(answer,token);
+      if(token===seq.current){followUntil.current=Date.now()+20000;setWakeEpoch(n=>n+1);}
+      return;
+     }
+     const question=command===null?heard:command;
+     if(question){void ask(question);return;}
+    }
+   }catch(e){
+    waiting=false;if(!active||token!==seq.current)return;
+    if(++wakeErrors.current>=3){setArmed(false);setNotice(e instanceof Error?e.message:"Escuta automática interrompida.");setOpen(true);return;}
+   }
+   if(active&&token===seq.current)timer=window.setTimeout(()=>void cycle(),wakeErrors.current?2000:650);
+  }
+  timer=window.setTimeout(()=>void cycle(),650);
+  return()=>{active=false;window.clearTimeout(timer);if(waiting&&seq.current===token)voice.current.stop();};
+ },[armed,visible,status,wakeBusy,wakeEpoch,prefs]);
  function close(){stop();setOpen(false);}
  return <>
-  {!open&&<button type="button" className="batata-launch" onClick={()=>{setOpen(true);setNotice("");}} aria-label="Abrir assistente Batata"><Bot size={23}/><span>Batata</span>{status==="speaking"&&<i className="batata-dot"/>}</button>}
+  <div className="batata-top-row"><button type="button" className="batata-launch" onClick={()=>{setOpen(true);setNotice("");}} aria-label="Abrir assistente Batata"><Bot size={23}/><span><strong>Batata</strong><small>{status==="speaking"?"Falando":status==="thinking"?"Analisando":armed?"Diga “Batata”":"Assistente financeira"}</small></span>{status==="speaking"&&<i className="batata-dot"/>}</button>{wakeSupported()&&<button type="button" className="batata-wake-toggle" aria-pressed={armed} disabled={wakeBusy} onClick={()=>void toggleWake()}>{armed?<Mic size={17}/>:<MicOff size={17}/>}<span>{wakeBusy?"Ativando…":armed?"Escuta ativa":"Ativar voz"}</span></button>}</div>
   {open&&<div className="batata-backdrop" onClick={close}><section className="batata-dialog" role="dialog" aria-modal="true" aria-label="Batata, assistente financeira" onClick={e=>e.stopPropagation()}>
    <header className="batata-header"><div className="batata-avatar"><Bot size={26}/></div><div><h2>Batata</h2><small>Assistente financeira • somente leitura</small></div><button type="button" aria-label="Configurações da Batata" onClick={()=>setShowPrefs(v=>!v)}><Settings2 size={19}/></button><button type="button" aria-label="Fechar" onClick={close}><X size={22}/></button></header>
    <div className="batata-scope">{data.person||"Selecione um perfil"} · {data.currentMonth}</div>
@@ -69,8 +115,8 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
    {notice&&<small className="batata-notice" role="status">{notice}</small>}
    <div className="batata-suggestions">{["Como está minha situação financeira?","Qual é minha fatura?","Onde estou gastando mais?"].map(q=><button key={q} type="button" onClick={()=>void ask(q)}>{q}</button>)}</div>
    <form className="batata-form" onSubmit={(e:FormEvent)=>{e.preventDefault();void ask(draft);}}><button type="button" disabled={!voiceSupported()} aria-label={status==="listening"?"Parar microfone":"Usar microfone"} aria-pressed={status==="listening"} onClick={()=>void mic()}>{status==="listening"?<MicOff size={21}/>:<Mic size={21}/>}</button><input value={draft} maxLength={1000} onChange={e=>setDraft(e.target.value)} placeholder="Pergunte à Batata…" aria-label="Sua pergunta"/><button type="submit" disabled={!draft.trim()} aria-label="Enviar"><Send size={19}/></button></form>
-   <footer className="batata-footer"><button type="button" onClick={stop}><Square size={14}/> Interromper</button><button type="button" onClick={()=>save({...prefs,mute:!prefs.mute})}>{prefs.mute?<VolumeX size={17}/>:<Volume2 size={17}/>} {prefs.mute?"Ativar som":"Silenciar"}</button><button type="button" disabled={!lastSpeech.current||prefs.mute} onClick={()=>{stop();void say(lastSpeech.current,++seq.current);}}>Repetir voz</button></footer>
-   <small className="batata-privacy">Microfone somente ao tocar. O reconhecimento pode usar o serviço de voz do aparelho. Não guardamos gravações.</small>
+   <footer className="batata-footer"><button type="button" onClick={()=>{setArmed(false);stop();}}><Square size={14}/> Interromper</button><button type="button" onClick={()=>save({...prefs,mute:!prefs.mute})}>{prefs.mute?<VolumeX size={17}/>:<Volume2 size={17}/>} {prefs.mute?"Ativar som":"Silenciar"}</button><button type="button" disabled={!lastSpeech.current||prefs.mute} onClick={()=>{stop();void say(lastSpeech.current,++seq.current);}}>Repetir voz</button></footer>
+   <small className="batata-privacy">{armed?"Escuta por nome ativa somente com o app aberto. Diga Batata e sua pergunta.":"Escuta por nome desativada. Você pode ativá-la no topo."} O reconhecimento manual pode usar o serviço de voz do aparelho. Não guardamos gravações.</small>
   </section></div>}
  </>;
 }
