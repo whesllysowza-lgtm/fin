@@ -164,3 +164,10 @@ body { color: var(--aurora-ink); }
 @media (prefers-reduced-motion: reduce) {
   .aurora-app *, .aurora-app *::before, .aurora-app *::after, .auth-screen *, .auth-screen *::before, .auth-screen *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* O contêiner não deve bloquear a navegação fixa nem os cabeçalhos sticky. */
+.sheet-app.aurora-app { overflow: visible; border-radius: 0; }
+.sheet-app.aurora-app .sheet-topbar { border-radius: 0; }
+.sheet-app.aurora-app .panel-view > .welcome-strip .metric .aurora-money,
+.sheet-app.aurora-app .panel-view > .welcome-strip .metric .aurora-money > span { font: inherit !important; color: inherit !important; }
+.sheet-app.aurora-app .panel-view > .welcome-strip .metric .aurora-money > .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }

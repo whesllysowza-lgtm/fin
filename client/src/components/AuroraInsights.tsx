@@ -45,7 +45,7 @@ export default function AuroraInsights({ items }: { items: Item[] }) {
     <section className="aurora-glass aurora-chart"><div className="aurora-section-heading"><h2>Distribuição de despesas</h2><small>Perfil e mês selecionados</small></div>
       {total > 0 ? <div className="aurora-chart-body"><div className="aurora-donut" style={{ background: `conic-gradient(${stops.join(",")})` }} aria-hidden="true"><div><b>{items.length}</b><small>lançamentos</small></div></div><ul className="aurora-legend">{data.map((x, i) => <li key={i}><i style={{ background: colors[i] }} aria-hidden="true" /><span>{x.name}</span><strong>{brl.format(x.value)}</strong></li>)}</ul></div> : <p className="aurora-empty">Nenhuma despesa positiva neste período.</p>}
     </section>
-    <section className="aurora-glass aurora-recent"><div className="aurora-section-heading"><h2>Lançamentos</h2><small>Amostra do período</small></div>
-    {items.length ? items.slice(-4).reverse().map((x, i) => <div className="aurora-entry" key={`${x.id}-${i}`}><span className="aurora-entry-icon" aria-hidden="true">↗</span><div><strong>{x.expense}</strong><small>{x.origin}</small></div><b>{brl.format(x.value)}</b></div>) : <p className="aurora-empty">Nenhum lançamento neste período.</p>}</section>
+    <section className="aurora-glass aurora-recent"><div className="aurora-section-heading"><h2>Lançamentos</h2><small>Últimos registros</small></div>
+    {items.length ? [...items].sort((a, b) => b.id - a.id).slice(0, 4).map((x, i) => <div className="aurora-entry" key={`${x.id}-${i}`}><span className="aurora-entry-icon" aria-hidden="true">↗</span><div><strong>{x.expense}</strong><small>{x.origin}</small></div><b>{brl.format(x.value)}</b></div>) : <p className="aurora-empty">Nenhum lançamento neste período.</p>}</section>
   </div>;
 }

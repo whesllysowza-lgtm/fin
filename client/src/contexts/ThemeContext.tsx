@@ -39,6 +39,7 @@ export function ThemeProvider({
       root.classList.remove("dark");
     }
 
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#090b1b" : "#e9eefb");
     if (switchable) {
       try { localStorage.setItem("theme", theme); } catch { /* Tema temporário se o armazenamento estiver indisponível. */ }
     }
