@@ -31,6 +31,10 @@ repositories {
 }
 
 dependencies {
+    // Align the Kotlin standard library with its legacy JDK7/JDK8 artifacts.
+    // A platform (not an enforced platform) allows newer compatible versions.
+    implementation platform("org.jetbrains.kotlin:kotlin-bom:1.8.22")
+    androidTestImplementation platform("org.jetbrains.kotlin:kotlin-bom:1.8.22")
     implementation "androidx.biometric:biometric:1.1.0"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
