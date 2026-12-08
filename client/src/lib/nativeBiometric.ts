@@ -7,11 +7,11 @@ export const FinanceBiometric = registerPlugin<{
 }>("FinanceBiometric");
 let enabledUser="";
 export function setVaultUser(user:string){enabledUser=user;}
+const memory=new Map<string,string>();
 export const nativeSessionStorage={
- memory:new Map<string,string>(),
- async getItem(key:string){return this.memory.get(key)??null;},
+ async getItem(key:string){return memory.get(key)??null;},
  async setItem(key:string,value:string){
-  this.memory.set(key,value);
+  memory.set(key,value);
   if(key.endsWith("-auth-token")&&enabledUser){
    const s=JSON.parse(value);
    if(s.user?.id===enabledUser)await FinanceBiometric.save({userId:enabledUser,session:value});
@@ -19,7 +19,7 @@ export const nativeSessionStorage={
   }
  },
  async removeItem(key:string){
-  const existed=this.memory.delete(key);
+  const existed=memory.delete(key);
   if(existed&&key.endsWith("-auth-token")){enabledUser="";await FinanceBiometric.disable();}
  }
 };

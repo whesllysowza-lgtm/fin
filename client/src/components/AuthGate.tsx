@@ -16,7 +16,7 @@ function friendlyAuthError(message: string) {
 }
 
 export default function AuthGate({ children }: AuthGateProps) {
-  const [sessionReady, setSessionReady] = useState(false);
+  const [sessionReady, setSessionReady] = useState(() => Capacitor.isNativePlatform());
   const [signedIn, setSignedIn] = useState(false);
   const [nativeLocked,setNativeLocked]=useState(false);
   const [mode, setMode] = useState<AuthMode>("login");
@@ -77,12 +77,13 @@ export default function AuthGate({ children }: AuthGateProps) {
       return;
     }
     if (!email.trim() || password.length < 6) { setBusy(false); setError("Use um e-mail válido e uma senha com pelo menos 6 caracteres."); return; }
-    if(native){setVaultUser("");await FinanceBiometric.disable();}
+    if(native){setVaultUser("");}
     const result = mode === "login"
       ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
       : await supabase.auth.signUp({ email: email.trim(), password });
     setBusy(false);
     if (result.error) { setError(friendlyAuthError(result.error.message)); return; }
+    if(native && result.data.session){try{await FinanceBiometric.disable();}catch{setMessage("Entre novamente para reconfigurar a digital.");}}
     if (mode === "signup" && !result.data.session) setMessage("Cadastro criado. Confirme o e-mail recebido e depois entre na sua conta.");
     else {setNativeLocked(false);setMessage("Conta pronta. Carregando sua planilha...");}
     } catch {

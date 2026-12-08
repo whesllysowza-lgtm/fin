@@ -55,8 +55,15 @@ jobs:
           target: google_apis
           disable-animations: true
           script: bash mobile/test-keyboard.sh
+      - name: Save runtime diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-QA-diagnostics
+          path: mobile/qa-output/
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: Financas-Premium-1.0-QA
+          name: Financas-Premium-1.1-QA
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
