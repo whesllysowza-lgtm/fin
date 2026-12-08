@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-const colors = ["#a797ff", "#71e5d1", "#f3ca83", "#729df4", "#e1a0ed", "#f19bb6"];
+const colors = ["#35d69f", "#4ba6d5", "#eac16c", "#e58b99", "#9baccd", "#8cc5b9"];
 type Item = { id: number; expense: string; origin: string; value: number };
 
 export function AuroraMoney({ value }: { value: number }) {
@@ -45,7 +45,7 @@ export default function AuroraInsights({ items }: { items: Item[] }) {
     <section className="aurora-glass aurora-chart"><div className="aurora-section-heading"><h2>Distribuição de despesas</h2><small>Perfil e mês selecionados</small></div>
       {total > 0 ? <div className="aurora-chart-body"><div className="aurora-donut" style={{ background: `conic-gradient(${stops.join(",")})` }} aria-hidden="true"><div><b>{items.length}</b><small>lançamentos</small></div></div><ul className="aurora-legend">{data.map((x, i) => <li key={i}><i style={{ background: colors[i] }} aria-hidden="true" /><span>{x.name}</span><strong>{brl.format(x.value)}</strong></li>)}</ul></div> : <p className="aurora-empty">Nenhuma despesa positiva neste período.</p>}
     </section>
-    <section className="aurora-glass aurora-recent"><div className="aurora-section-heading"><h2>Lançamentos</h2><small>Últimos registros</small></div>
-    {items.length ? [...items].sort((a, b) => b.id - a.id).slice(0, 4).map((x, i) => <div className="aurora-entry" key={`${x.id}-${i}`}><span className="aurora-entry-icon" aria-hidden="true">↗</span><div><strong>{x.expense}</strong><small>{x.origin}</small></div><b>{brl.format(x.value)}</b></div>) : <p className="aurora-empty">Nenhum lançamento neste período.</p>}</section>
+    <details className="aurora-glass aurora-recent"><summary>Últimos lançamentos</summary>
+    {items.length ? [...items].sort((a, b) => b.id - a.id).slice(0, 4).map((x, i) => <div className="aurora-entry" key={`${x.id}-${i}`}><span className="aurora-entry-icon" aria-hidden="true">↗</span><div><strong>{x.expense}</strong><small>{x.origin}</small></div><b>{brl.format(x.value)}</b></div>) : <p className="aurora-empty">Nenhum lançamento neste período.</p>}</details>
   </div>;
 }
