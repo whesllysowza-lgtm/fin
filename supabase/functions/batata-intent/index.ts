@@ -1,5 +1,5 @@
 // Optional cloud intent classifier. No financial database payload is sent to the model.
-const topics=["overview","expenses","card","invoice","personalInvoice","balance","salary","payments","categories","compare","annual","saving","commitment","future","missing","help","unknown","readonly"];
+const topics=["overview","expenses","card","invoice","personalInvoice","balance","salary","payments","categories","compare","annual","annualCompare","saving","commitment","future","missing","help","unknown","readonly"];
 const validMonth=(m:unknown)=>typeof m==="string"&&/^(Janeiro|Fevereiro|Março|Abril|Maio|Junho|Julho|Agosto|Setembro|Outubro|Novembro|Dezembro) (19|20|21)\d{2}$/.test(m);
 const schema={type:"object",properties:{topic:{type:"string",enum:topics},period:{type:"string"}},required:["topic","period"],additionalProperties:false};
 const cors={"Access-Control-Allow-Origin":"*","Access-Control-Allow-Headers":"authorization, apikey, content-type, x-client-info","Access-Control-Allow-Methods":"POST, OPTIONS","Cache-Control":"no-store"};

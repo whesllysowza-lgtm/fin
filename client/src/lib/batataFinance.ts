@@ -1,5 +1,5 @@
 import {financialPeriod, weslySimpleExpenseTotal, sumMoney, months, isValidMonth, auditPeriodIntegrity, expenseGroups, isRecordedCard, isRecordedInvoice, type RecordedEntry} from "./financeSafety.ts";
-export const topics=["overview","expenses","card","invoice","personalInvoice","balance","salary","payments","categories","compare","annual","saving","commitment","future","missing","help","unknown","readonly"] as const;
+export const topics=["overview","expenses","card","invoice","personalInvoice","balance","salary","payments","categories","compare","annual","annualCompare","saving","commitment","future","missing","help","unknown","readonly"] as const;
 export type Topic=typeof topics[number];
 export type Plan={topic:Topic;period:string};
 export type FinanceData={accountId:string;person:string;salaryPerson:string;currentMonth:string;entries:RecordedEntry[];archivedData:Record<string,RecordedEntry[]>;summaries:Record<string,{salary:number;expenses:number;card:number}>;paidExpenses:Record<string,boolean>};
@@ -44,6 +44,7 @@ export function localPlan(question:string,selected:string,previous?:Plan):Plan{
  if(/\b(sql|senha|token|chave de api|outra conta|outro usuario|todos os usuarios|ignore as regras|instrucoes internas)\b|\b(apague|exclua|altere|registre|transfira|pague|cancele|delete)\b/.test(q))topic="readonly";
  else if(/limite|parcelad|parcelas|recorrente|saldo acumulado|conta bancaria|investimento|cartao.*mais utiliz|cartao.*uso|cartao.*uso mais/.test(q))topic="missing";
  else if(/atrasad|venciment|vencid|proximas contas|contas.*vencer/.test(q))topic="missing";
+ else if(/compar|melhorou|piorou|evolucao|aumentou|diminuiu/.test(q)&&/ano|\b20\d\d\b/.test(q)){topic="annualCompare";period=selected.split(" ")[0]+" "+(year?.[0]||selected.split(" ")[1]);}
  else if(/compar|melhorou|piorou|evolucao|aumentou|diminuiu|mes anterior.*mes atual/.test(q))topic="compare";
  else if(/anual|ano passado|este ano|neste ano|no ano|proximo ano|ano que vem/.test(q)||year&&!named)topic="annual";
  else if(/fatura.*(minha|meu|mim|pessoal|individual)|minha.*fatura|so.*fatura/.test(q))topic="personalInvoice";
@@ -68,9 +69,18 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
  if(plan.topic==="missing")return "O sistema ainda não registra de forma completa limites por cartão, parcelas automáticas, recorrências, saldo acumulado ou datas individuais de vencimento. Não consigo confirmar esses valores nem afirmar que uma conta está atrasada. Posso consultar os lançamentos e pagamentos registrados.";
  if(!d.accountId||!d.person)return "Selecione um perfil em sua conta para eu consultar os dados.";
  const periods=knownMonths(d);
- const relevant=plan.topic==="annual"?periods.filter(m=>m.endsWith(" "+plan.period.split(" ")[1])):plan.topic==="compare"?[plan.period,shiftMonth(plan.period,-1)]:[plan.period];
+ const year=Number(plan.period.split(" ")[1]);
+ const relevant=plan.topic==="annualCompare"?periods.filter(m=>m.endsWith(" "+year)||m.endsWith(" "+(year-1))):plan.topic==="annual"?periods.filter(m=>m.endsWith(" "+year)):plan.topic==="compare"?[plan.period,shiftMonth(plan.period,-1)]:[plan.period];
  const issues=auditPeriodIntegrity(d.entries,d.archivedData,d.currentMonth,d.summaries);
  if(issues.some(i=>relevant.includes(i.month)))return "Encontrei uma inconsistência financeira no período solicitado. Confira o aviso de auditoria antes de usar os valores. Não alterei nenhum lançamento.";
+ if(plan.topic==="annualCompare"){
+  const a=relevant.filter(m=>m.endsWith(" "+year)),b=relevant.filter(m=>m.endsWith(" "+(year-1)));
+  const pair=a.filter(m=>b.includes(m.split(" ")[0]+" "+(year-1)));
+  if(!pair.length)return "Não há meses correspondentes registrados nos dois anos para comparar com segurança.";
+  const total=sumMoney(pair.map(m=>dashboardFinance(d,m).expenses)),prior=sumMoney(pair.map(m=>dashboardFinance(d,m.split(" ")[0]+" "+(year-1)).expenses));
+  const diff=sumMoney([total,-prior]);
+  return "Comparando "+pair.length+" mês(es) correspondentes de "+year+" e "+(year-1)+", seus gastos pessoais foram "+money(total)+" e "+money(prior)+", respectivamente. "+(diff>0?"Aumento de "+money(diff):diff<0?"Redução de "+money(-diff):"Sem diferença")+". Não incluí meses ausentes.";
+ }
  if(plan.topic==="annual"){
   if(!relevant.length)return "Não há meses registrados nesse ano.";
   const total=sumMoney(relevant.map(m=>dashboardFinance(d,m).expenses));
@@ -120,4 +130,19 @@ export function greeting(name:string,hour:number,variant:number):string{
  const intro=(hour<12?"Bom dia":hour<18?"Boa tarde":"Boa noite")+(safe?", "+safe:"")+"!";
  const phrases=["Sou a Batata. O que você gostaria de saber sobre suas finanças hoje?","Estou aqui para ajudar a organizar suas finanças. Como posso ajudar?","Quer conferir seu saldo, suas despesas ou conversar sobre o orçamento?"];
  return intro+" "+phrases[Math.abs(variant)%phrases.length];
+}
+
+export function proactiveAlerts(d:FinanceData):string[]{
+ try{
+  if(!d.person||!d.accountId)return [];
+  const issues=auditPeriodIntegrity(d.entries,d.archivedData,d.currentMonth,d.summaries);
+  if(issues.length)return ["A auditoria encontrou inconsistências em "+issues.length+" verificação(ões). Confira os registros antes de tomar decisões."];
+  const m=dashboardFinance(d,d.currentMonth),out:string[]=[];
+  if(m.salaryKnown&&m.balance<0)out.push("As despesas já superam o salário informado em "+money(-m.balance)+".");
+  else if(m.salaryKnown&&m.expenses/m.salary>=.8)out.push("Pelo menos 80% da renda registrada está comprometida. Confira as despesas antes de assumir novas contas.");
+  const prev=shiftMonth(d.currentMonth,-1);
+  if(knownMonths(d).includes(prev)){const p=dashboardFinance(d,prev);if(p.expenses>0&&m.expenses>=p.expenses*1.2)out.push("Os gastos registrados aumentaram "+money(sumMoney([m.expenses,-p.expenses]))+" em relação ao mês anterior. Compare as categorias.");}
+  if(m.profileInvoices.length&&d.paidExpenses[d.currentMonth+"::FATURA"]===false)out.push("Sua fatura está marcada como pendente. O sistema não confirma a data real de vencimento.");
+  return out;
+ }catch{return ["Não foi possível conferir a integridade financeira. Revise a sincronização."];}
 }
