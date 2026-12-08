@@ -2,6 +2,7 @@ package com.financas.controle;
 
 import android.Manifest;
 import android.content.Intent;
+import android.media.AudioAttributes;
 import android.os.*;
 import android.speech.*;
 import android.speech.tts.*;
@@ -23,9 +24,10 @@ public class FinanceVoicePlugin extends Plugin {
   main.post(()->{tts=new TextToSpeech(getContext(),status->main.post(()->{
    ready=status==TextToSpeech.SUCCESS;failed=!ready;
    if(ready){
+    tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
     int lang=tts.setLanguage(new Locale("pt","BR"));ready=lang!=TextToSpeech.LANG_MISSING_DATA&&lang!=TextToSpeech.LANG_NOT_SUPPORTED;failed=!ready;
-    if(ready){Set<Voice> voices=tts.getVoices();if(voices!=null){Voice best=null;for(Voice v:voices)if(v.getLocale().getLanguage().equals("pt")&&v.getLocale().getCountry().equals("BR")&&!v.isNetworkConnectionRequired()&&(best==null||v.getQuality()>best.getQuality()))best=v;if(best!=null)tts.setVoice(best);}}
-    tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){}public void onDone(String id){main.post(()->completeSpeech(id,null));}public void onError(String id){main.post(()->completeSpeech(id,"Falha na voz do Android."));}});
+    if(ready){Set<Voice> voices=tts.getVoices();if(voices!=null){Voice best=null;for(Voice v:voices)if(v.getLocale().getLanguage().equals("pt")&&v.getLocale().getCountry().equals("BR")&&!v.isNetworkConnectionRequired()&&(best==null||v.getQuality()>best.getQuality()))best=v;if(best!=null&&tts.setVoice(best)==TextToSpeech.ERROR)tts.setLanguage(new Locale("pt","BR"));}}
+    tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){}public void onDone(String id){main.post(()->completeSpeech(id,null));}public void onError(String id){main.post(()->completeSpeech(id,"Falha na voz do Android. Confira a síntese de voz em português."));} public void onError(String id,int code){onError(id);} public void onStop(String id,boolean interrupted){main.post(()->completeSpeech(id,"Reprodução interrompida."));}});
    }
    PluginCall pending=pendingSpeech;pendingSpeech=null;if(pending!=null){if(ready)speak(pending);else pending.reject("Instale uma voz em português brasileiro no Android.");}
   }));});
@@ -65,6 +67,7 @@ public class FinanceVoicePlugin extends Plugin {
   if(c!=null){if(text!=null&&(!text.trim().isEmpty()||Boolean.TRUE.equals(c.getBoolean("handsFree",false)))){JSObject out=new JSObject();out.put("text",text);c.resolve(out);}else c.reject(error);}
  }
  @PluginMethod public void speak(PluginCall call){main.post(()->{
+  if(!getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){call.reject("Abra o aplicativo para ouvir a resposta.");return;}
   String text=call.getString("text","");if(text.isEmpty()||text.length()>4000){call.reject("Texto de voz inválido.");return;}
   finishListen(null,"Escuta interrompida.");stopSpeech(null);
   if(!ready||tts==null){if(failed){call.reject("Instale uma voz em português brasileiro no Android.");return;}pendingSpeech=call;main.postDelayed(()->{if(pendingSpeech==call){pendingSpeech=null;call.reject("Voz indisponível. Toque em repetir voz.");}},8000);return;}

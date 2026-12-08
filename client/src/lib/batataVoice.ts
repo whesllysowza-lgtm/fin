@@ -6,15 +6,16 @@ export function voiceSupported(){return Capacitor.isNativePlatform()||!!recognit
 export function wakeSupported(){return Capacitor.isNativePlatform();}
 export function createVoice(){
  async function prepareWake(){if(!wakeSupported())throw new Error("Escuta automática disponível apenas no APK Android.");const r=await native.wakePermission();if(!r.granted)throw new Error("Permita o microfone para chamar a Batata.");}
+ let nativeStop:Promise<void>=Promise.resolve();
  let rec:Recognition|null=null,finishSpeech:(()=>void)|null=null,finishListen:((e:Error)=>void)|null=null;
  function stop(){
-  if(Capacitor.isNativePlatform()){void native.stop().catch(()=>{});return;}
+  if(Capacitor.isNativePlatform()){nativeStop=nativeStop.then(()=>native.stop()).catch(()=>{});return;}
   const r=rec;rec=null;if(r){try{r.abort();}catch{}}
   finishListen?.(new Error("Escuta interrompida."));finishListen=null;
   if("speechSynthesis" in window)window.speechSynthesis.cancel();finishSpeech?.();finishSpeech=null;
  }
  async function listen(handsFree=false):Promise<string>{
-  if(Capacitor.isNativePlatform())return (await native.listen({handsFree})).text;
+  if(Capacitor.isNativePlatform()){await nativeStop;return (await native.listen({handsFree})).text;}
   if(handsFree)throw new Error("Escuta automática indisponível neste navegador.");
   const C=recognitionClass();if(!C)throw new Error("Reconhecimento de voz indisponível neste navegador. Digite sua pergunta.");
   return new Promise((resolve,reject)=>{
@@ -29,7 +30,7 @@ export function createVoice(){
   });
  }
  async function speak(text:string,rate:number,volume:number):Promise<void>{
-  if(Capacitor.isNativePlatform()){await native.speak({text,rate,volume});return;}
+  if(Capacitor.isNativePlatform()){await nativeStop;await native.speak({text,rate,volume});return;}
   if(!("speechSynthesis" in window))throw new Error("Voz indisponível neste navegador.");
   await new Promise<void>((resolve,reject)=>{
    const u=new SpeechSynthesisUtterance(text);u.lang="pt-BR";u.rate=rate;u.volume=volume;
