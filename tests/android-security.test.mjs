@@ -51,7 +51,7 @@ test("Batata can listen and answer without opening the conversation dialog",()=>
  assert.ok(loop.includes("await say(answer,token)"));
  assert.ok(loop.includes("void ask(question)"));
  assert.doesNotMatch(loop,/setOpen\(true\)/);
- assert.match(s,/function close\(\)\{[^}]*setShowPrefs\(false\);setOpen\(false\);\}/);
+ assert.match(s,/function close\(\)\{setDiagnostic\(false\);setTrace\(\{\}\);setShowPrefs\(false\);setOpen\(false\);\}/);
  assert.match(s,/prepareWake\(false\)/);
  assert.match(s,/lockedRef.current\|\|status!=="idle"/);
 });
