@@ -878,7 +878,7 @@ export default function Home() {
   const selectedEntries = period.profileEntries;
   const visibleWeslyInvoiceCycles = useMemo(() => [{month: currentMonth, entries: period.profileInvoices.map(entry => ({...entry, sourceMonth: currentMonth}))}], [period, currentMonth]);
   const generalInvoiceEntries = useMemo(() => period.invoices.map(entry => ({...entry, sourceMonth: currentMonth})), [period, currentMonth]);
-  const batataData = {accountId:userIdRef.current||"",person:selectedPerson,salaryPerson,currentMonth,entries,archivedData,summaries,paidExpenses};
+  const batataData = {people,accountId:userIdRef.current||"",person:selectedPerson,salaryPerson,currentMonth,entries,archivedData,summaries,paidExpenses};
   const dashboardRead = useMemo(()=>dashboardFinance(batataData,currentMonth),[entries,archivedData,currentMonth,selectedPerson,salaryPerson,summaries,userIdRef.current]);
   const selectedExpenses = dashboardRead.expenses;
   const dashboardExpenses = dashboardRead.dashboardExpenses;
@@ -887,6 +887,18 @@ export default function Home() {
   const selectedSalary = dashboardRead.salary;
   const leftover = dashboardRead.balance;
   const integrityIssues = useMemo(() => auditPeriodIntegrity(entries, archivedData, currentMonth, summaries), [entries, archivedData, currentMonth, summaries]);
+  const lastSpokenIntegrity=useRef("");
+  useEffect(()=>{
+   if(!cloudLoaded||cloudLoadError||!userIdRef.current)return;
+   const fingerprint=integrityIssues.map(i=>i.month+":"+i.kind).sort().join("|");
+   if(!fingerprint){lastSpokenIntegrity.current="";return;}
+   const key=userIdRef.current+":"+fingerprint;
+   if(lastSpokenIntegrity.current===key)return;
+   lastSpokenIntegrity.current=key;
+   const uid=userIdRef.current;
+   const timer=window.setTimeout(()=>{if(userIdRef.current===uid)window.dispatchEvent(new CustomEvent("finance-batata-alert",{detail:{accountId:uid,text:"Atenção. O sistema identificou inconsistências financeiras. Confira o aviso de auditoria antes de continuar. Nenhum registro foi corrigido automaticamente."}}));},250);
+   return()=>window.clearTimeout(timer);
+  },[cloudLoaded,cloudLoadError,integrityIssues]);
   const selectPerson = (name: string) => setSelectedPerson(name);
 
   const filteredEntries = useMemo(() => {
@@ -895,6 +907,8 @@ export default function Home() {
     return selectedEntries.filter((entry) => `${entry.person} ${entry.origin} ${entry.expense}`.toLocaleLowerCase("pt-BR").includes(q));
   }, [selectedEntries, search]);
 
+  const batataAlert = (text:string) => {const accountId=userIdRef.current;if(accountId)window.dispatchEvent(new CustomEvent("finance-batata-alert",{detail:{accountId,text}}));};
+  const rejectRegistration = (reason:string) => {notify(reason);batataAlert("Atenção. O sistema identificou um erro. Não foi possível concluir o registro. "+reason);};
   const notify = (text: string) => {
     if(Capacitor.isNativePlatform() && /sincronização interrompida|não foi possível sincronizar|não foi possível salvar esta alteração|falha no armazenamento local|cópia mensal pendente/i.test(text))void NativeReminder.event({kind:"error"}).catch(()=>{});
     setMessage(text);
@@ -1565,44 +1579,45 @@ export default function Home() {
 
   const register = (event: FormEvent) => {
     event.preventDefault();
-    if (lastSubmittedFormRef.current === form || pendingSyncConflictRef.current) return;
+    if (lastSubmittedFormRef.current === form) return;
+    if(pendingSyncConflictRef.current){rejectRegistration("Resolva o conflito de sincronização antes de registrar.");return;}
     const value = parseAmount(form.value);
     const person = form.person.trim();
     const origin = form.origin.trim();
     const expense = form.expense.trim();
     if (!person || !origin || !expense) {
-      notify("Preencha pessoa, origem e despesa.");
+      rejectRegistration("Preencha pessoa, origem e despesa.");
       return;
     }
     if (!Number.isFinite(value) || value <= 0) {
-      notify("Informe um valor maior que zero. Use vírgula ou ponto.");
+      rejectRegistration("Informe um valor maior que zero. Use vírgula ou ponto.");
       return;
     }
     const cardOrigin = isCardOrigin(origin);
     const invoiceExpense = isInvoiceExpense(expense);
     if (cardOrigin !== invoiceExpense) {
-      notify(cardOrigin ? "Para origem CARTÃO ou CARTÃO DE CRÉDITO, escolha despesa FATURA ou FUTURA." : "Para despesa FATURA ou FUTURA, escolha origem CARTÃO ou CARTÃO DE CRÉDITO.");
+      rejectRegistration(cardOrigin ? "Para origem CARTÃO ou CARTÃO DE CRÉDITO, escolha despesa FATURA ou FUTURA." : "Para despesa FATURA ou FUTURA, escolha origem CARTÃO ou CARTÃO DE CRÉDITO.");
       return;
     }
     if (!cardOrigin && !isSimpleOrigin(origin)) {
-      notify("Para uma despesa comum, escolha origem CONTA SIMPLES ou DESPESAS SIMPLES.");
+      rejectRegistration("Para uma despesa comum, escolha origem CONTA SIMPLES ou DESPESAS SIMPLES.");
       return;
     }
     const usesBillingCycle = isWeslyFaturaEntry(person, origin, expense);
     const purchaseDate = form.purchaseDate.trim();
     if (usesBillingCycle && !validPurchaseDate(purchaseDate)) {
-      notify("Informe uma data de compra válida.");
+      rejectRegistration("Informe uma data de compra válida.");
       return;
     }
     const entryMonth = currentMonth;
     const snapshot=latestSnapshotRef.current,uid=userIdRef.current;
-    if(!snapshot||!uid||snapshot.currentMonth!==currentMonth)return;
+    if(!snapshot||!uid||snapshot.currentMonth!==currentMonth){rejectRegistration("Não foi possível confirmar a conta e o mês selecionado. Tente novamente.");return;}
     const newEntry: Entry = bindInvoiceOwner({ id: Date.now()*4096+crypto.getRandomValues(new Uint16Array(1))[0]%4096, person, origin, expense, value, ...(usesBillingCycle ? { purchaseDate } : {}) },uid);
-    if(!Number.isSafeInteger(newEntry.id) || [snapshot.entries,...Object.values(snapshot.archivedData)].some(rows=>rows.some(row=>row.id===newEntry.id))){notify("Identificador em conflito. Tente registrar novamente.");return;}
+    if(!Number.isSafeInteger(newEntry.id) || [snapshot.entries,...Object.values(snapshot.archivedData)].some(rows=>rows.some(row=>row.id===newEntry.id))){rejectRegistration("Identificador em conflito. Tente registrar novamente.");return;}
     const nextMonthRows = [newEntry, ...snapshot.entries];
     const draft:AppSnapshot={...snapshot,entries:entryMonth===currentMonth?nextMonthRows:snapshot.entries,archivedData:entryMonth===currentMonth?snapshot.archivedData:{...snapshot.archivedData,[entryMonth]:nextMonthRows},archivedMonths:entryMonth===currentMonth?snapshot.archivedMonths:Array.from(new Set([entryMonth,...snapshot.archivedMonths])),summaries:recalculateMonth(entryMonth,nextMonthRows,snapshot.summaries)};
     if(usesBillingCycle){draft.selectedPerson=person;const k=paidExpenseKey(entryMonth,"FATURA");if(typeof draft.paidExpenses[k]!=="boolean")draft.paidExpenses={...draft.paidExpenses,[k]:false};}
-    try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Falha ao salvar no aparelho. Registro não efetuado.");return;}
+    try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Falha ao confirmar a gravação local. Confira o rascunho antes de tentar novamente.");batataAlert("Atenção. O sistema não conseguiu confirmar a gravação no aparelho. Confira o registro e a sincronização antes de repetir a operação.");return;}
     if (entryMonth === currentMonth) setEntries(nextMonthRows);
     else {
       setArchivedData((current) => ({ ...current, [entryMonth]: nextMonthRows }));
