@@ -30,6 +30,6 @@ jobs:
         working-directory: android
       - uses: actions/upload-artifact@v4
         with:
-          name: Financas-Premium-Mobile-teste
+          name: Financas-Premium-Nativo-teste
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
