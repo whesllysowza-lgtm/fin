@@ -9,7 +9,7 @@ export function isSensitiveKey(key:string):boolean{
 }
 const encoder=new TextEncoder(),decoder=new TextDecoder("utf-8",{fatal:true});
 function b64(bytes:Uint8Array):string{
- let result="";for(let i=0;i<bytes.length;i+=8192)result+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ let result="";for(let i=0;i<bytes.length;i+=8192)result+=String.fromCharCode(...Array.from(bytes.subarray(i,i+8192)));
  return btoa(result);
 }
 export function fromBase64(value:string):Uint8Array{
