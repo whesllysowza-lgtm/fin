@@ -305,6 +305,7 @@ function collectWeslyInvoiceCycles(entries: Entry[], archivedData: Record<string
     uniqueRows.set(entryFingerprint(entry), { ...entry, sourceMonth: currentMonth });
   }
   for (const [sourceMonth, rows] of Object.entries(archivedData)) {
+    if (sourceMonth === currentMonth) continue;
     for (const entry of rows || []) {
       const fingerprint = entryFingerprint(entry);
       if (!uniqueRows.has(fingerprint)) uniqueRows.set(fingerprint, { ...entry, sourceMonth });
@@ -360,7 +361,7 @@ function collectGeneralInvoiceEntries(entries: Entry[], archivedData: Record<str
   if (currentMonth === invoiceMonth) {
     for (const entry of entries) monthRows.set(entryFingerprint(entry), { ...entry, sourceMonth: currentMonth });
   }
-  for (const entry of archivedData[invoiceMonth] || []) {
+  for (const entry of currentMonth === invoiceMonth ? [] : (archivedData[invoiceMonth] || [])) {
     const fingerprint = entryFingerprint(entry);
     if (!monthRows.has(fingerprint)) monthRows.set(fingerprint, { ...entry, sourceMonth: invoiceMonth });
   }
@@ -1015,11 +1016,8 @@ export default function Home() {
   const summary = useMemo(() => summaries[currentMonth] || emptyMonthlySummary(), [summaries, currentMonth]);
   const visibleExpenses = useMemo(() => expenses.filter((expense) => !(hiddenExpensesByMonth[currentMonth] || []).includes(expense)), [expenses, hiddenExpensesByMonth, currentMonth]);
   const selectedEntries = useMemo(() => entries.filter((entry) => entry.person === selectedPerson), [entries, selectedPerson]);
-  const currentCalendarMonth = calendarMonth();
   const weslyCurrentInvoiceMonth = getWeslyCurrentInvoiceMonth();
   const weslyInvoiceCycles = useMemo(() => collectWeslyInvoiceCycles(entries, archivedData, currentMonth), [entries, archivedData, currentMonth]);
-  const weslyCurrentCycle = useMemo(() => weslyInvoiceCycles.find((group) => group.month === weslyCurrentInvoiceMonth), [weslyInvoiceCycles, weslyCurrentInvoiceMonth]);
-  const weslyInvoiceEntries = weslyCurrentCycle?.entries || [];
   const pendingWeslyInvoices = useMemo(() => pendingWeslyInvoiceCycles(weslyInvoiceCycles, weslyCurrentInvoiceMonth, paidExpenses, currentMonth), [weslyInvoiceCycles, weslyCurrentInvoiceMonth, paidExpenses, currentMonth]);
   const previousWeslyInvoiceMonth = previousMonth(weslyCurrentInvoiceMonth);
   const visibleWeslyInvoiceCycles = useMemo(() => {
@@ -1786,7 +1784,7 @@ export default function Home() {
         
         {message && <div className="sheet-message" role="status">{message}</div>}
       {tab === "PAINEL" && <Dashboard insights={normalizedLabel(selectedPerson) === "WESLY" ? [...selectedEntries.filter(entry => !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense)), ...monthInvoiceEntries] : selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
-        {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={normalizedLabel(selectedPerson) === "WESLY" && currentMonth === currentCalendarMonth ? [...selectedEntries.filter(entry => !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense)), ...weslyInvoiceEntries] : selectedEntries}/></section>}
+        {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={normalizedLabel(selectedPerson) === "WESLY" ? [...selectedEntries.filter(entry => !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense)), ...monthInvoiceEntries] : selectedEntries}/></section>}
         {tab === "REGISTRO" && <Register form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
         {tab === "HISTÓRICO" && <HistoryView entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={currentMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
         {tab === "CATEGORIAS" && <CategoriesView people={people} origins={origins} expenses={expenses} hiddenExpenses={hiddenExpensesByMonth[currentMonth] || []} onRename={updateCategory} onAdd={addCategory} onRemove={removeCategory} />}
