@@ -70,8 +70,8 @@ export default function AuthGate({ children }: AuthGateProps) {
     window.addEventListener("pointerdown",activity,true);window.addEventListener("keydown",activity,true);window.addEventListener("touchstart",activity,true);
     document.addEventListener("visibilitychange",visible);
     const unlocked=()=>{last=Date.now();};
-    window.addEventListener("finance-idle-unlocked",unlocked);
-    return()=>{window.clearInterval(timer);window.removeEventListener("pointerdown",activity,true);window.removeEventListener("keydown",activity,true);window.removeEventListener("touchstart",activity,true);document.removeEventListener("visibilitychange",visible);window.removeEventListener("finance-idle-unlocked",unlocked);};
+    window.addEventListener("finance-idle-unlocked",unlocked);window.addEventListener("finance-idle-settings",unlocked);
+    return()=>{window.clearInterval(timer);window.removeEventListener("pointerdown",activity,true);window.removeEventListener("keydown",activity,true);window.removeEventListener("touchstart",activity,true);document.removeEventListener("visibilitychange",visible);window.removeEventListener("finance-idle-unlocked",unlocked);window.removeEventListener("finance-idle-settings",unlocked);};
   },[native,signedIn,identity]);
   async function unlockIdle(){
    if(unlockBusy.current)return;
@@ -121,7 +121,7 @@ export default function AuthGate({ children }: AuthGateProps) {
       : await supabase.auth.signUp({ email: email.trim(), password });
     setBusy(false);
     if (result.error) { setError(friendlyAuthError(result.error.message)); return; }
-    if(native && result.data.session){try{await FinanceBiometric.disable();}catch{setMessage("Entre novamente para reconfigurar a digital.");}}
+    if(native && result.data.session){try{localStorage.removeItem(idleLockKey(result.data.session.user.id));await FinanceBiometric.disable();}catch{setMessage("Entre novamente para reconfigurar a digital.");}}
     if (mode === "signup" && !result.data.session) setMessage("Cadastro criado. Confirme o e-mail recebido e depois entre na sua conta.");
     else {setNativeLocked(false);setMessage("Conta pronta. Carregando sua planilha...");}
     } catch {
