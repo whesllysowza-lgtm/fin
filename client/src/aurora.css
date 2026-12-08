@@ -388,3 +388,34 @@ body { color: var(--aurora-ink); }
  :root[data-user-theme-active="true"] .install-app-button, .install-app-button { position:fixed !important; top:auto !important; bottom:calc(73px + env(safe-area-inset-bottom)) !important; right:12px !important; left:auto !important; transform:none !important; margin:0 !important; z-index:24 !important; min-height:32px; padding:6px 10px !important; font-size:11px !important; }
  .sheet-app.aurora-app .sheet-main { padding-bottom:calc(132px + env(safe-area-inset-bottom)) !important; }
 }
+
+/* Paleta personalizável, incluindo menus em portal e superfícies antigas. */
+:root { --custom-hue:160; --custom-saturation:65%; --aurora-base:hsl(var(--custom-hue) 18% 95%); --aurora-surface:#fff; --aurora-ink:hsl(var(--custom-hue) 18% 13%); --aurora-muted:hsl(var(--custom-hue) 12% 35%); --aurora-border:hsl(var(--custom-hue) 16% 84%); --emerald-active:hsl(var(--custom-hue) var(--custom-saturation) 27%); --emerald-active-bg:hsl(var(--custom-hue) 25% 90%); --custom-action:hsl(var(--custom-hue) var(--custom-saturation) 29%); }
+:root.dark { --aurora-base:hsl(var(--custom-hue) 16% 9%); --aurora-surface:hsl(var(--custom-hue) 18% 14%); --aurora-ink:#f1f6f8; --aurora-muted:#b2c0c8; --aurora-border:hsl(var(--custom-hue) 15% 26%); --emerald-active:hsl(var(--custom-hue) var(--custom-saturation) 76%); --emerald-active-bg:hsl(var(--custom-hue) 24% 23%); }
+.sheet-app.aurora-app,.dark .sheet-app.aurora-app { --theme-primary:var(--emerald-active) !important; --aurora-mint:var(--emerald-active); --aurora-violet:var(--emerald-active); --theme-gradient-accent:var(--aurora-surface) !important; }
+.sheet-app.aurora-app :is(.green-action,.register-button,.settings-done,.modal-confirm),.auth-card :is(.auth-logo,.auth-form button),:root[data-user-theme-active="true"] .install-app-button,.install-app-button { background:var(--custom-action) !important; color:#fff !important; box-shadow:none !important; border-color:transparent !important; }
+.sheet-app.aurora-app .danger-action { background:#a83d50 !important; }
+.aurora-hero { background:linear-gradient(120deg,var(--custom-action),hsl(var(--custom-hue) var(--custom-saturation) 20%)); border-color:var(--aurora-border); }
+.aurora-hero.aurora-negative { background:linear-gradient(120deg,#813748,#572431); }
+.sheet-app.aurora-app .sheet-logo { background:var(--custom-action) !important; border-color:var(--aurora-border); }
+.sheet-app.aurora-app .sheet-logo img { filter:grayscale(1); }
+.aurora-entry-icon { color:var(--emerald-active); background:var(--emerald-active-bg); }
+.aurora-ring-arc { stroke:#fff; }
+.emerald-presets { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:12px 0; }
+.emerald-presets button { display:flex; flex-direction:column; align-items:center; gap:6px; min-height:55px; padding:8px 3px; border:1px solid var(--aurora-border); border-radius:9px; background:var(--aurora-base); color:var(--aurora-ink); font-size:11px; }
+.emerald-presets button i { width:23px; height:23px; border-radius:50%; border:1px solid var(--aurora-border); }
+.emerald-presets button[aria-pressed=true] { border-color:var(--emerald-active); background:var(--emerald-active-bg); }
+.sheet-app.aurora-app :is(.palette-preview,.palette-picker,.assistant-heading,.assistant-message:not(.user),.assistant-form,.assistant-quick-actions button,.archived-toggle,.chart-action,.year-edit-button,.row-actions button,.palette-color-row,.settings-close,.category-edit-row button,.salary-visibility-button,.mascot-body,.no-results,.sheet-search,.invoice-person-filter-status,.reminder-section,.palette-section,.year-summary-fields,.chart-modal,.settings-modal,.month-modal,.edit-entry-modal,.salary-editor-modal,.year-overview-modal,.icon-picker-modal,.assistant-modal) { background:var(--aurora-surface) !important; color:var(--aurora-ink) !important; border-color:var(--aurora-border) !important; box-shadow:none !important; }
+.sheet-app.aurora-app :is(input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]),textarea,select) { background:var(--aurora-base) !important; color:var(--aurora-ink) !important; border-color:var(--aurora-border) !important; }
+.sheet-app.aurora-app :is(input,textarea)::placeholder { color:var(--aurora-muted) !important; opacity:1; }
+.sheet-app.aurora-app :is(.category-item,.table-row):hover { background:var(--emerald-active-bg) !important; }
+.sheet-app.aurora-app .table-head span { color:var(--aurora-ink) !important; }
+.sheet-app.aurora-app :is(.palette-title,.palette-picker-label,.palette-picker-label code,.palette-color-input,.year-summary-fields label) { color:var(--aurora-muted) !important; }
+.sheet-app.aurora-app .assistant-message.user { background:var(--custom-action) !important; color:white !important; }
+.sheet-app.aurora-app .row-actions button:last-child { color:var(--aurora-danger) !important; }
+.sheet-app.aurora-app .panel-view > .welcome-strip .welcome-copy { display:flex !important; flex-wrap:wrap !important; justify-content:flex-start !important; width:100% !important; gap:8px !important; }
+.sheet-app.aurora-app .panel-view > .welcome-strip .welcome-copy > span { flex:0 0 auto !important; white-space:nowrap !important; }
+.sheet-app.aurora-app .panel-view > .welcome-strip .emerald-select.person-switcher { flex:1 1 150px !important; width:auto !important; min-width:min(150px,100%) !important; max-width:100% !important; padding:8px !important; white-space:nowrap !important; color:var(--emerald-active) !important; }
+.sheet-app.aurora-app .panel-view > .welcome-strip .emerald-select.person-switcher > span { display:block !important; width:auto !important; flex:1 1 auto !important; min-width:0 !important; white-space:nowrap !important; overflow-wrap:normal !important; word-break:normal !important; overflow:hidden !important; text-overflow:ellipsis !important; }
+.sheet-app.aurora-app .month-chip strong { color:var(--aurora-ink) !important; }
+@media(max-width:720px) { .sheet-app.aurora-app .palette-grid { grid-template-columns:minmax(0,1fr); } }
