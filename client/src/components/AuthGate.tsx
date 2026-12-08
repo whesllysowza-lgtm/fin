@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { FormEvent, useEffect, useState } from "react";
 import { KeyRound, MailCheck, Fingerprint } from "lucide-react";
 import AuroraThemeButton from "@/components/AuroraThemeButton";
@@ -19,6 +20,8 @@ export default function AuthGate({ children }: AuthGateProps) {
   const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const native = Capacitor.isNativePlatform();
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -55,7 +58,7 @@ export default function AuthGate({ children }: AuthGateProps) {
     try {
     if (mode === "forgot") {
       if (!email.trim()) { setBusy(false); setError("Informe o e-mail cadastrado."); return; }
-      const redirectTo = `${window.location.origin}/`;
+      const redirectTo = native ? "https://fin-eight-gules.vercel.app/" : `${window.location.origin}/`;
       const result = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
       setBusy(false);
       if (result.error) setError(friendlyAuthError(result.error.message));
@@ -98,12 +101,12 @@ export default function AuthGate({ children }: AuthGateProps) {
   const isRecovery = mode === "recovery";
   const title = isRecovery ? "Criar nova senha" : mode === "forgot" ? "Recuperar acesso" : "Sua conta, seus dados";
   const description = isRecovery ? "Escolha uma nova senha para voltar à sua planilha financeira." : mode === "forgot" ? "Enviaremos um link seguro para o seu e-mail cadastrado." : "Cada usuário terá uma planilha individual, sem misturar informações com outras pessoas.";
-  return <main className="auth-screen"><section className="auth-card" aria-labelledby="auth-title"><AuroraThemeButton /><div className="auth-logo">{isRecovery || mode === "forgot" ? <KeyRound size={24} /> : "$"}</div><span className="modal-kicker">PLANILHA FINANCEIRA</span><h1 id="auth-title">{title}</h1><p>{description}</p><form onSubmit={submit} className="auth-form">
-    {!isRecovery && <label>E-MAIL<input type="email" autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@email.com" /></label>}
-    {mode !== "forgot" && <label>{isRecovery ? "NOVA SENHA" : "SENHA"}<input type="password" autoComplete={isRecovery ? "new-password" : mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo de 6 caracteres" /></label>}
+  return <main className="auth-screen"><section className="auth-card" aria-labelledby="auth-title"><AuroraThemeButton /><div className="auth-logo">{isRecovery || mode === "forgot" ? <KeyRound size={24} /> : native ? <img src="/icons/premium-mobile.jpg" alt="Finanças Premium" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:12}}/> : "$"}</div><span className="modal-kicker">PLANILHA FINANCEIRA</span><h1 id="auth-title">{title}</h1><p>{description}</p><form onSubmit={submit} className="auth-form">
+    {!isRecovery && <label>E-MAIL<input type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@email.com" /></label>}
+    {mode !== "forgot" && <label>{isRecovery ? "NOVA SENHA" : "SENHA"}<input type={showPassword ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete={isRecovery ? "new-password" : mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo de 6 caracteres" />{native && <button className="native-password-toggle" type="button" onClick={()=>setShowPassword(v=>!v)}>{showPassword ? "Ocultar senha" : "Mostrar senha"}</button>}</label>}
     {isRecovery && <label>CONFIRMAR NOVA SENHA<input type="password" autoComplete="new-password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} placeholder="Digite novamente" /></label>}
     <button type="submit" disabled={busy}>{busy ? "Aguarde..." : isRecovery ? "Salvar nova senha" : mode === "forgot" ? "Enviar link por e-mail" : mode === "login" ? "Entrar" : "Criar minha conta"}</button>
-  </form>{mode==="login" && <button type="button" className="premium-passkey-button" disabled={busy} onClick={()=>void signInDigital()}><Fingerprint size={20}/> Entrar Com Digital</button>}{message && <p className="auth-message" role="status"><MailCheck size={15} /> {message}</p>}{error && <p className="auth-error" role="alert">{error}</p>}
+  </form>{mode==="login" && !native && <button type="button" className="premium-passkey-button" disabled={busy} onClick={()=>void signInDigital()}><Fingerprint size={20}/> Entrar Com Digital</button>}{native && mode==="login" && <small className="native-auth-note">Use seu e-mail e senha. A digital nativa ainda não está disponível nesta versão.</small>}{message && <p className="auth-message" role="status"><MailCheck size={15} /> {message}</p>}{error && <p className="auth-error" role="alert">{error}</p>}
   {mode === "login" && <button type="button" className="auth-forgot" onClick={() => goTo("forgot")}>Esqueci minha senha</button>}
   {!isRecovery && <button type="button" className="auth-switch" onClick={() => goTo(mode === "login" || mode === "forgot" ? "signup" : "login")}>{mode === "signup" ? "Já tenho uma conta" : "Ainda não tenho conta"}</button>}
   {mode === "forgot" && <button type="button" className="auth-back" onClick={() => goTo("login")}>Voltar para entrar</button>}

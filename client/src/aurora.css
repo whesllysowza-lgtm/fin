@@ -602,3 +602,13 @@ html.android-native .sheet-app.aurora-app .panel-view{min-height:0!important;hei
 html.android-native .sheet-app.aurora-app .panel-view>.welcome-strip{height:auto!important;min-height:0!important;max-height:none!important;grid-auto-rows:auto!important;}
 html.android-native .sheet-app.aurora-app .premium-menu{max-height:100dvh;overflow-y:auto!important;}
 html.android-native .sheet-app.aurora-app .panel-view>.welcome-strip .welcome-copy{grid-template-columns:max-content minmax(0,1fr)!important;}
+
+html.android-native .install-app-button{display:none!important;}
+html.android-native .auth-screen{display:flex!important;align-items:flex-start!important;justify-content:center!important;min-height:100dvh!important;height:auto!important;overflow:visible!important;padding:14px 14px 24px!important;}
+html.android-native .auth-card{width:100%!important;max-width:440px!important;margin:0 auto!important;padding:20px 18px!important;height:auto!important;max-height:none!important;overflow:visible!important;animation:none!important;}
+html.android-native .auth-card h1{font-size:clamp(20px,6vw,29px)!important;line-height:1.2!important;margin:10px 0!important;}
+html.android-native .auth-card p{font-size:14px!important;line-height:1.45!important;}
+html.android-native .auth-form input{font-size:16px!important;min-height:46px!important;pointer-events:auto!important;user-select:text!important;}
+html.android-native .auth-form label{min-width:0!important;}
+html.android-native .auth-card .native-password-toggle{background:transparent!important;color:var(--aurora-ink)!important;min-height:32px!important;padding:4px!important;align-self:flex-end;box-shadow:none!important;}
+html.android-native .native-auth-note{display:block;color:var(--aurora-muted);font-size:12px;line-height:1.4;margin-top:8px;}

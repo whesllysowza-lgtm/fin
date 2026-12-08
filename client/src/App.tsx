@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -79,7 +80,7 @@ function App() {
       >
         <TooltipProvider>
           <Toaster />
-          <InstallAppButton />
+          {!Capacitor.isNativePlatform() && <InstallAppButton />}
           <AuthGate><Router /></AuthGate>
         </TooltipProvider>
       </ThemeProvider>
