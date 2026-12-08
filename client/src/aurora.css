@@ -501,3 +501,36 @@ html,body,#root{background:var(--aurora-base)!important;color:var(--aurora-ink);
 .sheet-app.aurora-app .aurora-chart-body{display:flex!important;flex-wrap:wrap;gap:8px!important}.sheet-app.aurora-app .aurora-legend{flex:1;min-width:150px}
 @media(max-width:720px){.sheet-app.aurora-app .sheet-main{padding:8px 10px 12px!important}.sheet-app.aurora-app .sheet-brand{grid-column:auto!important}.sheet-app.aurora-app .panel-view>.welcome-strip .welcome-copy{display:grid!important;grid-template-columns:max-content minmax(0,1fr);grid-column:1/-1;align-items:center;min-width:0}.sheet-app.aurora-app .panel-view>.welcome-strip .emerald-select.person-switcher{width:100%!important;min-width:0!important}.sheet-app.aurora-app .panel-view>.welcome-strip .metric{min-height:60px!important}.sheet-app.aurora-app .aurora-hero{min-height:98px!important}.sheet-app.aurora-app .register-card{grid-template-columns:minmax(0,1fr) minmax(0,1fr)!important}.sheet-app.aurora-app .register-card>.field-label{grid-column:auto!important}.sheet-app.aurora-app .register-card>.register-button,.sheet-app.aurora-app .register-card>.card-cycle-note{grid-column:1/-1!important}.sheet-app.aurora-app .register-card .emerald-select{font-size:12px!important}.sheet-app.aurora-app .site-piggy-walker{margin:4px auto!important;width:32px;height:32px}.install-app-button,:root[data-user-theme-active="true"] .install-app-button{margin:4px auto!important;position:static!important}.sheet-app.aurora-app .settings-modal .settings-row{font-size:12px!important}}
 @media(prefers-reduced-motion:reduce){.premium-menu{animation:none}}
+
+/* Premium 3.1: corrigir estilos antigos de cabeçalho, fundos e atalhos. */
+.sheet-app.aurora-app .settings-backdrop,
+.sheet-app.aurora-app :is(.month-modal-backdrop,.salary-editor-backdrop,.chart-backdrop,.year-overview-backdrop,.edit-entry-backdrop,.icon-picker-backdrop){
+ background:rgba(0,0,0,.58)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+}
+.dark .sheet-app.aurora-app .settings-backdrop{background:#000c!important}
+.sheet-app.aurora-app .settings-backdrop{display:flex!important;align-items:center!important;justify-content:center!important;padding:10px!important}
+.sheet-app.aurora-app .settings-modal{display:flex!important;flex-direction:column!important;gap:8px!important;margin:auto!important;width:min(100%,440px)!important;border:1px solid var(--aurora-border)!important;background:var(--aurora-surface)!important;color:var(--aurora-ink)!important}
+.sheet-app.aurora-app .settings-modal .settings-heading,
+.sheet-app.aurora-app :is(.chart-heading,.assistant-heading,.icon-picker-heading,.year-overview-heading){position:static!important;background:var(--aurora-surface)!important;color:var(--aurora-ink)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;border-color:var(--aurora-border)!important;box-shadow:none!important;margin:0!important;padding:0 0 8px!important}
+.sheet-app.aurora-app .settings-modal .settings-heading{display:flex!important;align-items:center!important;justify-content:space-between!important;min-height:40px}
+.sheet-app.aurora-app .settings-modal .settings-heading h2{font-size:20px!important;color:var(--aurora-ink)!important;margin:0!important}
+.sheet-app.aurora-app .settings-modal .settings-close{display:grid!important;place-items:center!important;width:36px!important;height:36px!important;flex:0 0 36px!important;padding:0!important;background:var(--aurora-base)!important;color:var(--aurora-ink)!important;border:1px solid var(--aurora-border)!important;border-radius:9px!important}
+.sheet-app.aurora-app .settings-modal .settings-segments{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px!important;margin:0!important}
+.sheet-app.aurora-app .settings-modal .premium-segments button{white-space:normal!important;word-break:normal!important;overflow-wrap:normal!important;line-height:1.15!important;font-size:12px!important;min-height:36px!important;padding:5px!important}
+.sheet-app.aurora-app .settings-modal .premium-gradient-preview{min-height:42px!important}
+.sheet-app.aurora-app .settings-modal .emerald-presets button{min-height:45px!important;font-size:11px!important}
+.sheet-app.aurora-app .settings-modal .palette-reset{min-height:36px!important;text-decoration:none!important;margin-top:3px!important;color:var(--aurora-ink)!important}
+.sheet-app.aurora-app .settings-modal .settings-done{flex-shrink:0!important;min-height:42px!important;margin:0!important;position:static!important}
+.sheet-app.aurora-app .premium-menu{background:var(--aurora-surface)!important;border-color:var(--aurora-border)!important}
+.dark .sheet-app.aurora-app .premium-menu{background:#000!important}
+.sheet-app.aurora-app .premium-menu-tools{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;width:100%!important}
+.sheet-app.aurora-app .premium-menu-tools > button{display:flex!important;align-items:center!important;justify-content:flex-start!important;gap:7px!important;width:100%!important;max-width:none!important;min-width:0!important;height:44px!important;min-height:44px!important;padding:6px 8px!important;margin:0!important;border:1px solid var(--aurora-border)!important;border-radius:9px!important;background:var(--aurora-surface)!important;color:var(--aurora-ink)!important;font-size:11px!important;box-shadow:none!important}
+.sheet-app.aurora-app .premium-menu-tools > button span{display:block!important;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sheet-app.aurora-app .premium-menu-tools > button svg{flex-shrink:0;color:inherit!important}
+.sheet-app.aurora-app .premium-menu-tools > button.bold-toggle.active{background:var(--premium-readable)!important;color:#fff!important}
+.sheet-app.aurora-app .premium-menu-tools > button:disabled{opacity:.4!important}
+.sheet-app.aurora-app .premium-menu nav button{font-weight:700!important}
+.dark .sheet-app.aurora-app :is(.settings-list,.settings-row,.reminder-section,.palette-section,.premium-appearance){background:var(--aurora-surface)!important;color:var(--aurora-ink)!important;border-color:var(--aurora-border)!important}
+.dark .sheet-app.aurora-app .settings-modal :is(p,small,.field-label,.palette-title){color:var(--aurora-muted)!important}
+.dark .sheet-app.aurora-app .settings-modal .toggle-track{border-color:#454545!important}
+@media(max-height:650px){.sheet-app.aurora-app .settings-modal{gap:5px!important;padding:9px!important}.sheet-app.aurora-app .settings-modal .settings-segments button{min-height:32px!important}.sheet-app.aurora-app .settings-modal .emerald-presets button{min-height:39px!important}.sheet-app.aurora-app .settings-modal .emerald-presets button i{height:16px!important}}
