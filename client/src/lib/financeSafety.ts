@@ -20,3 +20,5 @@ export function writeVerified<T>(storage:Pick<Storage,"setItem"|"getItem">,key:s
 export function readDraft<T>(storage:Pick<Storage,"getItem">,key:string):T|null {
   try { const raw=storage.getItem(key); return raw===null?null:JSON.parse(raw) as T; } catch { return null; }
 }
+
+export function invoiceEntriesForMonth<T>(cycles:ReadonlyArray<{month:string;entries:T[]}>,month:string):T[]{return cycles.filter(group=>group.month===month).flatMap(group=>group.entries);}
