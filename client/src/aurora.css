@@ -576,3 +576,13 @@ html,body,#root{font-family:Manrope,Inter,system-ui,sans-serif!important}
 @keyframes pet-tail{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(10deg)}}
 @media(max-height:650px){.sheet-app.aurora-app.premium-home .panel-view{gap:5px!important}.sheet-app.aurora-app.premium-home .aurora-hero{min-height:92px!important}.sheet-app.aurora-app.premium-home .welcome-strip .metric{min-height:60px!important}.premium-pet-stage{height:84px}.premium-pet{width:125px}}
 @media(prefers-reduced-motion:reduce){.premium-pet *{animation:none!important;transition:none!important}}
+
+/* Premium 3.3 — títulos fortes e controles em Title Case, sem alterar dados. */
+.sheet-app.aurora-app :is(.section-title h1,.modal-kicker,.aurora-eyebrow,.metric>span,.table-head,.palette-title,.field-label,.month-chip,.list-salary-summary>span){text-transform:uppercase!important}
+.sheet-app.aurora-app :is(.premium-menu nav button,.premium-menu-tools button,.premium-segments button,.dashboard-actions button,.premium-chart-link,.settings-heading h2,.settings-done,.palette-reset,.register-button,.modal-confirm,.modal-cancel,.category-add button,.export-button,.premium-pager button,.premium-gradient-preview strong,.settings-row>span:first-child,.aurora-hero-copy>small,.balance-face small,.sheet-brand strong,.sheet-brand small,.welcome-copy>span,.emerald-select>span,.paid-expense-name,.paid-expense-action,.aurora-section-heading h2,.aurora-recent summary){text-transform:capitalize!important}
+.emerald-select-menu .emerald-select-item{text-transform:capitalize!important}
+.sheet-app.aurora-app .metric-edit-hint{text-transform:capitalize!important}
+.sheet-app.aurora-app input:not([type=checkbox]),.sheet-app.aurora-app textarea,.auth-form input{text-transform:none!important}
+.auth-card h1{text-transform:uppercase!important}.auth-card button{text-transform:capitalize!important}
+.premium-mascot-option{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;margin-top:6px;padding:6px 8px;border:1px solid var(--aurora-border);border-radius:9px;color:var(--aurora-ink);font-size:12px;font-weight:700}
+.premium-mascot-option input{width:20px;height:20px;accent-color:var(--emerald-active)}
