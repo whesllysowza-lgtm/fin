@@ -12,7 +12,8 @@
     "preview": "vite preview --host",
     "check": "tsc --noEmit",
     "format": "prettier --write .",
-    "import:october": "node scripts/import-october-backup.mjs"
+    "import:october": "node scripts/import-october-backup.mjs",
+    "test:finance": "node --experimental-strip-types --test tests/finance-safety.test.ts"
   },
   "dependencies": {
     "@capacitor/android": "^8.6.0",
