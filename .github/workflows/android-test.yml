@@ -57,6 +57,6 @@ jobs:
           script: bash mobile/test-keyboard.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Financas-Premium-0.9-QA
+          name: Financas-Premium-1.0-QA
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
