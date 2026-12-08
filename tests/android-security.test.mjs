@@ -32,3 +32,15 @@ test("Android new-password policy preserves existing login",()=>{
  assert.match(gate,/mode === "signup" \? newPasswordMin : 6/);
  assert.match(gate,/password.length < newPasswordMin/);
 });
+
+test("update checks migrate obsolete schedules and restart after reboot or replacement",()=>{
+ const job=read(base+"java/com/financas/controle/FinanceUpdateJob.java");
+ const receiver=read(base+"java/com/financas/controle/FinanceReminderReceiver.java");
+ assert.match(job,/INTERVAL=15L\*60\*1000/);
+ assert.match(job,/current.getIntervalMillis\(\)!=INTERVAL/);
+ assert.match(job,/setPersisted\(true\).setPeriodic\(INTERVAL\)/);
+ assert.match(job,/setRequiredNetworkType\(JobInfo.NETWORK_TYPE_ANY\)/);
+ assert.match(receiver,/Intent.ACTION_BOOT_COMPLETED.equals\(a\)\|\|Intent.ACTION_MY_PACKAGE_REPLACED.equals\(a\)\)FinanceUpdateJob.scheduleSoon\(c\)/);
+ assert.match(receiver,/scheduleCard\(c,1\);scheduleCard\(c,2\)/);
+ assert.match(job,/active.get\(id\)==params/);
+});
