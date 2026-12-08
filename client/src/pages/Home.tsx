@@ -1016,18 +1016,10 @@ export default function Home() {
   const summary = useMemo(() => summaries[currentMonth] || emptyMonthlySummary(), [summaries, currentMonth]);
   const visibleExpenses = useMemo(() => expenses.filter((expense) => !(hiddenExpensesByMonth[currentMonth] || []).includes(expense)), [expenses, hiddenExpensesByMonth, currentMonth]);
   const selectedEntries = useMemo(() => entries.filter((entry) => entry.person === selectedPerson), [entries, selectedPerson]);
-  const weslyCurrentInvoiceMonth = getWeslyCurrentInvoiceMonth();
   const weslyInvoiceCycles = useMemo(() => collectWeslyInvoiceCycles(entries, archivedData, currentMonth), [entries, archivedData, currentMonth]);
-  const pendingWeslyInvoices = useMemo(() => pendingWeslyInvoiceCycles(weslyInvoiceCycles, weslyCurrentInvoiceMonth, paidExpenses, currentMonth), [weslyInvoiceCycles, weslyCurrentInvoiceMonth, paidExpenses, currentMonth]);
-  const previousWeslyInvoiceMonth = previousMonth(weslyCurrentInvoiceMonth);
-  const visibleWeslyInvoiceCycles = useMemo(() => {
-    const pendingMonths = new Set(pendingWeslyInvoices.map((group) => group.month));
-    const visibleCycles = weslyInvoiceCycles.filter((group) => group.month === weslyCurrentInvoiceMonth || group.month === previousWeslyInvoiceMonth || pendingMonths.has(group.month));
-    if (!visibleCycles.some((group) => group.month === weslyCurrentInvoiceMonth)) visibleCycles.push({ month: weslyCurrentInvoiceMonth, entries: [] });
-    return visibleCycles.sort((left, right) => (monthOrdinal(right.month) ?? 0) - (monthOrdinal(left.month) ?? 0));
-  }, [weslyInvoiceCycles, weslyCurrentInvoiceMonth, previousWeslyInvoiceMonth, pendingWeslyInvoices]);
-  // Dashboard totals belong to the selected accounting month, not the list of pending invoice cycles.
-  const monthInvoiceEntries = useMemo(() => invoiceEntriesForMonth(weslyInvoiceCycles,currentMonth),[weslyInvoiceCycles,currentMonth]);
+  // Every monthly view uses the same selected accounting month.
+  const monthInvoiceEntries = useMemo(() => invoiceEntriesForMonth(weslyInvoiceCycles, currentMonth), [weslyInvoiceCycles, currentMonth]);
+  const visibleWeslyInvoiceCycles = useMemo(() => [{ month: currentMonth, entries: monthInvoiceEntries }], [currentMonth, monthInvoiceEntries]);
   const generalInvoiceEntries = useMemo(() => collectGeneralInvoiceEntries(entries, archivedData, currentMonth, currentMonth), [currentMonth, entries, archivedData]);
   const selectedExpenses = useMemo(() => calculateSelectedExpenseTotal(selectedEntries, monthInvoiceEntries, selectedPerson),[selectedEntries,monthInvoiceEntries,selectedPerson]);
   const selectedCard = useMemo(() => calculateCardTotal(selectedEntries, monthInvoiceEntries, selectedPerson), [selectedPerson, selectedEntries, monthInvoiceEntries]);
@@ -1788,7 +1780,7 @@ export default function Home() {
         {tab === "REGISTRO" && <Register form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
         {tab === "HISTÓRICO" && <HistoryView entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={currentMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
         {tab === "CATEGORIAS" && <CategoriesView people={people} origins={origins} expenses={expenses} hiddenExpenses={hiddenExpensesByMonth[currentMonth] || []} onRename={updateCategory} onAdd={addCategory} onRemove={removeCategory} />}
-      {tab === "LISTA" && <ExpenseListView month={currentMonth} salary={isSalaryPerson ? summary.salary : 0} entries={selectedEntries} invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={weslyCurrentInvoiceMonth} selectedPerson={selectedPerson} expenses={visibleExpenses} paidExpenses={paidExpenses} onTogglePaid={togglePaidExpense} onToggleInvoicePaid={toggleInvoicePaid} />}
+      {tab === "LISTA" && <ExpenseListView month={currentMonth} salary={isSalaryPerson ? summary.salary : 0} entries={selectedEntries} invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={currentMonth} selectedPerson={selectedPerson} expenses={visibleExpenses} paidExpenses={paidExpenses} onTogglePaid={togglePaidExpense} onToggleInvoicePaid={toggleInvoicePaid} />}
       </main>
       {tab === "PAINEL" && isSalaryPerson && <FinanceMascot leftover={leftover} activityKey={selectedExpenses} visible={showMascot && mascotActive} />}
       {showSalaryEditor && <div className="salary-editor-backdrop" role="presentation" onClick={() => setShowSalaryEditor(false)}><div className="salary-editor-modal" role="dialog" aria-modal="true" aria-labelledby="salary-editor-title" onClick={(event) => event.stopPropagation()}><span className="modal-kicker">EDITAR SALÁRIO</span><h2 id="salary-editor-title">Salário de {currentMonth}</h2><p>Altere o valor deste mês. O salário ficará salvo no histórico mensal do Supabase.</p><label className="field-label">VALOR DO SALÁRIO<input className="sheet-input" inputMode="decimal" autoFocus value={salaryDraft} onChange={(event) => setSalaryDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") saveSalary(); }} /></label><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => setShowSalaryEditor(false)}>Cancelar</button><button type="button" className="modal-confirm" onClick={saveSalary}>Salvar salário</button></div></div></div>}
