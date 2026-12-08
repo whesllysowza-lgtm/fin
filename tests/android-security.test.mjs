@@ -51,7 +51,7 @@ test("Batata can listen and answer without opening the conversation dialog",()=>
  assert.ok(loop.includes("await say(answer,token)"));
  assert.ok(loop.includes("void ask(question)"));
  assert.doesNotMatch(loop,/setOpen\(true\)/);
- assert.match(s,/function close\(\)\{setShowPrefs\(false\);setOpen\(false\);\}/);
+ assert.match(s,/function close\(\)\{[^}]*setShowPrefs\(false\);setOpen\(false\);\}/);
  assert.match(s,/prepareWake\(false\)/);
  assert.match(s,/lockedRef.current\|\|status!=="idle"/);
 });
@@ -59,3 +59,5 @@ test("Batata can listen and answer without opening the conversation dialog",()=>
 test("native speech returns partial recognition when final recognition times out",()=>{const s=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");assert.match(s,/EXTRA_PARTIAL_RESULTS,true/);assert.match(s,/onPartialResults\(Bundle b\).*partial=words.get\(0\)/);assert.match(s,/handsFree&&!local/);});
 
 test("experimental offline voice engine uses Vosk only while the authenticated app is active",()=>{const s=read(base+"java/com/financas/controle/OfflineBatata.java");assert.match(s,/new SpeechService\(recognizer,16000.0f\)/);assert.match(s,/StorageService.unpack/);assert.match(s,/service.cancel\(\);service.shutdown\(\)/);assert.doesNotMatch(s,/HttpURLConnection|FileOutputStream/);});
+
+test("voice diagnostics are opt-in, transient and report native recognition and synthesis",()=>{const p=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");const s=read("client/src/components/Batata.tsx");assert.match(p,/if\(!diagnostics\)return/);assert.match(p,/voiceProgress\("audio-start"/);assert.match(s,/Diagnóstico de voz/);assert.match(s,/Teste de transcrição/);assert.match(s,/setDiagnostic\(false\);setTrace\(\{\}\)/);});

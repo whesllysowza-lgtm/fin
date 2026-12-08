@@ -11,18 +11,21 @@ const defaults:Pref={greet:true,mute:false,rate:1,volume:1,cloud:false,humor:tru
 function loadPrefs(id:string):Pref{try{const p=JSON.parse(localStorage.getItem("batata-settings:"+id)||"{}");return {greet:p.greet!==false,mute:p.mute===true,rate:typeof p.rate==="number"?Math.max(.7,Math.min(1.3,p.rate)):1,volume:typeof p.volume==="number"?Math.max(0,Math.min(1,p.volume)):1,cloud:p.cloud===true,humor:p.humor!==false,balanceAlerts:p.balanceAlerts!==false,handsFree:p.handsFree===true};}catch{return defaults;}}
 export default function Batata({data,name,checkFreshness}:{data:FinanceData;name:string;checkFreshness:()=>Promise<string>}){
  const [open,setOpen]=useState(false),[prefs,setPrefs]=useState(()=>loadPrefs(data.accountId)),[showPrefs,setShowPrefs]=useState(false),[draft,setDraft]=useState(""),[messages,setMessages]=useState<Message[]>([]),[status,setStatus]=useState<"idle"|"listening"|"thinking"|"speaking">("idle"),[notice,setNotice]=useState("");
+ const [diagnostic,setDiagnostic]=useState(false),[trace,setTrace]=useState<Record<string,string>>({});
+ const traceStep=(stage:string,text:string)=>setTrace(old=>({...old,[stage]:text.slice(0,300)}));
  const voice=useRef(createVoice()),seq=useRef(0),turn=useRef(0),controller=useRef<AbortController|null>(null),lastPlan=useRef<Plan|null>(null),latest=useRef(data),lastSpeech=useRef(""),greeted=useRef(false),previousPerson=useRef(data.person),list=useRef<HTMLDivElement>(null);
  const [armed,setArmed]=useState(false),[wakeBusy,setWakeBusy]=useState(false),[wakeEpoch,setWakeEpoch]=useState(0),[visible,setVisible]=useState(document.visibilityState==="visible");
  const followUntil=useRef(0), wakeErrors=useRef(0), silentCycles=useRef(0);
  const moods=useRef(new Map<string,BalanceMood>()),variant=useRef(0),lockedRef=useRef(false);
  latest.current=data;
+ useEffect(()=>{if(!diagnostic||!open||!visible)return;let active=true;let dispose:(()=>void)|undefined;void voice.current.watchDiagnostic(e=>{if(!active)return;const labels:Record<string,string>={"model-loading":"Carregando modelo","listening":"Microfone ativo","partial":"Transcrição parcial","recognized":"Transcrição final","audio-start":"Áudio iniciado","audio-end":"Áudio finalizado","audio-error":"Erro de áudio"};traceStep(labels[e.stage]||e.stage,e.text||"OK");}).then(fn=>{if(active)dispose=fn;else fn();}).catch(e=>{if(active)traceStep("Falha",String(e));});return()=>{active=false;dispose?.();};},[diagnostic,open,visible]);
  const stop=()=>{seq.current++;controller.current?.abort();controller.current=null;voice.current.stop();followUntil.current=0;setStatus("idle");setWakeEpoch(n=>n+1);};
  const append=(role:Message["role"],text:string,mode?:string)=>setMessages(v=>[...v.slice(-78),{id:++turn.current,role,text,mode}]);
  function save(next:Pref){setPrefs(next);try{localStorage.setItem("batata-settings:"+data.accountId,JSON.stringify(next));}catch{}if(next.mute)stop();}
  async function say(text:string,token:number,settings=prefs){
-  lastSpeech.current=text;if(settings.mute||token!==seq.current)return;
+  lastSpeech.current=text;if(token!==seq.current)return;if(settings.mute||settings.volume===0){if(diagnostic)traceStep("Reprodução","Som silenciado ou volume zero");return;}if(diagnostic)traceStep("Reprodução","Solicitando síntese de voz");
   setStatus("speaking");
-  try{await voice.current.speak(text,settings.rate,settings.volume);}catch(e){if(token===seq.current)setNotice(e instanceof Error?e.message:"Voz indisponível.");}
+  try{await voice.current.speak(text,settings.rate,settings.volume);if(token===seq.current&&diagnostic)traceStep("Reprodução","Síntese concluída");}catch(e){if(token===seq.current){const error=e instanceof Error?e.message:"Voz indisponível.";setNotice(error);if(diagnostic)traceStep("Reprodução",error);}}
   finally{if(token===seq.current)setStatus("idle");}
  }
  useEffect(()=>{
@@ -30,8 +33,8 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   const text=greeting(name,new Date().getHours(),Math.floor(Math.random()*3));append("assistant",text);
   if(prefs.greet&&!prefs.mute){const token=++seq.current;void say(text,token);}
  },[]);
- useEffect(()=>{const hidden=()=>{const shown=document.visibilityState==="visible";setVisible(shown);if(!shown)stop();};const locked=()=>{lockedRef.current=true;setArmed(false);stop();};const unlocked=()=>{lockedRef.current=false;setWakeEpoch(n=>n+1);};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",locked);window.addEventListener("finance-idle-unlocked",unlocked);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",locked);window.removeEventListener("finance-idle-unlocked",unlocked);};},[]);
- useEffect(()=>{if(previousPerson.current===data.person)return;previousPerson.current=data.person;lastPlan.current=null;stop();setMessages([]);setDraft("");lastSpeech.current="";},[data.person]);
+ useEffect(()=>{const hidden=()=>{const shown=document.visibilityState==="visible";setVisible(shown);if(!shown){setDiagnostic(false);setTrace({});stop();}};const locked=()=>{lockedRef.current=true;setArmed(false);setDiagnostic(false);setTrace({});stop();};const unlocked=()=>{lockedRef.current=false;setWakeEpoch(n=>n+1);};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",locked);window.addEventListener("finance-idle-unlocked",unlocked);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",locked);window.removeEventListener("finance-idle-unlocked",unlocked);};},[]);
+ useEffect(()=>{if(previousPerson.current===data.person)return;previousPerson.current=data.person;setDiagnostic(false);setTrace({});lastPlan.current=null;stop();setMessages([]);setDraft("");lastSpeech.current="";},[data.person]);
  useEffect(()=>{list.current?.scrollTo({top:list.current.scrollHeight,behavior:"smooth"});},[messages,status]);
  // Alerts are produced only by the actual form validation or integrity checker.
  useEffect(()=>{
@@ -64,13 +67,13 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   void say(text,token);
  },[mood,ownerBalance,data.accountId,data.salaryPerson,data.currentMonth,name,visible,status,wakeEpoch,prefs]);
  async function ask(input:string){
-  const q=input.trim().slice(0,1000);if(!q)return;
+  const q=input.trim().slice(0,1000);if(!q)return;if(diagnostic)traceStep("Pergunta recebida",q);
   stop();const token=++seq.current;const current=latest.current;
   setDraft("");setNotice("");append("user",q);setStatus("thinking");
   const social=socialReply(q,lastSpeech.current,variant.current++);
   if(social){append("assistant",social,"Conversa local");await say(social,token);if(token===seq.current){followUntil.current=Date.now()+20000;setWakeEpoch(n=>n+1);}return;}
   const local=localPlan(q,current.currentMonth,lastPlan.current||undefined,Array.from(new Set([...(current.people||[]),current.person,current.salaryPerson])));
-  let plan=local,mode="Análise local";
+  let plan=local,mode="Análise local";if(diagnostic)traceStep("Interpretação",local.topic+" · "+local.period);
   const ac=new AbortController();controller.current=ac;const timeout=window.setTimeout(()=>ac.abort(),2500);
   try{if(local.topic==="unknown"){const result=await Promise.race([askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal),new Promise<null>(resolve=>window.setTimeout(()=>resolve(null),2500))]);if(result){plan=result.plan;mode=result.mode;}}}
   catch{if(token===seq.current)setNotice("IA indisponível. Usei a análise local sem alterar seus dados.");}
@@ -83,7 +86,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
    const latestData=latest.current;
    lastPlan.current=plan;
    const answer=freshness.startsWith("Há conflito")?"Há conflito de sincronização. Resolva o conflito no painel antes de solicitar valores à Batata.":personalityIntro(plan.topic,variant.current++,prefs.humor)+answerFinance(plan,latestData)+(freshness?" "+freshness:"");
-   append("assistant",answer,mode);await say(answer,token);
+   if(diagnostic)traceStep("Resposta","Gerada com dados da conta");append("assistant",answer,mode);await say(answer,token);
    if(token===seq.current){followUntil.current=Date.now()+20000;setWakeEpoch(n=>n+1);}
   }catch{if(token===seq.current){const answer="Não consegui conferir os dados financeiros. Tente novamente após sincronizar o aplicativo. Nenhum registro foi alterado.";append("assistant",answer);await say(answer,token);}}
   finally{if(token===seq.current){controller.current=null;setStatus("idle");}}
@@ -122,7 +125,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
     if(!active||token!==seq.current)return;
     wakeErrors.current=0;
     if(heard){silentCycles.current=0;setNotice("Fala reconhecida. Aguardando comando Batata.");}else{silentCycles.current++;if(silentCycles.current>=3)setNotice("Microfone ativo, mas nenhuma fala reconhecida. Confira o idioma português do reconhecimento local.");}
-    const command=wakeCommand(heard);
+    const command=wakeCommand(heard);if(diagnostic)traceStep("Ativação",command!==null?"Nome reconhecido":heard?"Sem palavra de ativação":"Sem fala reconhecida");
     const follow=Date.now()<followUntil.current;
     if(heard&&(command!==null||follow)){
      followUntil.current=0;setNotice("");
@@ -139,14 +142,14 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
     }
    }catch(e){
     waiting=false;if(!active||token!==seq.current)return;
-    if(++wakeErrors.current>=3){setArmed(false);setNotice(e instanceof Error?e.message:"Escuta automática interrompida.");return;}
+    if(diagnostic)traceStep("Falha de escuta",e instanceof Error?e.message:String(e));if(++wakeErrors.current>=3){setArmed(false);setNotice(e instanceof Error?e.message:"Escuta automática interrompida.");return;}
    }
    if(active&&token===seq.current)timer=window.setTimeout(()=>void cycle(),wakeErrors.current?4000:Date.now()<followUntil.current?350:heardDelay(silentCycles.current));
   }
   timer=window.setTimeout(()=>void cycle(),Date.now()<followUntil.current?350:900);
   return()=>{active=false;window.clearTimeout(timer);if(waiting&&seq.current===token)voice.current.stop();};
- },[armed,visible,status,wakeBusy,wakeEpoch,prefs]);
- function close(){setShowPrefs(false);setOpen(false);}
+ },[armed,visible,status,wakeBusy,wakeEpoch,prefs,diagnostic]);
+ function close(){setDiagnostic(false);setTrace({});setShowPrefs(false);setOpen(false);}
  return <>
   <button type="button" className="top-icon batata-launch" aria-label={armed?"Abrir Batata — escuta por voz ativa":"Abrir assistente Batata"} title={status==="speaking"?"Batata está falando":status==="thinking"?"Batata está analisando":armed?(notice||"Batata — escuta ativa"):notice||"Batata"} onClick={()=>{setOpen(true);}}><Bot size={20}/>{(status==="speaking"||status==="thinking")?<i className="batata-dot" aria-hidden="true"/>:armed?<i className="batata-listening-dot" aria-hidden="true"/>:prefs.handsFree?<i className="batata-warning-dot" aria-hidden="true"/>:null}</button>
   {open&&createPortal(<div className="batata-backdrop" onClick={close}><section className="batata-dialog" role="dialog" aria-modal="true" aria-label="Batata, assistente financeira" onClick={e=>e.stopPropagation()}>
@@ -154,6 +157,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
    <div className="batata-scope">{data.person||"Selecione um perfil"} · {data.currentMonth}</div>
    {proactiveAlerts(data).length>0&&<details className="batata-alerts"><summary>Alertas financeiros ({proactiveAlerts(data).length})</summary>{proactiveAlerts(data).map((a,i)=><p key={i}>{a}</p>)}</details>}
    {showPrefs&&<div className="batata-prefs">{wakeSupported()&&<button type="button" aria-pressed={armed} disabled={wakeBusy} onClick={()=>void toggleWake()}>{armed?<Mic size={17}/>:<MicOff size={17}/>} {wakeBusy?"Ativando…":armed||prefs.handsFree?"Desativar chamada por voz":"Ativar chamada por voz"}</button>}<label><input type="checkbox" checked={prefs.humor} onChange={e=>save({...prefs,humor:e.target.checked})}/> Personalidade divertida</label><label><input type="checkbox" checked={prefs.balanceAlerts} onChange={e=>save({...prefs,balanceAlerts:e.target.checked})}/> Avisos automáticos de saldo</label><label><input type="checkbox" checked={prefs.greet} onChange={e=>save({...prefs,greet:e.target.checked})}/> Saudação automática ao entrar</label><label><input type="checkbox" checked={prefs.mute} onChange={e=>save({...prefs,mute:e.target.checked})}/> Silenciar respostas</label><label>Velocidade da voz <input type="range" min=".7" max="1.3" step=".1" value={prefs.rate} onChange={e=>save({...prefs,rate:Number(e.target.value)})}/></label><label>Volume <input type="range" min="0" max="1" step=".1" value={prefs.volume} onChange={e=>save({...prefs,volume:Number(e.target.value)})}/></label>{cloudAIConfigured&&<label><input type="checkbox" checked={prefs.cloud} onChange={e=>{if(!e.target.checked||window.confirm("A pergunta e o contexto de assunto/mês serão enviados ao provedor de IA. Os registros financeiros ficam no aplicativo. Não inclua dados confidenciais na pergunta."))save({...prefs,cloud:e.target.checked});}}/> Usar IA online (opcional)</label>}<button type="button" onClick={()=>{stop();setMessages([]);lastPlan.current=null;lastSpeech.current="";setDraft("");}}><Trash2 size={15}/> Apagar conversa</button><small>Histórico mantido somente nesta sessão. A voz depende dos serviços instalados no aparelho.</small></div>}
+   <details className="batata-alerts"><summary>Diagnóstico de voz</summary><button type="button" onClick={()=>{setTrace({});setDiagnostic(v=>!v);}}>{diagnostic?"Desativar diagnóstico":"Ativar diagnóstico temporário"}</button><small>Mostra a fala reconhecida apenas nesta janela enquanto ativado. Não grava áudio nem envia transcrições.</small>{diagnostic&&<div>{Object.entries(trace).map(([k,value])=><p key={k}><strong>{k}:</strong> {value}</p>)}<p>Motor: Vosk offline · {armed?"chamada autorizada":"chamada desativada"} · {status}</p><button type="button" onClick={()=>{stop();const token=++seq.current;setStatus("listening");void voice.current.listen(true,true).then(text=>{if(token!==seq.current)return;traceStep("Teste de transcrição",text||"Nenhuma fala reconhecida");setStatus("idle");}).catch(e=>{if(token===seq.current){traceStep("Teste de transcrição",String(e));setStatus("idle");}});}}>Testar escuta Vosk por 30 segundos</button></div>}</details>
    <div className="batata-messages" ref={list} aria-live="polite">{messages.length?messages.map(m=><article key={m.id} className={"batata-message "+m.role}><small>{m.role==="user"?"Você":"Batata"}{m.mode?" · "+m.mode:""}</small><p>{m.text}</p></article>):<p>Olá! Pergunte sobre suas finanças. Os valores vêm dos lançamentos da conta aberta.</p>}</div>
    <div className="batata-status" role="status">{status==="listening"?"Microfone ativo — fale agora":status==="thinking"?"Analisando sua pergunta…":status==="speaking"?<><span className="batata-wave"><i/><i/><i/><i/><i/></span> Batata está falando</>:armed?"Escuta automática ativa — diga Batata e sua pergunta":"Pronta para conversar"}</div>
    {notice&&<small className="batata-notice" role="status">{notice}</small>}

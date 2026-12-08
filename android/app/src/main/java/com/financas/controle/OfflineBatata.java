@@ -15,6 +15,8 @@ import java.io.IOException;
 // No audio files or network requests are created by this engine.
 final class OfflineBatata {
  interface Result {void done(String text,String error);}
+ interface Progress {void update(String stage,String text);}
+ private final Progress progress;
  private final Handler main=new Handler(Looper.getMainLooper());
  private final Context context;
  private Model model;
@@ -23,11 +25,12 @@ final class OfflineBatata {
  private int generation=0;
  private boolean destroyed=false;
  private Result pending;
- OfflineBatata(Context context){this.context=context.getApplicationContext();}
+ OfflineBatata(Context context,Progress progress){this.context=context.getApplicationContext();this.progress=progress;}
  void listen(boolean follow,Result result){
   stop();if(destroyed){result.done(null,"Motor offline encerrado.");return;}
   final int token=++generation;pending=result;
   if(model!=null){start(token,follow);return;}
+  progress.update("model-loading","");
   StorageService.unpack(context,"model-pt","batata-model-pt-v1",loaded->main.post(()->{
    if(destroyed||token!=generation){loaded.close();return;}
    model=loaded;start(token,follow);
@@ -39,10 +42,11 @@ final class OfflineBatata {
    recognizer=new Recognizer(model,16000.0f);
    service=new SpeechService(recognizer,16000.0f);
    boolean started=service.startListening(new RecognitionListener(){
-    public void onPartialResult(String json){}
+    public void onPartialResult(String json){main.post(()->{if(token!=generation)return;try{String p=new JSONObject(json).optString("partial","");if(!p.isEmpty())progress.update("partial",p);}catch(Exception ignored){}});}
     public void onResult(String json){main.post(()->{
      if(token!=generation)return;
      String text=parse(json);
+     if(!text.isEmpty())progress.update("recognized",text);
      if(!text.isEmpty()&&(follow||text.matches("(?i)^(?:(?:oi|ei|olá|ola|ok) +)?batata(?: +.*)?$")))finish(token,text,null);
     });}
     public void onFinalResult(String json){}
@@ -50,6 +54,7 @@ final class OfflineBatata {
     public void onTimeout(){main.post(()->finish(token,"",null));}
    });
    if(!started){finish(token,null,"Não foi possível iniciar a escuta offline.");return;}
+   progress.update("listening","");
    if(follow)main.postDelayed(()->finish(token,"",null),30000);
   }catch(Exception|LinkageError e){finish(token,null,"Motor offline incompatível ou indisponível neste aparelho.");}
  }

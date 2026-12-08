@@ -1,5 +1,6 @@
-import {Capacitor,registerPlugin} from "@capacitor/core";
-const native=registerPlugin<{listen(options?:{handsFree:boolean;follow?:boolean}):Promise<{text:string}>;wakePermission(options:{request:boolean}):Promise<{granted:boolean}>;speak(options:{text:string;rate:number;volume:number}):Promise<void>;stop():Promise<void>}>("FinanceVoice");
+import {Capacitor,registerPlugin,type PluginListenerHandle} from "@capacitor/core";
+export type VoiceDiagnostic={stage:string;text:string};
+const native=registerPlugin<{diagnostics(options:{enabled:boolean}):Promise<void>;addListener(event:"voiceDiagnostic",handler:(event:VoiceDiagnostic)=>void):Promise<PluginListenerHandle>;listen(options?:{handsFree:boolean;follow?:boolean}):Promise<{text:string}>;wakePermission(options:{request:boolean}):Promise<{granted:boolean}>;speak(options:{text:string;rate:number;volume:number}):Promise<void>;stop():Promise<void>}>("FinanceVoice");
 type Recognition={lang:string;continuous:boolean;interimResults:boolean;maxAlternatives:number;onresult:((e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;onerror:((e:{error:string})=>void)|null;onend:(()=>void)|null;start():void;abort():void};
 function recognitionClass(){const w=window as unknown as {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};return w.SpeechRecognition||w.webkitSpeechRecognition;}
 export function voiceSupported(){return Capacitor.isNativePlatform()||!!recognitionClass();}
@@ -42,5 +43,6 @@ export function createVoice(){
    window.speechSynthesis.speak(u);
   });
  }
- return {listen,speak,stop,prepareWake};
+ async function watchDiagnostic(handler:(event:VoiceDiagnostic)=>void){if(!Capacitor.isNativePlatform())return ()=>{};const sub=await native.addListener("voiceDiagnostic",handler);try{await native.diagnostics({enabled:true});}catch(e){await sub.remove();throw e;}return ()=>{void native.diagnostics({enabled:false}).catch(()=>{});void sub.remove();};}
+ return {listen,speak,stop,prepareWake,watchDiagnostic};
 }

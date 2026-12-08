@@ -15,6 +15,9 @@ public class FinanceVoicePlugin extends Plugin {
  private final Handler main=new Handler(Looper.getMainLooper());
  private SpeechRecognizer recognizer;
  private OfflineBatata offline;
+ private boolean diagnostics=false;
+ private void voiceProgress(String stage,String text){if(!diagnostics)return;JSObject event=new JSObject();event.put("stage",stage);event.put("text",text.length()>300?text.substring(0,300):text);notifyListeners("voiceDiagnostic",event);}
+ @PluginMethod public void diagnostics(PluginCall call){main.post(()->{diagnostics=Boolean.TRUE.equals(call.getBoolean("enabled",false));call.resolve();});}
  private PluginCall listening,speaking,permissionCall,pendingSpeech;
  private TextToSpeech tts;
  private boolean ready=false,failed=false;
@@ -29,7 +32,7 @@ public class FinanceVoicePlugin extends Plugin {
     tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
     int lang=tts.setLanguage(new Locale("pt","BR"));ready=lang!=TextToSpeech.LANG_MISSING_DATA&&lang!=TextToSpeech.LANG_NOT_SUPPORTED;failed=!ready;
     if(ready){Set<Voice> voices=tts.getVoices();if(voices!=null){Voice best=null;for(Voice v:voices)if(v.getLocale().getLanguage().equals("pt")&&v.getLocale().getCountry().equals("BR")&&!v.isNetworkConnectionRequired()&&(best==null||v.getQuality()>best.getQuality()))best=v;if(best!=null&&tts.setVoice(best)==TextToSpeech.ERROR)tts.setLanguage(new Locale("pt","BR"));}}
-    tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){}public void onDone(String id){main.post(()->completeSpeech(id,null));}public void onError(String id){main.post(()->completeSpeech(id,"Falha na voz do Android. Confira a síntese de voz em português."));} public void onError(String id,int code){onError(id);} public void onStop(String id,boolean interrupted){main.post(()->completeSpeech(id,"Reprodução interrompida."));}});
+    tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){main.post(()->{if(utterance.equals(id))voiceProgress("audio-start","");});}public void onDone(String id){main.post(()->completeSpeech(id,null));}public void onError(String id){main.post(()->completeSpeech(id,"Falha na voz do Android. Confira a síntese de voz em português."));} public void onError(String id,int code){onError(id);} public void onStop(String id,boolean interrupted){main.post(()->completeSpeech(id,"Reprodução interrompida."));}});
    }
    PluginCall pending=pendingSpeech;pendingSpeech=null;if(pending!=null){if(ready)speak(pending);else pending.reject("Instale uma voz em português brasileiro no Android.");}
   }));});
@@ -49,7 +52,7 @@ public class FinanceVoicePlugin extends Plugin {
   finishListen(null,"Escuta interrompida.");stopSpeech(null);
   if(!getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){call.reject("Abra o aplicativo para usar o microfone.");return;}
   if(Boolean.TRUE.equals(call.getBoolean("handsFree",false))){
-   if(offline==null)offline=new OfflineBatata(getContext());
+   if(offline==null)offline=new OfflineBatata(getContext(),this::voiceProgress);
    listening=call;
    offline.listen(Boolean.TRUE.equals(call.getBoolean("follow",false)),(text,error)->{if(listening==call)finishListen(text,error==null?"Nenhuma pergunta reconhecida.":error);});
    return;
@@ -62,7 +65,7 @@ public class FinanceVoicePlugin extends Plugin {
    recognizer=local?SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext()):SpeechRecognizer.createSpeechRecognizer(getContext());
    listening=call;partial="";
    recognizer.setRecognitionListener(new RecognitionListener(){
-    public void onReadyForSpeech(Bundle b){} public void onBeginningOfSpeech(){} public void onRmsChanged(float f){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){} public void onPartialResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> words=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(words!=null&&!words.isEmpty()&&!words.get(0).trim().isEmpty())partial=words.get(0);});} public void onEvent(int t,Bundle b){}
+    public void onReadyForSpeech(Bundle b){main.post(()->{if(listening==call)voiceProgress("listening","");});} public void onBeginningOfSpeech(){} public void onRmsChanged(float f){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){} public void onPartialResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> words=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(words!=null&&!words.isEmpty()&&!words.get(0).trim().isEmpty())partial=words.get(0);});} public void onEvent(int t,Bundle b){}
     public void onError(int e){main.post(()->{if(listening==call)finishListen((e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT)?(!partial.isEmpty()?partial:handsFree?"":null):null,"Falha no reconhecimento de voz (Android "+e+"). "+(e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS?"Permita o microfone.":"Confira o reconhecimento de português no aparelho."));});}
     public void onResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> results=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);finishListen(results!=null&&!results.isEmpty()?results.get(0):partial.isEmpty()?null:partial,"Nenhuma pergunta reconhecida.");});}
    });
@@ -85,10 +88,10 @@ public class FinanceVoicePlugin extends Plugin {
   if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,options,utterance)==TextToSpeech.ERROR){completeSpeech(utterance,"Falha ao iniciar voz.");return;}
   main.postDelayed(speechTimeout,60000);
  });}
- private void completeSpeech(String id,String error){if(!utterance.equals(id))return;main.removeCallbacks(speechTimeout);PluginCall c=speaking;speaking=null;utterance="";if(c!=null){if(error==null)c.resolve();else c.reject(error);}}
+ private void completeSpeech(String id,String error){if(!utterance.equals(id))return;main.removeCallbacks(speechTimeout);PluginCall c=speaking;speaking=null;utterance="";if(c!=null){voiceProgress(error==null?"audio-end":"audio-error",error==null?"":error);if(error==null)c.resolve();else c.reject(error);}}
  private void stopSpeech(String error){PluginCall p=pendingSpeech;pendingSpeech=null;if(p!=null){if(error==null)p.resolve();else p.reject(error);}String id=utterance;if(tts!=null)tts.stop();completeSpeech(id,error);}
  private void cancelPermission(){PluginCall p=permissionCall;permissionCall=null;if(p!=null)p.reject("Solicitação de microfone cancelada.");}
  @PluginMethod public void stop(PluginCall call){main.post(()->{cancelPermission();finishListen(null,"Escuta interrompida.");stopSpeech(null);call.resolve();});}
- @Override protected void handleOnPause(){main.post(()->{finishListen(null,"Escuta encerrada ao sair do aplicativo.");stopSpeech(null);});}
+ @Override protected void handleOnPause(){main.post(()->{diagnostics=false;finishListen(null,"Escuta encerrada ao sair do aplicativo.");stopSpeech(null);});}
  @Override protected void handleOnDestroy(){main.post(()->{cancelPermission();finishListen(null,"Escuta encerrada.");stopSpeech(null);if(offline!=null){offline.destroy();offline=null;}if(tts!=null){tts.shutdown();tts=null;}ready=false;});}
 }
