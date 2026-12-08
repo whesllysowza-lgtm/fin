@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { expenseGroups, sumMoney } from "@/lib/financeSafety";
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const colors = ["#35d69f", "#4ba6d5", "#eac16c", "#e58b99", "#9baccd", "#8cc5b9"];
@@ -34,11 +35,9 @@ export function AuroraBalanceRing({ salary, leftover }: { salary: number; leftov
 }
 
 export default function AuroraInsights({ items }: { items: Item[] }) {
-  const grouped = new Map<string, number>();
-  for (const item of items) grouped.set(item.expense, (grouped.get(item.expense) || 0) + item.value);
-  const all = Array.from(grouped, ([name, value]) => ({ name, value })).filter(x => x.value > 0).sort((a, b) => b.value - a.value);
-  const data = all.length > 6 ? [...all.slice(0, 5), { name: "Outras categorias", value: all.slice(5).reduce((s, x) => s + x.value, 0) }] : all;
-  const total = data.reduce((s, x) => s + x.value, 0);
+  const all = expenseGroups(items).filter(x => x.value > 0).sort((a, b) => b.value - a.value);
+  const data = all.length > 6 ? [...all.slice(0, 5), { name: "Outras categorias", value: sumMoney(all.slice(5).map(x => x.value)) }] : all;
+  const total = sumMoney(data.map(x => x.value));
   let cursor = 0;
   const stops = data.map((x, i) => { const start = cursor; cursor += 100 * x.value / total; return `${colors[i]} ${start}% ${cursor}%`; });
   return <div className="aurora-insights">

@@ -8,6 +8,8 @@ export function nextMonthSafe(label: string): string {
 export function moveMonth<T extends {id:number}, S extends {currentMonth:string;entries:T[];archivedMonths:string[];archivedData:Record<string,T[]>}>(state:S,target:string):S {
   if (!isValidMonth(target)) throw new Error("Mês inválido");
   if (target===state.currentMonth) return state;
+  const duplicateActive=state.archivedData[state.currentMonth];
+  if(duplicateActive && JSON.stringify(duplicateActive)!==JSON.stringify(state.entries))throw new Error("Mês ativo possui cópia arquivada divergente. Preserve o backup e resolva o conflito.");
   const archivedData={...state.archivedData,[state.currentMonth]:state.entries.slice()};
   const entries=(archivedData[target]||[]).slice();
   delete archivedData[target];
@@ -52,4 +54,45 @@ export function changeRecordedEntry<T extends {id:number},S extends {currentMont
  const put=(month:string,items:T[])=>{if(month===state.currentMonth){next.entries=items;delete next.archivedData[month];}else{next.archivedData[month]=items;if(!next.archivedMonths.includes(month))next.archivedMonths.push(month);}};
  if(updated&&destination===source)put(source,original.map(x=>x.id===id?updated:x));else{put(source,original.filter(x=>x.id!==id));if(updated)put(destination,[updated,...rows(destination)]);}
  return next;
+}
+
+export type RecordedEntry={id:number;person:string;origin:string;expense:string;value:number;purchaseDate?:string};
+const normalized=(v:string)=>v.trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleUpperCase("pt-BR");
+export const isRecordedCard=(v:string)=>["CARTAO","CARTAO DE CREDITO"].includes(normalized(v));
+export const isRecordedInvoice=(v:string)=>["FATURA","FUTURA"].includes(normalized(v));
+const exactEntryKey=(e:RecordedEntry)=>JSON.stringify([e.id,e.person,e.origin,e.expense,e.value,e.purchaseDate||""]);
+export function uniqueRecordedEntries<T extends RecordedEntry>(rows:readonly T[]):T[]{return Array.from(new Map(rows.map(row=>[exactEntryKey(row),row])).values());}
+export function recordedEntriesForMonth<T>(active:T[],archive:Record<string,T[]>,current:string,target:string):T[]{return target===current?active:(archive[target]||[]);}
+export function financialPeriod<T extends RecordedEntry>(active:T[],archive:Record<string,T[]>,current:string,target:string,person:string){
+ const rows=uniqueRecordedEntries(recordedEntriesForMonth(active,archive,current,target));
+ const profileEntries=rows.filter(e=>e.person===person);
+ const invoices=rows.filter(e=>isRecordedCard(e.origin)&&isRecordedInvoice(e.expense));
+ const profileInvoices=invoices.filter(e=>e.person===person);
+ const total=(items:readonly RecordedEntry[])=>sumMoney(items.map(e=>e.value));
+ return {rows,profileEntries,invoices,profileInvoices,expenses:total(profileEntries),card:total(profileEntries.filter(e=>isRecordedCard(e.origin))),generalInvoiceTotal:total(invoices),allExpenses:total(rows),allCard:total(rows.filter(e=>isRecordedCard(e.origin)))};
+}
+export function expenseGroups(rows:readonly Pick<RecordedEntry,"expense"|"value">[]):{name:string;value:number}[]{
+ const groups=new Map<string,number>();
+ for(const row of rows)groups.set(row.expense,sumMoney([groups.get(row.expense)||0,row.value]));
+ return Array.from(groups,([name,value])=>({name,value}));
+}
+export type IntegrityIssue={month:string;kind:string};
+export function auditPeriodIntegrity(active:RecordedEntry[],archive:Record<string,RecordedEntry[]>,current:string,summaries:Record<string,{expenses:number;card:number}>):IntegrityIssue[]{
+ const issues:IntegrityIssue[]=[];
+ const report=(month:string,kind:string)=>issues.push({month,kind});
+ if(archive[current])report(current,"mês ativo também arquivado");
+ const seen=new Map<number,string>();
+ for(const group of recordedMonthGroups(active,archive,current)){
+  if(!isValidMonth(group.month))report(group.month,"mês inválido");
+  const local=new Set<number>();
+  for(const row of group.entries){
+   if(!Number.isSafeInteger(row.id)||!Number.isFinite(row.value)||row.value<=0||Math.abs(row.value*100-Math.round(row.value*100))>1e-6)report(group.month,"lançamento inválido");
+   if(local.has(row.id))report(group.month,"identificador repetido no mês");
+   const prior=seen.get(row.id);if(prior&&prior!==group.month)report(group.month,"identificador presente em outro mês");
+   local.add(row.id);seen.set(row.id,group.month);
+  }
+  const summary=summaries[group.month];
+  if(summary){const totals=financialPeriod(active,archive,current,group.month,"");if(sumMoney([summary.expenses])!==totals.allExpenses||sumMoney([summary.card])!==totals.allCard)report(group.month,"resumo diverge dos lançamentos");}
+ }
+ return issues;
 }
