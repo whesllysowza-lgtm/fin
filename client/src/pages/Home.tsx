@@ -1538,7 +1538,24 @@ export default function Home() {
     notify("Backup JSON salvo no aparelho.");
   };
   const handleSignOut = async () => {
-    if(Capacitor.isNativePlatform()&&!navigator.onLine){const uid=userIdRef.current,snapshot=latestSnapshotRef.current;try{const status=await FinanceBiometric.status();if(!uid||!snapshot||status.userId!==uid)throw Error();if(localDirtyRef.current)writeVerified(localStorage,`finance-state-draft:${uid}`,snapshot);window.location.reload();}catch{notify("Não foi possível bloquear com segurança. Ative a digital quando estiver online.");}return;}
+    if(Capacitor.isNativePlatform()){
+      const uid=userIdRef.current,snapshot=latestSnapshotRef.current;
+      try{
+        const status=await FinanceBiometric.status();
+        if(uid && status.userId===uid && snapshot){
+          // The existing biometric vault was already authenticated. Local locking must not require a network session.
+          const conflict=pendingSyncConflictRef.current;
+          if(conflict)writeVerified(localStorage,`finance-state-draft:${uid}`,conflict.localPayload);
+          else if(localDirtyRef.current || persistTimerRef.current || writeInFlightRef.current)writeVerified(localStorage,`finance-state-draft:${uid}`,snapshot);
+          else writeVerified(localStorage,offlineCacheKey(uid),snapshot);
+          if(persistTimerRef.current){window.clearTimeout(persistTimerRef.current);persistTimerRef.current=null;}
+          setVaultUser("");
+          window.location.reload();
+          return;
+        }
+        if(!navigator.onLine){notify("Ative a digital com internet antes de sair.");return;}
+      }catch{notify("Não foi possível conferir a cópia local ou a digital. Seus dados continuam abertos.");return;}
+    }
     if(writeInFlightRef.current){notify("Aguarde a sincronização antes de sair.");return;}
     if (pendingSyncConflictRef.current) {
       notify("Resolva o conflito entre as versões antes de sair.");
@@ -1591,26 +1608,8 @@ export default function Home() {
         }
       }
     }
-    if (Capacitor.isNativePlatform()) {
-      try {
-        const status = await FinanceBiometric.status();
-        if (status.userId && status.userId === userId) {
-          // Keep the encrypted session, never revoke its refresh token on a local lock.
-          await supabase.auth.stopAutoRefresh();
-          const { data, error } = await supabase.auth.getSession();
-          if (error || !data.session || data.session.user.id !== userId) throw new Error("Sessão indisponível");
-          await FinanceBiometric.save({userId, session: JSON.stringify(data.session)});
-          setVaultUser("");
-          window.location.reload();
-          return;
-        }
-        setVaultUser("");
-        await FinanceBiometric.disable();
-      } catch {
-        void supabase.auth.startAutoRefresh();
-        notify("Não foi possível bloquear com digital. Sua sessão continua aberta; tente novamente.");
-        return;
-      }
+    if(Capacitor.isNativePlatform()){
+      try{setVaultUser("");await FinanceBiometric.disable();}catch{notify("Não foi possível sair com segurança.");return;}
     }
     await supabase.auth.signOut();
     resetAppState();
