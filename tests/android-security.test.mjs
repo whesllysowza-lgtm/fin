@@ -51,7 +51,7 @@ test("Batata can listen and answer without opening the conversation dialog",()=>
  assert.ok(loop.includes("await say(answer,token)"));
  assert.ok(loop.includes("void ask(question)"));
  assert.doesNotMatch(loop,/setOpen\(true\)/);
- assert.match(s,/function close\(\)\{setDiagnostic\(false\);setTrace\(\{\}\);setShowPrefs\(false\);setOpen\(false\);\}/);
+ assert.match(s,/function close\(\)\{if\(manualConversation\)\{setManualConversation\(false\);stop\(\);\}setDiagnostic\(false\);setTrace\(\{\}\);setShowPrefs\(false\);setOpen\(false\);\}/);
  assert.match(s,/prepareWake\(false\)/);
  assert.match(s,/lockedRef.current\|\|status!=="idle"/);
 });
@@ -65,3 +65,15 @@ test("voice diagnostics are opt-in, transient and report native recognition and 
 test("Android automatic recognition requires distinct consent and preserves offline default",()=>{const p=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");const s=read("client/src/components/Batata.tsx");assert.match(p,/getBoolean\("androidAutomatic",false\)/);assert.match(s,/androidAutomatic:p.androidAutomatic===true/);assert.match(s,/poderá enviar áudio/);assert.match(s,/listen\(true,followAtStart,prefs.androidAutomatic\)/);});
 
 test("automatic recognition retries transient failures and isolates conversation from alerts",()=>{const s=read("client/src/components/Batata.tsx");assert.match(s,/statusRef.current!=="idle"\)\{append/);assert.match(s,/const follow=followAtStart;/);assert.match(s,/Reconectando o microfone automaticamente/);assert.doesNotMatch(s,/\+\+wakeErrors.current>=3/);});
+
+
+test("manual conversation resumes only in the visible unlocked dialog and stops explicitly",()=>{
+ const s=read("client/src/components/Batata.tsx");
+ assert.match(s,/if\(!manualConversation\|\|!open\|\|!visible\|\|lockedRef.current\|\|armed\|\|wakeBusy\|\|status!=="idle"\)return/);
+ assert.match(s,/statusRef.current==="idle"&&!lockedRef.current&&document.visibilityState==="visible"\)void mic\(true\)/);
+ assert.match(s,/manualFailures.current\?800:250/);
+ assert.match(s,/manualFailures.current>=3\)\{setManualConversation\(false\)/);
+ assert.match(s,/if\(!shown\)\{setManualConversation\(false\)/);
+ assert.match(s,/lockedRef.current=true;setManualConversation\(false\)/);
+ assert.match(s,/if\(farewellRequested\(q\)\)\{setManualConversation\(false\)/);
+});
