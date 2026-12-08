@@ -1,3 +1,4 @@
+import { Capacitor } from "@capacitor/core";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
@@ -5,7 +6,7 @@ import "./aurora.css";
 
 createRoot(document.getElementById("root")!).render(<App />);
 
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
+if (!Capacitor.isNativePlatform() && "serviceWorker" in navigator && import.meta.env.PROD) {
   window.addEventListener("load", () => {
     void navigator.serviceWorker.register("/sw.js", { updateViaCache: "none" }).then((registration) => {
       const checkForUpdate = () => { void registration.update().catch(() => {}); };

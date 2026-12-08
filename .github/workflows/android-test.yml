@@ -19,8 +19,14 @@ jobs:
           java-version: '21'
       - run: corepack enable && pnpm install --frozen-lockfile
       - run: pnpm run check
-      - name: Build local fallback
-        run: mkdir -p dist && cp mobile/offline.html dist/index.html
+      - name: Build original Financas Premium interface
+        env:
+          VITE_SUPABASE_URL: https://wtljuwxyuamuhnhbfbgz.supabase.co
+          VITE_SUPABASE_KEY: sb_publishable_RVJ9KesmlCxCv8HTgtLWsA_PfZjG3qi
+        run: |
+          pnpm run build
+          test -s dist/index.html
+          test -d dist/assets
       - run: pnpm exec cap sync android
       - uses: android-actions/setup-android@v3
         with:
@@ -28,8 +34,10 @@ jobs:
       - run: sdkmanager --list_installed
       - run: bash gradlew assembleDebug --no-daemon
         working-directory: android
+      - name: Verify packaged interface
+        run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'assets/public/assets/'
       - uses: actions/upload-artifact@v4
         with:
-          name: Financas-Premium-Nativo-0.2
+          name: Financas-Premium-0.3
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

@@ -1,2 +1,2 @@
-# Finanças Premium Android nativo
-Primeira versão de consulta, sem WebView. Login via Supabase Auth e leitura do estado da conta via Data API. Nenhuma gravação financeira. Sessão em memória, sem armazenamento de senha. Não é uma versão final: edição, biometria, offline, notificações, assinatura estável e atualizações do APK ainda precisam ser implementadas e validadas.
+# Finanças Premium 0.3 Android
+Aplicativo híbrido Capacitor com a interface React original compilada e empacotada no APK. Não usa server.url remoto. Capturas de tela permitidas. O mesmo Supabase é acessado com a chave pública e autenticação da conta. A biometria WebAuthn do site não é garantida no contexto local Android; use e-mail e senha. A interface é atualizada por novos APKs; atualização automática, assinatura definitiva e validação no dispositivo continuam pendentes. A sincronização web existente foi preservada. Nenhum dado financeiro ou configuração de produção foi alterado.
