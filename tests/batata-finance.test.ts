@@ -1,7 +1,7 @@
 import {wakeCommand,greetingName,heardDelay} from "../client/src/lib/batataWake.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {dashboardFinance,answerFinance,localPlan,validatePlan,greeting,shiftMonth,proactiveAlerts,balanceMood,balanceReaction,balanceTransition,personalityIntro,type FinanceData} from "../client/src/lib/batataFinance.ts";
+import {dashboardFinance,answerFinance,localPlan,validatePlan,greeting,shiftMonth,proactiveAlerts,balanceMood,balanceReaction,balanceTransition,personalityIntro,socialReply,type FinanceData} from "../client/src/lib/batataFinance.ts";
 const d:FinanceData={accountId:"test-account",person:"Wesly",salaryPerson:"Wesly",currentMonth:"Novembro 2026",entries:[{id:1,person:"Wesly",origin:"CONTA SIMPLES",expense:"Moradia",value:893},{id:2,person:"Wesly",origin:"CARTÃO",expense:"FATURA",value:582.03},{id:3,person:"Perfil B",origin:"CARTÃO",expense:"FATURA",value:886.82}],archivedData:{"Dezembro 2026":[],"Outubro 2026":[{id:4,person:"Wesly",origin:"CONTA SIMPLES",expense:"Moradia",value:500}]},summaries:{"Novembro 2026":{salary:2000,expenses:2361.85,card:1468.85},"Outubro 2026":{salary:2000,expenses:500,card:0}},paidExpenses:{"Novembro 2026::Moradia":true,"Novembro 2026::FATURA":false}};
 const q=(s:string,previous?:ReturnType<typeof localPlan>)=>localPlan(s,d.currentMonth,previous);
 const answer=(s:string)=>answerFinance(q(s),d).replace(/\u00a0/g," ");
@@ -73,3 +73,5 @@ test("alerts only on new balance conditions, with distinct zero and deficit and 
 test("wake command tolerates common spoken greetings and punctuation",()=>{assert.equal(wakeCommand("Ok, Batata!"),"");assert.equal(wakeCommand("Hey Batata, qual é minha fatura?"),"qual é minha fatura?");assert.equal(wakeCommand("Batata?"),"");});
 
 test("automatic voice retries slow down when there is no transcription",()=>{assert.equal(heardDelay(0),1200);assert.ok(heardDelay(4)>heardDelay(1));assert.equal(heardDelay(100),5000);assert.equal(wakeCommand("Batata… qual é minha fatura?"),"qual é minha fatura?");});
+
+test("natural questions and registered profile queries work offline",()=>{for(const s of ["como estão minhas finanças","como estou financeiramente","como está meu orçamento"])assert.equal(q(s).topic,"overview");for(const s of ["quanto sobrou","quanto resta","estou no vermelho"])assert.equal(q(s).topic,"balance");const data={...d,people:["Wesly","Perfil B"]};const p=localPlan("qual a fatura de Perfil B",d.currentMonth,undefined,data.people);assert.equal(p.profile,"Perfil B");assert.match(answerFinance(p,data),/886,82/);assert.doesNotMatch(answerFinance(p,data),/582,03/);assert.equal(socialReply("repete","Resposta anterior",0),"Resposta anterior");assert.ok(socialReply("obrigado","",0));assert.equal(socialReply("qual meu saldo","",0),null);});

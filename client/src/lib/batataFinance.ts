@@ -1,7 +1,7 @@
 import {financialPeriod, weslySimpleExpenseTotal, sumMoney, months, isValidMonth, auditPeriodIntegrity, expenseGroups, isRecordedCard, isRecordedInvoice, type RecordedEntry} from "./financeSafety.ts";
 export const topics=["overview","expenses","card","invoice","personalInvoice","balance","salary","payments","categories","compare","annual","annualCompare","saving","commitment","future","missing","help","unknown","readonly"] as const;
 export type Topic=typeof topics[number];
-export type Plan={topic:Topic;period:string};
+export type Plan={topic:Topic;period:string;profile?:string};
 export type FinanceData={people?:string[];accountId:string;person:string;salaryPerson:string;currentMonth:string;entries:RecordedEntry[];archivedData:Record<string,RecordedEntry[]>;summaries:Record<string,{salary:number;expenses:number;card:number}>;paidExpenses:Record<string,boolean>};
 const brl=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
 const money=(n:number)=>brl.format(n);
@@ -27,8 +27,8 @@ export function validatePlan(value:unknown,base:string):Plan|null{
  if(Math.abs(ordinal(v.period)-ordinal(base))>1200)return null;
  return {topic:v.topic as Topic,period:v.period};
 }
-export function localPlan(question:string,selected:string,previous?:Plan):Plan{
- const q=norm(question).replace(/^(oi[, ]+)?batata[,! ]*/,"");
+export function localPlan(question:string,selected:string,previous?:Plan,people:readonly string[]=[]):Plan{
+ const q=norm(question).replace(/^(oi[, ]+)?batata[,! ]*/,"").replace(/[^a-z0-9% ]/g," ").replace(/\s+/g," ").trim();
  let period=selected;const base=previous?.period||selected;
  const year=q.match(/\b(19\d\d|20\d\d|21\d\d)\b/);
  const named=months.find(m=>new RegExp("\\b"+norm(m)+"\\b").test(q));
@@ -48,19 +48,23 @@ export function localPlan(question:string,selected:string,previous?:Plan):Plan{
  else if(/compar|melhorou|piorou|evolucao|aumentou|diminuiu|mes anterior.*mes atual/.test(q))topic="compare";
  else if(/anual|ano passado|este ano|neste ano|no ano|proximo ano|ano que vem/.test(q)||year&&!named)topic="annual";
  else if(/fatura/.test(q)&&/\b(so|somente|apenas)\b/.test(q)&&/minha|meu|mim|pessoal/.test(q)&&!/total|todos|cada/.test(q))topic="personalInvoice";
- else if(/fatura/.test(q))topic="invoice";
+ else if(/fatura|conta do cartao|total do cartao|quanto.*cartao.*pagar/.test(q))topic="invoice";
  else if(/cartao/.test(q))topic="card";
  else if(/paga[sd]?\b|pendente|pagament|falta pagar/.test(q))topic="payments";
  else if(/econom|poupar|reduzir|cortar gastos/.test(q))topic="saving";
  else if(/compromet|porcent|percentual|%/.test(q))topic="commitment";
  else if(/onde.*gast|em que.*gast|maiores gastos|categoria|gastando mais/.test(q))topic="categories";
- else if(/saldo|dinheiro.*dispon|quanto.*dispon|quanto.*posso gastar|sobra|restante/.test(q))topic="balance";
+ else if(/saldo|dinheiro.*dispon|quanto.*dispon|quanto.*posso gastar|sobra|sobrou|restante|quanto.*resta|quanto.*tenho.*(dinheiro|gastar)|estou.*(negativ|positivo)|estou no vermelho/.test(q))topic="balance";
  else if(/salario|renda|receita/.test(q))topic="salary";
- else if(/situacao|analise|resumo|financas|panorama/.test(q))topic="overview";
- else if(/despesa|gastei|gastos|quanto.*gast/.test(q))topic="expenses";
+ else if(/situacao|analise|resumo|financas|financeir|panorama|como estou|como estamos|como andam minhas contas|como esta meu orcamento|como vai meu mes/.test(q))topic="overview";
+ else if(/despesa|gastei|gastos|quanto.*gast|quanto.*saiu|quanto.*desembolsei/.test(q))topic="expenses";
  else if(/quanto.*pagar|previsao|proximo mes|mes que vem/.test(q))topic=previous?.topic||"future";
  else if(/ajuda|o que voce|como funciona|quem e voce/.test(q))topic="help";
- else if(previous&&/^(e\b|explique|por que|mais detalhes|quanto)/.test(q))topic=previous.topic;
+ else if(previous&&/^(e\b|explique|por que|mais detalhes|quanto|agora|no mes|em\b)/.test(q))topic=previous.topic;
+ else if(previous&&named)topic=previous.topic;
+ const candidates=people.filter(p=>norm(p).length>=3&&(" "+q+" ").includes(" "+norm(p)+" "));
+ const profile=candidates.length===1?candidates[0]:undefined;
+ if(profile&&(topic==="invoice"||topic==="personalInvoice"||(topic==="unknown"&&previous?.topic==="invoice")))return {topic:"invoice",period,profile};
  return {topic,period};
 }
 export function answerFinance(plan:Plan,d:FinanceData):string{
@@ -96,6 +100,7 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
   case "expenses": return prefix+"suas "+expenseLabel+" são "+money(m.dashboardExpenses)+", e os gastos com cartão somam "+money(m.card)+". O total pessoal usado no saldo é "+money(m.expenses)+".";
   case "card":return prefix+"seus gastos com cartão são "+money(m.card)+". A parte pessoal dos lançamentos classificados como fatura é "+money(invoice)+".";
   case "invoice":{
+   if(plan.profile){const registered=new Set([...(d.people||[]),d.salaryPerson,d.person,...m.invoices.map(e=>e.person)]);if(!registered.has(plan.profile))return "Não encontrei esse perfil na conta aberta.";return "A fatura registrada de "+plan.profile+" em "+plan.period+" é "+money(sumMoney(m.invoices.filter(e=>e.person===plan.profile).map(e=>e.value)))+". São valores registrados, não confirmação de pagamento.";} 
    const people=Array.from(new Set([...(d.people||[]),d.salaryPerson,d.person,...m.invoices.map(e=>e.person)].filter(Boolean)));
    const parts=people.map(person=>person+": "+money(sumMoney(m.invoices.filter(e=>e.person===person).map(e=>e.value))));
    return "Em "+plan.period+", a fatura registrada por perfil desta conta é: "+parts.join(". ")+". Valor total da fatura: "+money(m.generalInvoiceTotal)+". São valores registrados, não uma confirmação de pagamento.";
@@ -186,4 +191,13 @@ export function personalityIntro(topic:Topic,variant:number,humor:boolean):strin
  if(!humor||["readonly","missing","unknown","help"].includes(topic))return "";
  const phrases=topic==="invoice"||topic==="personalInvoice"?["Deixa comigo, vou conferir a fatura. ","Hora de abrir a calculadora da Batata! ","Vamos aos números, sem sustos inventados. "]:["Vamos conferir juntinhos. ","Batata em ação! ","Deixa comigo, vou organizar os números. "];
  return phrases[Math.abs(Math.trunc(variant))%phrases.length];
+}
+
+// Small, deterministic conversational layer; no network or financial writes.
+export function socialReply(question:string,lastAnswer:string,variant:number):string|null{
+ const q=norm(question).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+ if(/^(repete|repita|pode repetir|fala de novo|nao ouvi|nao entendi)( por favor)?$/.test(q))return lastAnswer||"Ainda não tenho uma resposta anterior para repetir. Pode fazer sua pergunta.";
+ if(/^(obrigad[oa]|valeu|muito obrigad[oa]|brigad[oa]|beleza|entendi|ok|certo)( batata)?$/.test(q))return ["Por nada! Estou por aqui.","Sempre às ordens!","Conte comigo para cuidar das suas contas."][Math.abs(variant)%3];
+ if(/^(oi|ola|bom dia|boa tarde|boa noite|tudo bem|como vai)( batata)?$/.test(q))return "Oi! Tudo certo por aqui. O que gostaria de saber sobre suas finanças?";
+ return null;
 }

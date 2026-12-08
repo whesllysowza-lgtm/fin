@@ -1,7 +1,7 @@
 import {createPortal} from "react-dom";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Bot,Mic,MicOff,Send,Volume2,VolumeX,Square,X,Trash2,Settings2} from "lucide-react";
-import {answerFinance,localPlan,greeting,proactiveAlerts,balanceMood,balanceTransition,balanceReaction,dashboardFinance,personalityIntro,type BalanceMood,type FinanceData,type Plan} from "@/lib/batataFinance";
+import {answerFinance,localPlan,greeting,proactiveAlerts,balanceMood,balanceTransition,balanceReaction,dashboardFinance,personalityIntro,socialReply,type BalanceMood,type FinanceData,type Plan} from "@/lib/batataFinance";
 import {askModel,cloudAIConfigured} from "@/lib/batataAI";
 import {createVoice,voiceSupported,wakeSupported} from "@/lib/batataVoice";
 import {wakeCommand,heardDelay} from "@/lib/batataWake";
@@ -67,7 +67,9 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   const q=input.trim().slice(0,1000);if(!q)return;
   stop();const token=++seq.current;const current=latest.current;
   setDraft("");setNotice("");append("user",q);setStatus("thinking");
-  const local=localPlan(q,current.currentMonth,lastPlan.current||undefined);
+  const social=socialReply(q,lastSpeech.current,variant.current++);
+  if(social){append("assistant",social,"Conversa local");await say(social,token);if(token===seq.current){followUntil.current=Date.now()+20000;setWakeEpoch(n=>n+1);}return;}
+  const local=localPlan(q,current.currentMonth,lastPlan.current||undefined,Array.from(new Set([...(current.people||[]),current.person,current.salaryPerson])));
   let plan=local,mode="Análise local";
   const ac=new AbortController();controller.current=ac;const timeout=window.setTimeout(()=>ac.abort(),2500);
   try{if(local.topic==="unknown"){const result=await Promise.race([askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal),new Promise<null>(resolve=>window.setTimeout(()=>resolve(null),2500))]);if(result){plan=result.plan;mode=result.mode;}}}
@@ -82,6 +84,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
    lastPlan.current=plan;
    const answer=freshness.startsWith("Há conflito")?"Há conflito de sincronização. Resolva o conflito no painel antes de solicitar valores à Batata.":personalityIntro(plan.topic,variant.current++,prefs.humor)+answerFinance(plan,latestData)+(freshness?" "+freshness:"");
    append("assistant",answer,mode);await say(answer,token);
+   if(token===seq.current){followUntil.current=Date.now()+20000;setWakeEpoch(n=>n+1);}
   }catch{if(token===seq.current){const answer="Não consegui conferir os dados financeiros. Tente novamente após sincronizar o aplicativo. Nenhum registro foi alterado.";append("assistant",answer);await say(answer,token);}}
   finally{if(token===seq.current){controller.current=null;setStatus("idle");}}
  }
