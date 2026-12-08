@@ -2,7 +2,7 @@ import {financialPeriod, weslySimpleExpenseTotal, sumMoney, months, isValidMonth
 export const topics=["overview","expenses","card","invoice","personalInvoice","balance","salary","payments","categories","compare","annual","annualCompare","saving","commitment","future","missing","help","unknown","readonly"] as const;
 export type Topic=typeof topics[number];
 export type Plan={topic:Topic;period:string};
-export type FinanceData={accountId:string;person:string;salaryPerson:string;currentMonth:string;entries:RecordedEntry[];archivedData:Record<string,RecordedEntry[]>;summaries:Record<string,{salary:number;expenses:number;card:number}>;paidExpenses:Record<string,boolean>};
+export type FinanceData={people?:string[];accountId:string;person:string;salaryPerson:string;currentMonth:string;entries:RecordedEntry[];archivedData:Record<string,RecordedEntry[]>;summaries:Record<string,{salary:number;expenses:number;card:number}>;paidExpenses:Record<string,boolean>};
 const brl=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
 const money=(n:number)=>brl.format(n);
 export const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
@@ -47,7 +47,7 @@ export function localPlan(question:string,selected:string,previous?:Plan):Plan{
  else if(/compar|melhorou|piorou|evolucao|aumentou|diminuiu/.test(q)&&/ano|\b20\d\d\b/.test(q)){topic="annualCompare";period=selected.split(" ")[0]+" "+(year?.[0]||selected.split(" ")[1]);}
  else if(/compar|melhorou|piorou|evolucao|aumentou|diminuiu|mes anterior.*mes atual/.test(q))topic="compare";
  else if(/anual|ano passado|este ano|neste ano|no ano|proximo ano|ano que vem/.test(q)||year&&!named)topic="annual";
- else if(/fatura.*(minha|meu|mim|pessoal|individual)|minha.*fatura|so.*fatura/.test(q))topic="personalInvoice";
+ else if(/fatura/.test(q)&&/\b(so|somente|apenas)\b/.test(q)&&/minha|meu|mim|pessoal/.test(q)&&!/total|todos|cada/.test(q))topic="personalInvoice";
  else if(/fatura/.test(q))topic="invoice";
  else if(/cartao/.test(q))topic="card";
  else if(/paga[sd]?\b|pendente|pagament|falta pagar/.test(q))topic="payments";
@@ -95,7 +95,11 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
  switch(plan.topic){
   case "expenses": return prefix+"suas "+expenseLabel+" são "+money(m.dashboardExpenses)+", e os gastos com cartão somam "+money(m.card)+". O total pessoal usado no saldo é "+money(m.expenses)+".";
   case "card":return prefix+"seus gastos com cartão são "+money(m.card)+". A parte pessoal dos lançamentos classificados como fatura é "+money(invoice)+".";
-  case "invoice":return prefix+"a fatura geral registrada soma "+money(m.generalInvoiceTotal)+". Deste total, "+money(invoice)+" pertence ao perfil "+d.person+". A fatura geral reúne os perfis desta conta, não outras contas de acesso.";
+  case "invoice":{
+   const people=Array.from(new Set([...(d.people||[]),d.salaryPerson,d.person,...m.invoices.map(e=>e.person)].filter(Boolean)));
+   const parts=people.map(person=>person+": "+money(sumMoney(m.invoices.filter(e=>e.person===person).map(e=>e.value))));
+   return "Em "+plan.period+", a fatura registrada por perfil desta conta é: "+parts.join(". ")+". Valor total da fatura: "+money(m.generalInvoiceTotal)+". São valores registrados, não uma confirmação de pagamento.";
+  }
   case "personalInvoice":return prefix+"somente a sua parte da fatura é "+money(invoice)+".";
   case "balance":return m.salaryKnown?prefix+"seu saldo disponível calculado é "+money(m.balance)+", considerando "+money(m.salary)+" de salário e "+money(m.expenses)+" de despesas totais. Não é saldo bancário.":"Não há salário positivo informado para esse perfil e período. Não posso confirmar quanto você ainda pode gastar.";
   case "salary":return m.salaryKnown?prefix+"o salário registrado é "+money(m.salary)+".":"Não há salário positivo registrado para este perfil e período.";

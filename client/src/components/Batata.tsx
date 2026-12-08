@@ -32,6 +32,20 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
  useEffect(()=>{const hidden=()=>{const shown=document.visibilityState==="visible";setVisible(shown);if(!shown)stop();};const locked=()=>{setArmed(false);stop();};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",locked);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",locked);};},[]);
  useEffect(()=>{if(previousPerson.current===data.person)return;previousPerson.current=data.person;lastPlan.current=null;stop();setMessages([]);setDraft("");lastSpeech.current="";},[data.person]);
  useEffect(()=>{list.current?.scrollTo({top:list.current.scrollHeight,behavior:"smooth"});},[messages,status]);
+ // Alerts are produced only by the actual form validation or integrity checker.
+ useEffect(()=>{
+  const receive=(event:Event)=>{
+   const detail=(event as CustomEvent<{accountId:string;text:string}>).detail;
+   if(!detail||detail.accountId!==data.accountId||typeof detail.text!=="string"||document.visibilityState!=="visible")return;
+   stop();const token=++seq.current;
+   append("assistant",detail.text,"Aviso do sistema");
+   setNotice(detail.text);
+   void say(detail.text,token);
+  };
+  window.addEventListener("finance-batata-alert",receive);
+  return()=>window.removeEventListener("finance-batata-alert",receive);
+ },[data.accountId,prefs]);
+
  async function ask(input:string){
   const q=input.trim().slice(0,1000);if(!q)return;
   stop();const token=++seq.current;const current=latest.current;
@@ -39,7 +53,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   const local=localPlan(q,current.currentMonth,lastPlan.current||undefined);
   let plan=local,mode="Análise local";
   const ac=new AbortController();controller.current=ac;const timeout=window.setTimeout(()=>ac.abort(),10000);
-  try{if(local.topic!=="readonly"&&local.topic!=="missing"){const result=await askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal);if(result){plan=result.plan;mode=result.mode;}}}
+  try{if(local.topic!=="readonly"&&local.topic!=="missing"&&local.topic!=="invoice"&&local.topic!=="personalInvoice"){const result=await askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal);if(result){plan=result.plan;mode=result.mode;}}}
   catch{if(token===seq.current)setNotice("IA indisponível. Usei a análise local sem alterar seus dados.");}
   finally{window.clearTimeout(timeout);}
   if(token!==seq.current)return;
