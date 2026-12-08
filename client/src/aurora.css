@@ -534,3 +534,45 @@ html,body,#root{background:var(--aurora-base)!important;color:var(--aurora-ink);
 .dark .sheet-app.aurora-app .settings-modal :is(p,small,.field-label,.palette-title){color:var(--aurora-muted)!important}
 .dark .sheet-app.aurora-app .settings-modal .toggle-track{border-color:#454545!important}
 @media(max-height:650px){.sheet-app.aurora-app .settings-modal{gap:5px!important;padding:9px!important}.sheet-app.aurora-app .settings-modal .settings-segments button{min-height:32px!important}.sheet-app.aurora-app .settings-modal .emerald-presets button{min-height:39px!important}.sheet-app.aurora-app .settings-modal .emerald-presets button i{height:16px!important}}
+
+/* Premium 3.2 — tipografia, painel flexível e animal articulado. */
+html,body,#root{font-family:Manrope,Inter,system-ui,sans-serif!important}
+.sheet-app.aurora-app{font-family:Manrope,Inter,system-ui,sans-serif!important}
+.sheet-app.aurora-app :is(button,input,textarea,select){font-family:inherit!important}
+.sheet-app.aurora-app :is(.sheet-brand strong,h1,h2,.metric strong,.aurora-hero-copy>strong){font-weight:800!important;letter-spacing:-.035em!important;font-variant-numeric:tabular-nums}
+.sheet-app.aurora-app .metric>span{font-weight:700!important;letter-spacing:.015em!important}
+.sheet-app.aurora-app .premium-menu nav button{font-weight:750!important}
+.sheet-app.aurora-app.premium-home{display:flex!important;flex-direction:column!important;min-height:100dvh!important}
+.sheet-app.aurora-app.premium-home .sheet-main{flex:1 0 auto;display:flex!important;flex-direction:column!important}
+.sheet-app.aurora-app.premium-home .panel-view{display:flex!important;flex-direction:column!important;flex:1 0 auto;gap:clamp(6px,1.5dvh,14px)!important}
+.sheet-app.aurora-app.premium-home .welcome-strip{flex:1 0 auto;align-content:stretch!important}
+.sheet-app.aurora-app.premium-home .aurora-hero{min-height:clamp(100px,17dvh,165px)!important}
+.sheet-app.aurora-app.premium-home .welcome-strip .metric{min-height:clamp(65px,11dvh,112px)!important}
+.sheet-app.aurora-app.premium-home .metric>strong{font-size:clamp(17px,4.7vw,27px)!important;line-height:1.18!important}
+.sheet-app.aurora-app.premium-home .aurora-hero-copy>strong{font-size:clamp(28px,7.5vw,43px)!important;line-height:1.18!important}
+.premium-pet-stage{position:relative;flex:0 0 auto;height:clamp(90px,17dvh,160px);width:calc(100% - 24px);max-width:1000px;margin:0 auto;padding:0;overflow:hidden}
+.premium-pet{position:absolute;left:0;bottom:0;width:clamp(125px,41vw,195px);height:auto;aspect-ratio:200/132;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;cursor:pointer;touch-action:manipulation}
+.pet-svg{display:block;width:100%;height:100%;transition:transform .12s ease}
+.pet-body,.pet-head,.pet-ear,.pet-tail,.pet-eye,.pet-leg{transform-box:fill-box}
+.pet-body{transform-origin:center bottom;animation:pet-breathe 3s ease-in-out infinite}
+.pet-leg{transform-origin:50% 12%}
+.pet-walk .pet-leg-a{animation:pet-step .64s ease-in-out infinite}
+.pet-walk .pet-leg-b{animation:pet-step .64s ease-in-out -.32s infinite}
+.pet-walk .pet-body{animation:pet-trot .32s ease-in-out infinite}
+.pet-head{transform-origin:18% 65%}
+.pet-sniff .pet-head{animation:pet-sniff 1.1s ease-in-out infinite}
+.pet-rest .pet-body{animation:pet-breathe 3.2s ease-in-out infinite}
+.pet-happy .pet-body{animation:pet-hop .7s ease-in-out 2}
+.pet-eye{transform-origin:center;animation:pet-blink 5.7s infinite}
+.pet-ear{transform-origin:80% 90%;animation:pet-ear 4.1s ease-in-out infinite}
+.pet-tail{transform-origin:right center;animation:pet-tail 1.8s ease-in-out infinite}
+@keyframes pet-step{0%,100%{transform:rotate(-20deg)}50%{transform:rotate(20deg)}}
+@keyframes pet-trot{0%,100%{transform:translateY(0)}50%{transform:translateY(-2px)}}
+@keyframes pet-breathe{0%,100%{transform:scaleY(1)}50%{transform:scaleY(1.025)}}
+@keyframes pet-sniff{0%,100%{transform:rotate(0)}45%,65%{transform:rotate(12deg) translateY(3px)}}
+@keyframes pet-hop{0%,100%{transform:translateY(0) scaleY(1)}35%{transform:translateY(-11px)}75%{transform:scaleY(.95)}}
+@keyframes pet-blink{0%,44%,49%,100%{transform:scaleY(1)}46%,47%{transform:scaleY(.1)}}
+@keyframes pet-ear{0%,60%,80%,100%{transform:rotate(0)}68%{transform:rotate(-12deg)}74%{transform:rotate(6deg)}}
+@keyframes pet-tail{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(10deg)}}
+@media(max-height:650px){.sheet-app.aurora-app.premium-home .panel-view{gap:5px!important}.sheet-app.aurora-app.premium-home .aurora-hero{min-height:92px!important}.sheet-app.aurora-app.premium-home .welcome-strip .metric{min-height:60px!important}.premium-pet-stage{height:84px}.premium-pet{width:125px}}
+@media(prefers-reduced-motion:reduce){.premium-pet *{animation:none!important;transition:none!important}}
