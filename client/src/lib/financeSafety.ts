@@ -22,3 +22,8 @@ export function readDraft<T>(storage:Pick<Storage,"getItem">,key:string):T|null 
 }
 
 export function invoiceEntriesForMonth<T>(cycles:ReadonlyArray<{month:string;entries:T[]}>,month:string):T[]{return cycles.filter(group=>group.month===month).flatMap(group=>group.entries);}
+
+/** Month assignment is the persisted bucket, never a purchase date or current clock. */
+export function recordedMonthGroups<T>(entries:T[],archivedData:Record<string,T[]>,currentMonth:string):{month:string;entries:T[]}[]{
+  return [{month:currentMonth,entries},...Object.entries(archivedData).filter(([month])=>month!==currentMonth).map(([month,entries])=>({month,entries}))];
+}
