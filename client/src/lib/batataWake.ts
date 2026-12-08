@@ -1,0 +1,8 @@
+export function wakeCommand(text:string):string|null {
+ const match=text.trim().match(/^(?:(?:oi|ei|olá|ola)[\s,!.:-]+)?batata(?=$|[\s,!.?:-])([\s\S]*)$/i);
+ return match?match[1].replace(/^[\s,!.?:-]+/,"").trim():null;
+}
+export function greetingName(account:string,profile:string):string {
+ const clean=(s:string)=>s.trim()&&!s.includes("@")&&!/^(usuário|usuario|user)$/i.test(s.trim())?s.trim():"";
+ return clean(account)||clean(profile);
+}

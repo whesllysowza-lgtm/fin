@@ -1,3 +1,4 @@
+import {wakeCommand,greetingName} from "../client/src/lib/batataWake.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {dashboardFinance,answerFinance,localPlan,validatePlan,greeting,shiftMonth,proactiveAlerts,type FinanceData} from "../client/src/lib/batataFinance.ts";
@@ -15,3 +16,18 @@ test("greeting uses local hour, varies and avoids email address",()=>{assert.mat
 
 test("proactive alerts reflect recorded growth and unpaid invoice, not invented overdue dates",()=>{const a=proactiveAlerts(d).join(" ");assert.match(a,/aumentaram/);assert.match(a,/pendente/);assert.match(a,/não confirma/);});
 test("annual comparison uses matched periods only",()=>{const data={...d,archivedData:{...d.archivedData,"Novembro 2025":[{id:9,person:"Wesly",origin:"CONTA SIMPLES",expense:"Moradia",value:600}]}};assert.match(answerFinance(q("compare este ano com o ano passado"),data),/600,00/);});
+
+test("wake word accepts direct questions and isolated name, not unrelated speech",()=>{
+ assert.equal(wakeCommand("Batata, qual é meu saldo?"),"qual é meu saldo?");
+ assert.equal(wakeCommand("Oi, Batata!"),"");
+ assert.equal(wakeCommand("Ei Batata quanto gastei"),"quanto gastei");
+ assert.equal(wakeCommand("Comprei batata"),null);
+ assert.equal(wakeCommand("batatal"),null);
+ assert.equal(wakeCommand("qual é meu saldo"),null);
+});
+test("greeting prefers account name and falls back to salary profile instead of email",()=>{
+ assert.equal(greetingName("private@example.com","Wesly"),"Wesly");
+ assert.match(greeting(greetingName("usuário","Wesly"),17,0),/Boa tarde, Wesly/);
+ assert.equal(greetingName("Wesly Souza","Outro perfil"),"Wesly Souza");
+ assert.equal(greetingName("private@example.com",""),"");
+});
