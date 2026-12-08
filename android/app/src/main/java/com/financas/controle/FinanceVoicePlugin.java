@@ -1,0 +1,74 @@
+package com.financas.controle;
+
+import android.Manifest;
+import android.content.Intent;
+import android.os.*;
+import android.speech.*;
+import android.speech.tts.*;
+import com.getcapacitor.*;
+import com.getcapacitor.annotation.*;
+import java.util.*;
+
+@CapacitorPlugin(name="FinanceVoice",permissions={@Permission(alias="microphone",strings={Manifest.permission.RECORD_AUDIO})})
+public class FinanceVoicePlugin extends Plugin {
+ private final Handler main=new Handler(Looper.getMainLooper());
+ private SpeechRecognizer recognizer;
+ private PluginCall listening,speaking,permissionCall,pendingSpeech;
+ private TextToSpeech tts;
+ private boolean ready=false,failed=false;
+ private String utterance="";
+ private final Runnable timeout=()->finishListen(null,"Tempo de escuta encerrado.");
+ private final Runnable speechTimeout=()->stopSpeech("Tempo de reprodução encerrado.");
+ @Override public void load(){
+  main.post(()->{tts=new TextToSpeech(getContext(),status->main.post(()->{
+   ready=status==TextToSpeech.SUCCESS;failed=!ready;
+   if(ready){
+    int lang=tts.setLanguage(new Locale("pt","BR"));ready=lang!=TextToSpeech.LANG_MISSING_DATA&&lang!=TextToSpeech.LANG_NOT_SUPPORTED;failed=!ready;
+    if(ready){Set<Voice> voices=tts.getVoices();if(voices!=null){Voice best=null;for(Voice v:voices)if(v.getLocale().getLanguage().equals("pt")&&v.getLocale().getCountry().equals("BR")&&!v.isNetworkConnectionRequired()&&(best==null||v.getQuality()>best.getQuality()))best=v;if(best!=null)tts.setVoice(best);}}
+    tts.setOnUtteranceProgressListener(new UtteranceProgressListener(){public void onStart(String id){}public void onDone(String id){main.post(()->completeSpeech(id,null));}public void onError(String id){main.post(()->completeSpeech(id,"Falha na voz do Android."));}});
+   }
+   PluginCall pending=pendingSpeech;pendingSpeech=null;if(pending!=null){if(ready)speak(pending);else pending.reject("Instale uma voz em português brasileiro no Android.");}
+  }));});
+ }
+ @PluginMethod public void listen(PluginCall call){
+  if(getPermissionState("microphone")!=PermissionState.GRANTED){if(permissionCall!=null){call.reject("Permissão em andamento.");return;}permissionCall=call;requestPermissionForAlias("microphone",call,"microphoneResult");return;}
+  startListening(call);
+ }
+ @PermissionCallback private void microphoneResult(PluginCall call){if(permissionCall!=call)return;permissionCall=null;if(getPermissionState("microphone")==PermissionState.GRANTED)startListening(call);else call.reject("Permita o microfone nas configurações do Android.");}
+ private void startListening(PluginCall call){main.post(()->{
+  finishListen(null,"Escuta interrompida.");stopSpeech(null);
+  if(!getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){call.reject("Abra o aplicativo para usar o microfone.");return;}
+  try{
+   if(!SpeechRecognizer.isRecognitionAvailable(getContext())){call.reject("Serviço de reconhecimento de voz indisponível. Digite sua pergunta.");return;}
+   recognizer=Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(getContext())?SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext()):SpeechRecognizer.createSpeechRecognizer(getContext());
+   listening=call;
+   recognizer.setRecognitionListener(new RecognitionListener(){
+    public void onReadyForSpeech(Bundle b){} public void onBeginningOfSpeech(){} public void onRmsChanged(float f){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){} public void onPartialResults(Bundle b){} public void onEvent(int t,Bundle b){}
+    public void onError(int e){main.post(()->{if(listening==call)finishListen(null,e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS?"Permita o microfone.":"Não consegui reconhecer a fala. Tente novamente ou digite.");});}
+    public void onResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> results=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);finishListen(results!=null&&!results.isEmpty()?results.get(0):null,"Nenhuma pergunta reconhecida.");});}
+   });
+   Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"pt-BR").putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,false).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
+   main.postDelayed(timeout,20000);recognizer.startListening(i);
+  }catch(Exception e){if(listening==call)finishListen(null,"Falha ao iniciar o microfone.");else call.reject("Falha ao iniciar o microfone.");}
+ });}
+ private void finishListen(String text,String error){
+  main.removeCallbacks(timeout);PluginCall c=listening;listening=null;SpeechRecognizer r=recognizer;recognizer=null;if(r!=null){try{r.cancel();r.destroy();}catch(Exception ignored){}}
+  if(c!=null){if(text!=null&&!text.trim().isEmpty()){JSObject out=new JSObject();out.put("text",text);c.resolve(out);}else c.reject(error);}
+ }
+ @PluginMethod public void speak(PluginCall call){main.post(()->{
+  String text=call.getString("text","");if(text.isEmpty()||text.length()>4000){call.reject("Texto de voz inválido.");return;}
+  finishListen(null,"Escuta interrompida.");stopSpeech(null);
+  if(!ready||tts==null){if(failed){call.reject("Instale uma voz em português brasileiro no Android.");return;}pendingSpeech=call;main.postDelayed(()->{if(pendingSpeech==call){pendingSpeech=null;call.reject("Voz indisponível. Toque em repetir voz.");}},8000);return;}
+  float rate=call.getFloat("rate",1f),volume=call.getFloat("volume",1f);tts.setSpeechRate(Math.max(.7f,Math.min(1.3f,rate)));
+  Bundle options=new Bundle();options.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME,Math.max(0,Math.min(1,volume)));
+  utterance=UUID.randomUUID().toString();speaking=call;
+  if(tts.speak(text,TextToSpeech.QUEUE_FLUSH,options,utterance)==TextToSpeech.ERROR){completeSpeech(utterance,"Falha ao iniciar voz.");return;}
+  main.postDelayed(speechTimeout,60000);
+ });}
+ private void completeSpeech(String id,String error){if(!utterance.equals(id))return;main.removeCallbacks(speechTimeout);PluginCall c=speaking;speaking=null;utterance="";if(c!=null){if(error==null)c.resolve();else c.reject(error);}}
+ private void stopSpeech(String error){PluginCall p=pendingSpeech;pendingSpeech=null;if(p!=null){if(error==null)p.resolve();else p.reject(error);}String id=utterance;if(tts!=null)tts.stop();completeSpeech(id,error);}
+ private void cancelPermission(){PluginCall p=permissionCall;permissionCall=null;if(p!=null)p.reject("Solicitação de microfone cancelada.");}
+ @PluginMethod public void stop(PluginCall call){main.post(()->{cancelPermission();finishListen(null,"Escuta interrompida.");stopSpeech(null);call.resolve();});}
+ @Override protected void handleOnPause(){main.post(()->{finishListen(null,"Escuta encerrada ao sair do aplicativo.");stopSpeech(null);});}
+ @Override protected void handleOnDestroy(){main.post(()->{cancelPermission();finishListen(null,"Escuta encerrada.");stopSpeech(null);if(tts!=null){tts.shutdown();tts=null;}ready=false;});}
+}

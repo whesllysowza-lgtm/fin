@@ -63,7 +63,7 @@ export default function AuthGate({ children }: AuthGateProps) {
     if(!native||!signedIn||!identity)return;
     let last=Date.now();
     const enabled=()=>{try{return localStorage.getItem(idleLockKey(identity))==="true";}catch{return false;}};
-    const check=()=>{if(!idleRef.current&&idleLockDue(enabled(),last,Date.now())){idleRef.current=true;setIdleLocked(true);}};
+    const check=()=>{if(!idleRef.current&&idleLockDue(enabled(),last,Date.now())){idleRef.current=true;setIdleLocked(true);window.dispatchEvent(new Event("finance-idle-locked"));}};
     const activity=()=>{check();if(!idleRef.current)last=Date.now();};
     const visible=()=>{if(document.visibilityState==="visible")check();};
     const timer=window.setInterval(check,1000);

@@ -22,6 +22,7 @@ jobs:
           java-version: '21'
       - run: corepack enable && pnpm install --no-frozen-lockfile
       - run: pnpm run test:finance
+      - run: node --experimental-strip-types --test tests/batata-finance.test.ts
       - run: node --test tests/android-security.test.mjs
       - run: node --experimental-strip-types --test tests/protected-storage.test.ts
       - run: pnpm run check
