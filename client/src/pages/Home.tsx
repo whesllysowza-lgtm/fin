@@ -1,9 +1,9 @@
 import { Capacitor, registerPlugin } from "@capacitor/core";
-import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline } from "@/lib/nativeBiometric";
+import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline, clearOfflineSession } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { NativeReminder } from "@/lib/nativeReminder";
-import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups } from "@/lib/financeSafety";
+import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups, parseMoney, sumMoney, changeRecordedEntry, isValidMonth } from "@/lib/financeSafety";
 import FinanceMascot from "@/components/FinanceMascot";
 import AppUpdateSettings from "@/components/AppUpdateSettings";
 import PasskeySettings from "@/components/PasskeySettings";
@@ -183,11 +183,7 @@ const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" 
 const monthNames = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 const legacyStorageKeys = ["wesly-people", "wesly-origins", "wesly-expenses", "wesly-current-month", "wesly-archived-months", "wesly-archived-data", "wesly-current-entries", "wesly-monthly-summaries", "wesly-indicator-settings"];
 
-function parseAmount(input: string) {
-  const value = input.trim().replace(/[R$\s]/g, "").replace(/;/g, ",");
-  const normalized = value.includes(",") && value.includes(".") ? value.replace(/\./g, "").replace(",", ".") : value.replace(",", ".");
-  return Number(normalized);
-}
+function parseAmount(input: string) { return parseMoney(input); }
 function normalizedLabel(value: string) {
   return value.trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleUpperCase("pt-BR");
 }
@@ -208,25 +204,25 @@ function displayedExpenseCategories(expenses: string[]) {
 }
 function getExpenseValueForCategory(expense: string, entries: Entry[], weslyInvoiceEntries: InvoiceEntry[], selectedPerson: string) {
   if (normalizedLabel(selectedPerson) === "WESLY" && isInvoiceExpense(expense)) {
-    return weslyInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0);
+    return weslyInvoiceEntries .reduce((sum, entry) => sumMoney([sum, entry.value]), 0);
   }
-  return entries.filter((entry) => entry.person === selectedPerson && entry.expense === expense).reduce((sum, entry) => sum + entry.value, 0);
+  return entries.filter((entry) => entry.person === selectedPerson && entry.expense === expense) .reduce((sum, entry) => sumMoney([sum, entry.value]), 0);
 }
 function calculateSelectedExpenseTotal(entries: Entry[], weslyInvoiceEntries: InvoiceEntry[], selectedPerson: string, additionalInvoiceEntries: InvoiceEntry[] = []) {
   const isWesly = normalizedLabel(selectedPerson) === "WESLY";
   const currentEntriesTotal = entries
     .filter((entry) => !isWesly || !isWeslyFaturaEntry(entry.person, entry.origin, entry.expense))
-    .reduce((sum, entry) => sum + entry.value, 0);
+     .reduce((sum, entry) => sumMoney([sum, entry.value]), 0);
   const invoiceRows = new Map<string, InvoiceEntry>();
   if (isWesly) {
     for (const entry of [...weslyInvoiceEntries, ...additionalInvoiceEntries]) invoiceRows.set(entryFingerprint(entry), entry);
   }
-  const invoiceTotal = Array.from(invoiceRows.values()).reduce((sum, entry) => sum + entry.value, 0);
-  return currentEntriesTotal + invoiceTotal;
+  const invoiceTotal = Array.from(invoiceRows.values()) .reduce((sum, entry) => sumMoney([sum, entry.value]), 0);
+  return sumMoney([currentEntriesTotal, invoiceTotal]);
 }
 function calculateCardTotal(entries: Entry[], weslyInvoiceEntries: InvoiceEntry[], selectedPerson: string) {
-  if (normalizedLabel(selectedPerson) === "WESLY") return weslyInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0);
-  return entries.filter((entry) => isCardOrigin(entry.origin)).reduce((sum, entry) => sum + entry.value, 0);
+  if (normalizedLabel(selectedPerson) === "WESLY") return weslyInvoiceEntries .reduce((sum, entry) => sumMoney([sum, entry.value]), 0);
+  return entries.filter((entry) => isCardOrigin(entry.origin)) .reduce((sum, entry) => sumMoney([sum, entry.value]), 0);
 }
 function calculatePaidExpenseTotal(month: string, expenses: string[], entries: Entry[], invoiceCycles: InvoiceCycleGroup[], selectedPerson: string, paidExpenses: Record<string, boolean>, currentInvoiceMonth: string) {
   const regularPaidTotal = displayedExpenseCategories(expenses).filter((expense) => !isInvoiceExpense(expense)).reduce((sum, expense) => (
@@ -241,7 +237,7 @@ function calculatePaidExpenseTotal(month: string, expenses: string[], entries: E
       ? sum + group.entries.reduce((invoiceSum, entry) => invoiceSum + entry.value, 0)
       : sum;
   }, 0);
-  return regularPaidTotal + paidInvoiceTotal;
+  return sumMoney([regularPaidTotal, paidInvoiceTotal]);
 }
 function entryFingerprint(entry: Entry) {
   return JSON.stringify([entry.id, normalizedLabel(entry.person), normalizedLabel(entry.origin), normalizedLabel(entry.expense), entry.value, entry.purchaseDate || ""]);
@@ -635,6 +631,7 @@ export default function Home() {
   const [summaries, setSummaries] = useState<Record<string, MonthlySummary>>({});
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<ExpenseForm>(emptyRegistrationForm);
+  const lastSubmittedFormRef = useRef<ExpenseForm | null>(null);
   const [message, setMessage] = useState("");
   const [showNewMonthConfirm, setShowNewMonthConfirm] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -945,7 +942,7 @@ export default function Home() {
       } catch { notify("Sincronização interrompida. O rascunho local foi preservado."); } finally { writeInFlightRef.current=false; }
       })();
     }, 350);
-    return () => { if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current); };
+    return () => { if (persistTimerRef.current !== null) { window.clearTimeout(persistTimerRef.current); persistTimerRef.current = null; } };
   }, [cloudLoaded, cloudLoadError, boldText, appIcon, people, origins, expenses, hiddenExpensesByMonth, paidExpenses, entries, archivedMonths, archivedData, summaries, indicatorSettings, palette, currentMonth, alertEmail, selectedPerson, reminderEnabled, reminderTime, reminderDay, syncConflict]);
   const salaryPerson = people[0] || "";
   const isSalaryPerson = Boolean(selectedPerson) && selectedPerson === salaryPerson;
@@ -955,13 +952,13 @@ export default function Home() {
   const weslyInvoiceCycles = useMemo(() => collectWeslyInvoiceCycles(entries, archivedData, currentMonth), [entries, archivedData, currentMonth]);
   // Every monthly view uses the same selected accounting month.
   const monthInvoiceEntries = useMemo(() => invoiceEntriesForMonth(weslyInvoiceCycles, currentMonth), [weslyInvoiceCycles, currentMonth]);
-  const visibleWeslyInvoiceCycles = useMemo(() => [{ month: currentMonth, entries: monthInvoiceEntries }], [currentMonth, monthInvoiceEntries]);
+  const visibleWeslyInvoiceCycles = useMemo(() => [{ month: currentMonth, entries: normalizedLabel(selectedPerson) === "WESLY" ? monthInvoiceEntries : selectedEntries.filter(entry => isCardOrigin(entry.origin) && isInvoiceExpense(entry.expense)).map(entry => ({...entry, sourceMonth: currentMonth})) }], [currentMonth, monthInvoiceEntries, selectedEntries, selectedPerson]);
   const generalInvoiceEntries = useMemo(() => collectGeneralInvoiceEntries(entries, archivedData, currentMonth, currentMonth), [currentMonth, entries, archivedData]);
   const selectedExpenses = useMemo(() => calculateSelectedExpenseTotal(selectedEntries, monthInvoiceEntries, selectedPerson),[selectedEntries,monthInvoiceEntries,selectedPerson]);
   const selectedCard = useMemo(() => calculateCardTotal(selectedEntries, monthInvoiceEntries, selectedPerson), [selectedPerson, selectedEntries, monthInvoiceEntries]);
-  const generalInvoiceTotal = useMemo(() => generalInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0), [generalInvoiceEntries]);
+  const generalInvoiceTotal = useMemo(() => generalInvoiceEntries .reduce((sum, entry) => sumMoney([sum, entry.value]), 0), [generalInvoiceEntries]);
   const selectedSalary = isSalaryPerson ? summary.salary : 0;
-  const leftover = isSalaryPerson ? selectedSalary - selectedExpenses : 0;
+  const leftover = isSalaryPerson ? sumMoney([selectedSalary, -selectedExpenses]) : 0;
   const selectPerson = (name: string) => setSelectedPerson(name);
 
   const filteredEntries = useMemo(() => {
@@ -1504,7 +1501,9 @@ export default function Home() {
     if(Capacitor.isNativePlatform()){
       try{setVaultUser("");await FinanceBiometric.disable();}catch{notify("Não foi possível sair com segurança.");return;}
     }
-    await supabase.auth.signOut();
+    const { error: signOutError } = await supabase.auth.signOut();
+    if (signOutError) { notify("Não foi possível sair. Tente novamente."); return; }
+    clearOfflineSession();
     resetAppState();
     pendingSyncConflictRef.current = null;
     setSyncConflict(null);
@@ -1534,6 +1533,7 @@ export default function Home() {
       setLegacyRecoveryError("Não foi possível sair agora. Os dados antigos continuam preservados neste aparelho.");
       return;
     }
+    clearOfflineSession();
     resetAppState();
     userIdRef.current = null;
     legacyImportPendingRef.current = false;
@@ -1584,7 +1584,7 @@ export default function Home() {
   const updateIndicator = (key: IndicatorKey, visible: boolean) => setIndicatorSettings((current) => ({ ...current, [selectedPerson]: { ...(current[selectedPerson] || settingsForPerson), [key]: visible } }));
   const configurableIndicators: [IndicatorKey, string][] = isSalaryPerson ? [["salary", "Salário"], ["expenses", "Despesas"], ["leftover", "Sobrou"], ["card", "Gastos com cartão"]] : [["expenses", "Despesas"], ["card", "Gastos com cartão"]];
   const switchMonth = (targetMonth: string) => {
-    if (!targetMonth || targetMonth === currentMonth) return;
+    if (!isValidMonth(targetMonth) || targetMonth === currentMonth) return;
     const userId = userIdRef.current, snapshot = latestSnapshotRef.current;
     if (!userId || !snapshot || pendingSyncConflictRef.current) { notify("Resolva a sincronização antes de trocar o mês."); return; }
     try {
@@ -1594,6 +1594,7 @@ export default function Home() {
       writeVerified(localStorage,`finance-state-draft:${userId}`,next);
       localStorage.setItem(localDraftSavedAtKey(userId),String(Date.now()));
       localDirtyRef.current=true;
+      setPendingLocal(true);
       latestSnapshotRef.current=next;
       setArchivedMonths(next.archivedMonths);
       setArchivedData(next.archivedData);
@@ -1611,55 +1612,39 @@ export default function Home() {
 
   const recalculateMonth = (month: string, rows: Entry[], current: Record<string, MonthlySummary>) => {
     const previous = current[month] || emptyMonthlySummary();
-    return { ...current, [month]: { ...previous, expenses: rows.reduce((sum, entry) => sum + entry.value, 0), card: rows.filter((entry) => isCardOrigin(entry.origin)).reduce((sum, entry) => sum + entry.value, 0) } };
+    return { ...current, [month]: { ...previous, expenses: rows .reduce((sum, entry) => sumMoney([sum, entry.value]), 0), card: rows.filter((entry) => isCardOrigin(entry.origin)) .reduce((sum, entry) => sumMoney([sum, entry.value]), 0) } };
   };
-  const editEntry = (month: string, updated: Entry, requestedMonth?: string) => {
-    const sourceRows = month === currentMonth ? entries : (archivedData[month] || []);
-    const destinationMonth = requestedMonth && monthOrdinal(requestedMonth)!==null ? requestedMonth : month;
-    if(!sourceRows.some(entry=>entry.id===updated.id)){notify("Lançamento não encontrado. Nenhum dado foi alterado.");return;}
-    const destinationExisting=destinationMonth===currentMonth?entries:(archivedData[destinationMonth]||[]);
-    if(destinationMonth!==month && destinationExisting.some(entry=>entry.id===updated.id)){notify("Já existe um lançamento com o mesmo identificador no mês de destino. Nenhum dado foi alterado.");return;}
-    const uid=userIdRef.current,snapshot=latestSnapshotRef.current;
-    if(!uid||!snapshot||pendingSyncConflictRef.current){notify("Resolva a sincronização antes de editar.");return;}
-    try{writeVerified(localStorage,`finance-edit-checkpoint:${uid}`,snapshot);}catch{notify("Não foi possível salvar a cópia de segurança. Nenhum dado foi alterado.");return;}
-    if (destinationMonth === month) {
-      const sourceUpdated = sourceRows.map((entry) => entry.id === updated.id ? updated : entry);
-      if (month === currentMonth) setEntries(sourceUpdated);
-      else setArchivedData((current) => ({ ...current, [month]: sourceUpdated }));
-      setSummaries((current) => recalculateMonth(month, sourceUpdated, current));
-    } else {
-      const sourceRemaining = sourceRows.filter((entry) => entry.id !== updated.id);
-      const destinationRows = destinationMonth === currentMonth ? entries : (archivedData[destinationMonth] || []);
-      const destinationUpdated = [updated, ...destinationRows.filter((entry) => entry.id !== updated.id)];
-      setEntries((current) => month === currentMonth ? sourceRemaining : destinationMonth === currentMonth ? destinationUpdated : current);
-      setArchivedData((current) => {
-        const next = { ...current };
-        if (month === currentMonth) delete next[month];
-        else next[month] = sourceRemaining;
-        if (destinationMonth === currentMonth) delete next[destinationMonth];
-        else next[destinationMonth] = destinationUpdated;
-        return next;
-      });
-      setArchivedMonths((current) => destinationMonth === currentMonth || current.includes(destinationMonth) ? current : [destinationMonth, ...current]);
-      setSummaries((current) => recalculateMonth(destinationMonth, destinationUpdated, recalculateMonth(month, sourceRemaining, current)));
-    }
-    notify("Lançamento atualizado. Salvando...");
+  // Prepare and verify the complete next snapshot before any financial mutation is shown.
+  const commitEntryChange = (month: string, id: number, updated: Entry | null, requestedMonth?: string) => {
+    const uid = userIdRef.current, snapshot = latestSnapshotRef.current;
+    if (!uid || !snapshot || pendingSyncConflictRef.current) { notify("Resolva a sincronização antes de alterar."); return false; }
+    const destination = requestedMonth || month;
+    try {
+      if (updated && (!Number.isFinite(updated.value) || updated.value <= 0 || !updated.person.trim() || !updated.origin.trim() || !updated.expense.trim())) throw new Error("Lançamento inválido.");
+      const next = changeRecordedEntry<Entry, AppSnapshot>(snapshot, month, id, updated, destination);
+      let summaries = recalculateMonth(month, month === next.currentMonth ? next.entries : (next.archivedData[month] || []), snapshot.summaries);
+      if (destination !== month && updated) summaries = recalculateMonth(destination, destination === next.currentMonth ? next.entries : (next.archivedData[destination] || []), summaries);
+      next.summaries = summaries;
+      writeVerified(localStorage, `finance-edit-checkpoint:${uid}`, snapshot);
+      writeVerified(localStorage, `finance-state-draft:${uid}`, next);
+      localStorage.setItem(localDraftSavedAtKey(uid), String(Date.now()));
+      localDirtyRef.current = true;
+      setPendingLocal(true);
+      latestSnapshotRef.current = next;
+      setEntries(next.entries);
+      setArchivedData(next.archivedData);
+      setArchivedMonths(next.archivedMonths);
+      setSummaries(next.summaries);
+      notify(updated ? "Lançamento atualizado. Salvando..." : "Lançamento apagado. Salvando...");
+      return true;
+    } catch (error) { notify(error instanceof Error ? error.message : "Não foi possível salvar a alteração."); return false; }
   };
-  const deleteEntry = (month: string, id: number) => {
-    if (month === currentMonth) {
-      const next = entries.filter((entry) => entry.id !== id);
-      setEntries(next);
-      setSummaries((current) => recalculateMonth(month, next, current));
-    } else {
-      const next = (archivedData[month] || []).filter((entry) => entry.id !== id);
-      setArchivedData((current) => ({ ...current, [month]: next }));
-      setSummaries((current) => recalculateMonth(month, next, current));
-    }
-    notify("Lançamento apagado. Salvando...");
-  };
+  const editEntry = (month: string, updated: Entry, requestedMonth?: string) => { commitEntryChange(month, updated.id, updated, requestedMonth); };
+  const deleteEntry = (month: string, id: number) => { commitEntryChange(month, id, null); };
 
   const register = (event: FormEvent) => {
     event.preventDefault();
+    if (lastSubmittedFormRef.current === form || pendingSyncConflictRef.current) return;
     const value = parseAmount(form.value);
     const person = form.person.trim();
     const origin = form.origin.trim();
@@ -1693,10 +1678,10 @@ export default function Home() {
     const monthRows = entryMonth === currentMonth ? entries : (archivedData[entryMonth] || []);
     const nextMonthRows = [newEntry, ...monthRows];
     const snapshot=latestSnapshotRef.current,uid=userIdRef.current;
-    if(!snapshot||!uid)return;
+    if(!snapshot||!uid||snapshot.currentMonth!==currentMonth)return;
     const draft:AppSnapshot={...snapshot,entries:entryMonth===currentMonth?nextMonthRows:snapshot.entries,archivedData:entryMonth===currentMonth?snapshot.archivedData:{...snapshot.archivedData,[entryMonth]:nextMonthRows},archivedMonths:entryMonth===currentMonth?snapshot.archivedMonths:Array.from(new Set([entryMonth,...snapshot.archivedMonths])),summaries:recalculateMonth(entryMonth,nextMonthRows,snapshot.summaries)};
     if(usesBillingCycle){draft.selectedPerson=person;const k=paidExpenseKey(entryMonth,"FATURA");if(typeof draft.paidExpenses[k]!=="boolean")draft.paidExpenses={...draft.paidExpenses,[k]:false};}
-    try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;}catch{notify("Falha ao salvar no aparelho. Registro não efetuado.");return;}
+    try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Falha ao salvar no aparelho. Registro não efetuado.");return;}
     if (entryMonth === currentMonth) setEntries(nextMonthRows);
     else {
       setArchivedData((current) => ({ ...current, [entryMonth]: nextMonthRows }));
@@ -1897,7 +1882,7 @@ function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries,
   const activeHistoryCount=historyTab==="Faturas"?visibleGeneralInvoiceEntries.length:visibleMonthEntries.length;const hp=Math.min(historyPage,Math.max(0,Math.ceil(activeHistoryCount/4)-1));
   const exportEntries = (exportMonth === month ? allEntries : (archivedData[exportMonth] || [])).filter((entry) => entry.person === person);
   const exportSpreadsheet = () => {
-    const csvRows = [["MÊS", exportMonth], [], ["PESSOA", "ORIGEM", "DESPESA", "DATA DA COMPRA", "VALOR"], ...exportEntries.map((entry) => [entry.person, entry.origin, entry.expense, entry.purchaseDate ? formatPurchaseDate(entry.purchaseDate) : "", entry.value.toFixed(2).replace(".", ",")]), [], ["TOTAL", "", "", "", exportEntries.reduce((sum, entry) => sum + entry.value, 0).toFixed(2).replace(".", ",")]];
+    const csvRows = [["MÊS", exportMonth], [], ["PESSOA", "ORIGEM", "DESPESA", "DATA DA COMPRA", "VALOR"], ...exportEntries.map((entry) => [entry.person, entry.origin, entry.expense, entry.purchaseDate ? formatPurchaseDate(entry.purchaseDate) : "", entry.value.toFixed(2).replace(".", ",")]), [], ["TOTAL", "", "", "", exportEntries .reduce((sum, entry) => sumMoney([sum, entry.value]), 0).toFixed(2).replace(".", ",")]];
     const csv = "\ufeff" + csvRows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(";")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
@@ -1917,7 +1902,7 @@ function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries,
       <div className="premium-segments">{["Lançamentos",...(isWeslySelected?["Faturas"]:[]),"Exportar"].map(n=><button type="button" key={n} aria-pressed={historyTab===n} onClick={()=>{setHistoryTab(n);setHistoryPage(0)}}>{n}</button>)}</div>
       {isWeslySelected && historyTab==="Faturas" && (
         <div className="card-invoice-panel">
-          <div className="card-invoice-heading"><div><span>VALOR TOTAL DA FATURA</span><strong>TODOS OS PERFIS</strong></div><small>Total geral: {brl.format(generalInvoiceEntries.reduce((sum, entry) => sum + entry.value, 0))}</small></div>
+          <div className="card-invoice-heading"><div><span>VALOR TOTAL DA FATURA</span><strong>TODOS OS PERFIS</strong></div><small>Total geral: {brl.format(generalInvoiceEntries .reduce((sum, entry) => sumMoney([sum, entry.value]), 0))}</small></div>
           <div className="invoice-person-filter-status" role="status"><span>{invoicePersonFilter ? <>Filtrando por <strong>{invoicePersonFilter}</strong>; o total acima continua incluindo todos os perfis.</> : "Este único total soma as FATURAs de todos os perfis, incluindo as faturas atuais e pendentes de Wesly."}</span>{invoicePersonFilter && <button type="button" onClick={() => setInvoicePersonFilter("")}>Mostrar todos</button>}</div>
           <div className="history-table">
             <div className="table-head"><span>PESSOA</span><span>ORIGEM</span><span>DESPESA</span><span>VALOR</span><span>AÇÃO</span></div>
@@ -1944,7 +1929,7 @@ function ExpenseListView({ month, salary, entries, invoiceCycles, currentInvoice
   const [paidTab,setPaidTab]=useState(false);const [listPage,setListPage]=useState(0);
   const displayedExpenses = displayedExpenseCategories(expenses).filter((expense) => !isInvoiceExpense(expense));
   const paidTotal = calculatePaidExpenseTotal(month, expenses, entries, invoiceCycles, selectedPerson, paidExpenses, currentInvoiceMonth);
-  const remainingSalary = salary - paidTotal;
+  const remainingSalary = sumMoney([salary, -paidTotal]);
   const previousCycle = previousMonth(currentInvoiceMonth);
   const filteredExpenses=displayedExpenses.filter(e=>isPaidExpense(paidExpenses,month,e)===paidTab);const filteredInvoices=invoiceCycles.filter(i=>(getInvoicePaidStatus(paidExpenses,i.month,i.month===previousCycle?month:undefined)===true)===paidTab);const count=filteredExpenses.length+filteredInvoices.length;const lp=Math.min(listPage,Math.max(0,Math.ceil(count/5)-1));
   return (
@@ -1970,7 +1955,7 @@ function ExpenseListView({ month, salary, entries, invoiceCycles, currentInvoice
         {filteredInvoices.slice(Math.max(0,lp*5-filteredExpenses.length),Math.max(0,lp*5+5-filteredExpenses.length)).map((invoice) => {
           const legacyMonth = invoice.month === previousCycle ? month : undefined;
           const paid = getInvoicePaidStatus(paidExpenses, invoice.month, legacyMonth) === true;
-          const invoiceTotal = invoice.entries.reduce((sum, entry) => sum + entry.value, 0);
+          const invoiceTotal = invoice.entries .reduce((sum, entry) => sumMoney([sum, entry.value]), 0);
           return (
             <label className={`paid-expense-row ${paid ? "is-paid" : ""}`} key={`invoice-${invoice.month}`}>
               <input type="checkbox" checked={paid} onChange={() => onToggleInvoicePaid(invoice.month)} aria-label={`${paid ? "Desmarcar" : "Marcar"} fatura de ${invoice.month} como já paga`} />

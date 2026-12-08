@@ -28,6 +28,7 @@ export const nativeSessionStorage={
 // Only set after Android Keystore biometric decryption. Never grant server access locally.
 let offlineSession: {user:{id:string;email?:string;user_metadata?:Record<string,unknown>};access_token:string;refresh_token:string}|null=null;
 export function unlockOffline(session:NonNullable<typeof offlineSession>){offlineSession=session;}
+export function clearOfflineSession(){offlineSession=null;enabledUser="";}
 export function offlineUser(){return offlineSession?.user??null;}
 export async function restoreOnline(auth:{setSession:(tokens:{access_token:string;refresh_token:string})=>Promise<{data:{session:unknown};error:unknown}>}){
  if(!offlineSession)return;

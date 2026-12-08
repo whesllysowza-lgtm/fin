@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { FinanceBiometric, setVaultUser, unlockOffline, offlineUser } from "@/lib/nativeBiometric";
+import { FinanceBiometric, setVaultUser, unlockOffline, offlineUser, clearOfflineSession } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useState } from "react";
 import { KeyRound, MailCheck, Fingerprint, Eye, EyeOff } from "lucide-react";
 import AuroraThemeButton from "@/components/AuroraThemeButton";
@@ -77,7 +77,7 @@ export default function AuthGate({ children }: AuthGateProps) {
       return;
     }
     if (!email.trim() || password.length < 6) { setBusy(false); setError("Use um e-mail válido e uma senha com pelo menos 6 caracteres."); return; }
-    if(native){setVaultUser("");}
+    if(native){clearOfflineSession();setVaultUser("");}
     const result = mode === "login"
       ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
       : await supabase.auth.signUp({ email: email.trim(), password });
