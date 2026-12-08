@@ -1,7 +1,7 @@
 import {createPortal} from "react-dom";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Bot,Mic,MicOff,Send,Volume2,VolumeX,Square,X,Trash2,Settings2} from "lucide-react";
-import {answerFinance,localPlan,greeting,proactiveAlerts,balanceMood,balanceTransition,balanceReaction,dashboardFinance,personalityIntro,socialReply,type BalanceMood,type FinanceData,type Plan} from "@/lib/batataFinance";
+import {answerFinance,localPlan,greeting,proactiveAlerts,balanceMood,balanceTransition,balanceReaction,dashboardFinance,personalityIntro,socialReply,farewellRequested,type BalanceMood,type FinanceData,type Plan} from "@/lib/batataFinance";
 import {askModel,cloudAIConfigured} from "@/lib/batataAI";
 import {createVoice,voiceSupported,wakeSupported} from "@/lib/batataVoice";
 import {wakeCommand,heardDelay} from "@/lib/batataWake";
@@ -9,7 +9,7 @@ type Message={id:number;role:"assistant"|"user";text:string;mode?:string};
 type Pref={greet:boolean;mute:boolean;rate:number;volume:number;cloud:boolean;humor:boolean;balanceAlerts:boolean;handsFree:boolean;androidAutomatic:boolean};
 const defaults:Pref={greet:true,mute:false,rate:1,volume:1,cloud:false,humor:true,balanceAlerts:true,handsFree:false,androidAutomatic:false};
 function loadPrefs(id:string):Pref{try{const p=JSON.parse(localStorage.getItem("batata-settings:"+id)||"{}");return {greet:p.greet!==false,mute:p.mute===true,rate:typeof p.rate==="number"?Math.max(.7,Math.min(1.3,p.rate)):1,volume:typeof p.volume==="number"?Math.max(0,Math.min(1,p.volume)):1,cloud:p.cloud===true,humor:p.humor!==false,balanceAlerts:p.balanceAlerts!==false,handsFree:p.handsFree===true,androidAutomatic:p.androidAutomatic===true};}catch{return defaults;}}
-export default function Batata({data,name,checkFreshness}:{data:FinanceData;name:string;checkFreshness:()=>Promise<string>}){
+export default function Batata({data,name,checkFreshness,checkClosing}:{data:FinanceData;name:string;checkFreshness:()=>Promise<string>;checkClosing:()=>Promise<string>}){
  const [open,setOpen]=useState(false),[prefs,setPrefs]=useState(()=>loadPrefs(data.accountId)),[showPrefs,setShowPrefs]=useState(false),[draft,setDraft]=useState(""),[messages,setMessages]=useState<Message[]>([]),[status,setStatus]=useState<"idle"|"listening"|"thinking"|"speaking">("idle"),[notice,setNotice]=useState("");
  const [diagnostic,setDiagnostic]=useState(false),[trace,setTrace]=useState<Record<string,string>>({});
  const traceStep=(stage:string,text:string)=>setTrace(old=>({...old,[stage]:text.slice(0,300)}));
@@ -70,12 +70,13 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   const q=input.trim().slice(0,1000);if(!q)return;if(diagnostic)traceStep("Pergunta recebida",q);
   stop();const token=++seq.current;const current=latest.current;
   setDraft("");setNotice("");append("user",q);setStatus("thinking");
+  if(farewellRequested(q)){const result=await Promise.race([checkClosing(),new Promise<string>(resolve=>window.setTimeout(()=>resolve("Não consegui confirmar a gravação e a sincronização. Confira o estado dos dados antes de fechar."),8000))]).catch(()=>"Não consegui confirmar a gravação. Não feche antes de conferir.");if(token!==seq.current)return;append("assistant",result,"Verificação de gravação");await say(result,token);if(token===seq.current)setStatus("idle");return;}
   const social=socialReply(q,lastSpeech.current,variant.current++);
   if(social){append("assistant",social,"Conversa local");await say(social,token);if(token===seq.current){followUntil.current=Date.now()+20000;setWakeEpoch(n=>n+1);}return;}
   const local=localPlan(q,current.currentMonth,lastPlan.current||undefined,Array.from(new Set([...(current.people||[]),current.person,current.salaryPerson])));
   let plan=local,mode="Análise local";if(diagnostic)traceStep("Interpretação",local.topic+" · "+local.period);
   const ac=new AbortController();controller.current=ac;const wait=prefs.cloud&&cloudAIConfigured?11000:2500;const timeout=window.setTimeout(()=>ac.abort(),wait);
-  try{if(local.topic==="unknown"||(prefs.cloud&&cloudAIConfigured&&!local.profile&&!["readonly","missing","personalInvoice"].includes(local.topic))){const result=await Promise.race([askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal),new Promise<null>(resolve=>window.setTimeout(()=>resolve(null),wait))]);if(result){if(token!==seq.current)return;if(result.plan.topic==="unknown"&&local.topic==="unknown"&&result.reply){append("assistant",result.reply,result.mode);await say(result.reply,token);if(token===seq.current){followUntil.current=Date.now()+20000;setStatus("idle");setWakeEpoch(n=>n+1);}return;}if(result.plan.topic!=="unknown"){plan=result.plan;mode=result.mode;}}}}
+  try{if(local.topic==="unknown"||(prefs.cloud&&cloudAIConfigured&&!local.profile&&!["readonly","missing","personalInvoice","invoice"].includes(local.topic))){const result=await Promise.race([askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal),new Promise<null>(resolve=>window.setTimeout(()=>resolve(null),wait))]);if(result){if(token!==seq.current)return;if(result.plan.topic==="unknown"&&local.topic==="unknown"&&result.reply){append("assistant",result.reply,result.mode);await say(result.reply,token);if(token===seq.current){followUntil.current=Date.now()+20000;setStatus("idle");setWakeEpoch(n=>n+1);}return;}if(result.plan.topic!=="unknown"){plan=result.plan.topic==="personalInvoice"?{topic:"invoice",period:result.plan.period}:result.plan;mode=result.mode;}}}}
   catch{if(token===seq.current)setNotice("IA indisponível. Usei a análise local sem alterar seus dados.");}
   finally{window.clearTimeout(timeout);}
   if(token!==seq.current)return;

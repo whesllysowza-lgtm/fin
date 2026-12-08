@@ -47,6 +47,7 @@ export function localPlan(question:string,selected:string,previous?:Plan,people:
  else if(/compar|melhorou|piorou|evolucao|aumentou|diminuiu/.test(q)&&/ano|\b20\d\d\b/.test(q)){topic="annualCompare";period=selected.split(" ")[0]+" "+(year?.[0]||selected.split(" ")[1]);}
  else if(/compar|melhorou|piorou|evolucao|aumentou|diminuiu|mes anterior.*mes atual/.test(q))topic="compare";
  else if(/anual|ano passado|este ano|neste ano|no ano|proximo ano|ano que vem/.test(q)||year&&!named)topic="annual";
+ else if(/fatura|conta do cartao|cartao/.test(q)&&/cada|todos|todas|individual|separad|por pessoa|por perfil|de todo mundo/.test(q)&&!/\b(so|somente|apenas)\b.*\b(minha|meu|mim)\b/.test(q))return {topic:"invoice",period};
  else if(/fatura/.test(q)&&/\b(so|somente|apenas)\b/.test(q)&&/minha|meu|mim|pessoal/.test(q)&&!/total|todos|cada/.test(q))topic="personalInvoice";
  else if(/fatura|conta do cartao|total do cartao|quanto.*cartao.*pagar/.test(q))topic="invoice";
  else if(/cartao/.test(q))topic="card";
@@ -62,6 +63,7 @@ export function localPlan(question:string,selected:string,previous?:Plan,people:
  else if(/ajuda|o que voce|como funciona|quem e voce/.test(q))topic="help";
  else if(previous&&/^(e\b|explique|por que|mais detalhes|quanto|agora|no mes|em\b)/.test(q))topic=previous.topic;
  else if(previous&&named)topic=previous.topic;
+ if(topic==="invoice"&&/cada|todos|todas|separad|por pessoa|por perfil|todo mundo/.test(q))return {topic:"invoice",period};
  const candidates=people.filter(p=>norm(p).length>=3&&(" "+q+" ").includes(" "+norm(p)+" "));
  const profile=candidates.length===1?candidates[0]:undefined;
  if(profile&&(topic==="invoice"||topic==="personalInvoice"||(topic==="unknown"&&previous?.topic==="invoice")))return {topic:"invoice",period,profile};
@@ -76,7 +78,8 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
  const year=Number(plan.period.split(" ")[1]);
  const relevant=plan.topic==="annualCompare"?periods.filter(m=>m.endsWith(" "+year)||m.endsWith(" "+(year-1))):plan.topic==="annual"?periods.filter(m=>m.endsWith(" "+year)):plan.topic==="compare"?[plan.period,shiftMonth(plan.period,-1)]:[plan.period];
  const issues=auditPeriodIntegrity(d.entries,d.archivedData,d.currentMonth,d.summaries);
- if(issues.some(i=>relevant.includes(i.month)))return "Encontrei uma inconsistência financeira no período solicitado. Confira o aviso de auditoria antes de usar os valores. Não alterei nenhum lançamento.";
+ const relevantIssues=issues.filter(i=>relevant.includes(i.month));
+ if(relevantIssues.length)return "Encontrei uma inconsistência financeira no período solicitado: "+Array.from(new Set(relevantIssues.map(i=>i.month+": "+i.kind))).slice(0,6).join("; ")+". Confira o aviso de auditoria antes de usar os valores. Não alterei nenhum lançamento.";
  if(plan.topic==="annualCompare"){
   const a=relevant.filter(m=>m.endsWith(" "+year)),b=relevant.filter(m=>m.endsWith(" "+(year-1)));
   const pair=a.filter(m=>b.includes(m.split(" ")[0]+" "+(year-1)));
@@ -201,3 +204,15 @@ export function socialReply(question:string,lastAnswer:string,variant:number):st
  if(/^(oi|ola|bom dia|boa tarde|boa noite|tudo bem|como vai)( batata)?$/.test(q))return "Oi! Tudo certo por aqui. O que gostaria de saber sobre suas finanças?";
  return null;
 }
+
+export function registrationConfirmation(entry:Pick<RecordedEntry,"person"|"origin"|"expense"|"value">,month:string,edited=false):string{
+ return (edited?"Lançamento atualizado":"Registro adicionado")+" no aparelho. Pessoa: "+entry.person+". Despesa: "+entry.expense+". Origem: "+entry.origin+". Valor: "+money(entry.value)+". Mês: "+month+". Sincronização online ainda não confirmada.";
+}
+export function originValidation(origin:string,expense:string):string|null{
+ const card=isRecordedCard(origin),invoice=isRecordedInvoice(expense);
+ if(card!==invoice)return card?"Origem incompatível com a despesa. Para CARTÃO ou CARTÃO DE CRÉDITO, escolha FATURA ou FUTURA.":"Origem incorreta. Para FATURA ou FUTURA, escolha CARTÃO ou CARTÃO DE CRÉDITO.";
+ if(!card&&!["conta simples","despesas simples"].includes(norm(origin)))return "Origem incorreta. Para despesas comuns, escolha CONTA SIMPLES ou DESPESAS SIMPLES.";
+ return null;
+}
+export function farewellRequested(question:string):boolean{const q=norm(question).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();return /^(?:(?:boa noite|boa tarde|bom dia) )?(?:batata )?(?:boa noite|ate logo|ate amanha|tchau|vou sair|vou fechar|posso fechar|posso sair|esta tudo salvo|tudo salvo|meus dados estao salvos)(?: batata)?$/.test(q)||/\b(?:vou|posso) (?:sair|fechar) (?:do |o )?(?:app|aplicativo|site)\b/.test(q);}
+export function closingReport(state:"verified"|"local"|"unverified"|"conflict"|"integrity",hour:number):string{const hello=hour<12?"Bom dia":hour<18?"Boa tarde":"Boa noite";const messages={verified:"Conferi a cópia local e os dados atuais no servidor. Os dois correspondem e não há pendências de sincronização ou inconsistências detectadas. Você pode fechar o aplicativo. Até a próxima!",local:"Confirmei a gravação dos dados neste aparelho, mas a sincronização online ainda não foi confirmada. Não limpe os dados nem desinstale. Recomendo conferir a sincronização antes de fechar.",unverified:"Não consegui confirmar a gravação dos dados atuais. Não feche o aplicativo agora; confira o armazenamento e a sincronização.",conflict:"Há conflito entre as versões local e online. Resolva o conflito antes de fechar. Não vou afirmar que tudo está sincronizado.",integrity:"Encontrei inconsistências financeiras. Confira o aviso de auditoria antes de fechar. Não posso confirmar que está tudo correto."};return hello+"! "+messages[state];}
