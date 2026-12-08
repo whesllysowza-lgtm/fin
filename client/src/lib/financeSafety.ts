@@ -112,7 +112,7 @@ export function bindInvoiceOwner<T extends RecordedEntry & {invoiceOwnerUserId?:
    : normalized(entry.person)==="WESLY" ? accountId : null;
  return {...entry,invoiceOwnerUserId:owner};
 }
-export function weslyInvoiceExpenseTotal(active:readonly InvoiceOwnershipEntry[],archive:Record<string,InvoiceOwnershipEntry[]>,current:string,target:string,accountId:string|null):number {
+function weslyOwnedExpenseTotal(active:readonly InvoiceOwnershipEntry[],archive:Record<string,InvoiceOwnershipEntry[]>,current:string,target:string,accountId:string|null,includes:(entry:InvoiceOwnershipEntry)=>boolean):number {
  if(!accountId || !isValidMonth(current) || !isValidMonth(target))return 0;
  const rows=target===current?active:(archive[target]||[]);
  const byId=new Map<number,InvoiceOwnershipEntry>();
@@ -126,7 +126,7 @@ export function weslyInvoiceExpenseTotal(active:readonly InvoiceOwnershipEntry[]
  }
  const amounts:number[]=[];
  for(const row of Array.from(byId.values())){
-   if(conflicts.has(row.id)||!isRecordedCard(row.origin)||!isRecordedInvoice(row.expense))continue;
+   if(conflicts.has(row.id)||!includes(row))continue;
    const belongs=row.invoiceOwnerUserId===undefined?normalized(row.person)==="WESLY":row.invoiceOwnerUserId===accountId;
    if(!belongs || !Number.isFinite(row.value))continue;
    const status=normalized(row.status||"");
@@ -139,6 +139,14 @@ export function weslyInvoiceExpenseTotal(active:readonly InvoiceOwnershipEntry[]
  return sumMoney(amounts);
 }
 
+
+// Separate the two indicators; never infer a billing month from the purchase date.
+export function weslyInvoiceExpenseTotal(active:readonly InvoiceOwnershipEntry[],archive:Record<string,InvoiceOwnershipEntry[]>,current:string,target:string,accountId:string|null):number {
+ return weslyOwnedExpenseTotal(active,archive,current,target,accountId,row=>isRecordedCard(row.origin)&&isRecordedInvoice(row.expense));
+}
+export function weslySimpleExpenseTotal(active:readonly InvoiceOwnershipEntry[],archive:Record<string,InvoiceOwnershipEntry[]>,current:string,target:string,accountId:string|null):number {
+ return weslyOwnedExpenseTotal(active,archive,current,target,accountId,row=>["CONTA SIMPLES","DESPESAS SIMPLES"].includes(normalized(row.origin))&&!isRecordedInvoice(row.expense));
+}
 
 // Only repair proven derived totals. Never change entries, salaries, dates,
 // payment flags or summaries without a known, valid period bucket.

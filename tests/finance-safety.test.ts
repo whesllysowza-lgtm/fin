@@ -90,3 +90,24 @@ test("reconcile is idempotent through edit, month rotation, JSON restore and rep
  s=changeRecordedEntry(s,"Novembro 2026",1,buy(1,80));s=reconcileDerivedSummaries(s);assert.equal(s.summaries["Novembro 2026"].expenses,102.02);
  s=changeRecordedEntry(s,"Novembro 2026",2,null);s=reconcileDerivedSummaries(s);assert.equal(s.summaries["Novembro 2026"].expenses,80);
 });
+
+import {weslySimpleExpenseTotal} from "../client/src/lib/financeSafety.ts";
+test("dashboard Wesly screenshot regression: simple expenses 893, card 582.03, shared invoice 1468.85",()=>{
+ const rows=[buy(1,85,"Wesly","DESPESAS SIMPLES","ACADEMIA"),buy(2,28,"Wesly","DESPESAS SIMPLES","ÁGUA"),buy(3,595,"Wesly","CONTA SIMPLES","CASA"),buy(4,85,"Wesly","DESPESAS SIMPLES","INTERNET"),buy(5,100,"Wesly","DESPESAS SIMPLES","PAI"),buy(6,582.03),buy(7,886.82,"Pai"),buy(8,99,"Pai","CONTA SIMPLES","CASA")];
+ const p=financialPeriod(rows,{},"Novembro 2026","Novembro 2026","Wesly");
+ assert.equal(weslySimpleExpenseTotal(rows,{},"Novembro 2026","Novembro 2026","account-w"),893);
+ assert.deepEqual([p.expenses,p.card,p.generalInvoiceTotal,sumMoney([1640,-p.expenses])],[1475.03,582.03,1468.85,164.97]);
+ assert.equal(weslySimpleExpenseTotal(rows,{},"Novembro 2026","Dezembro 2026","account-w"),0);
+});
+test("dashboard simple expenses isolate owner, deduplicate, ignore canceled entries and net refunds",()=>{
+ const a=bindInvoiceOwner(buy(1,100,"Wesly","CONTA SIMPLES","CASA"),"account-w");
+ const rows=[a,{...a},{...a,id:2,value:20,kind:"estorno"},{...a,id:3,value:50,status:"cancelado"},{...a,id:4,value:900,invoiceOwnerUserId:"account-other"},buy(5,582.03),buy(6,99,"Pai","CONTA SIMPLES","CASA")];
+ assert.equal(weslySimpleExpenseTotal(rows,{},"Novembro 2026","Novembro 2026","account-w"),80);
+});
+test("dashboard simple expenses update on edits and deletion without monthly carryover",()=>{
+ let s={...blank(),entries:[buy(1,893,"Wesly","CONTA SIMPLES","CASA"),buy(2,582.03)]};
+ const calc=()=>weslySimpleExpenseTotal(s.entries,s.archivedData,s.currentMonth,s.currentMonth,"account-w");
+ assert.equal(calc(),893);s=moveMonth(s,"Dezembro 2026");assert.equal(calc(),0);s=moveMonth(s,"Janeiro 2027");assert.equal(calc(),0);s=moveMonth(s,"Novembro 2026");assert.equal(calc(),893);
+ s=changeRecordedEntry(s,"Novembro 2026",1,buy(1,900,"Wesly","CONTA SIMPLES","CASA"));assert.equal(calc(),900);
+ s=changeRecordedEntry(s,"Novembro 2026",1,null);assert.equal(calc(),0);assert.equal(financialPeriod(s.entries,s.archivedData,s.currentMonth,s.currentMonth,"Wesly").card,582.03);
+});

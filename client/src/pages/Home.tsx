@@ -3,7 +3,7 @@ import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline, clearOfflin
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { NativeReminder } from "@/lib/nativeReminder";
-import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups, parseMoney, sumMoney, changeRecordedEntry, isValidMonth, financialPeriod, auditPeriodIntegrity, uniqueRecordedEntries, recordedEntriesForMonth, isRecordedCard, isRecordedInvoice, weslyInvoiceExpenseTotal, bindInvoiceOwner, reconcileDerivedSummaries } from "@/lib/financeSafety";
+import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups, parseMoney, sumMoney, changeRecordedEntry, isValidMonth, financialPeriod, auditPeriodIntegrity, uniqueRecordedEntries, recordedEntriesForMonth, isRecordedCard, isRecordedInvoice, weslySimpleExpenseTotal, bindInvoiceOwner, reconcileDerivedSummaries } from "@/lib/financeSafety";
 import FinanceMascot from "@/components/FinanceMascot";
 import AppUpdateSettings from "@/components/AppUpdateSettings";
 import PasskeySettings from "@/components/PasskeySettings";
@@ -875,9 +875,9 @@ export default function Home() {
   const visibleWeslyInvoiceCycles = useMemo(() => [{month: currentMonth, entries: period.profileInvoices.map(entry => ({...entry, sourceMonth: currentMonth}))}], [period, currentMonth]);
   const generalInvoiceEntries = useMemo(() => period.invoices.map(entry => ({...entry, sourceMonth: currentMonth})), [period, currentMonth]);
   const selectedExpenses = period.expenses;
-  // Only the DESPESAS metric uses Wesly’s own invoice entries. All other formulas retain their original inputs.
+  // Wesly's DESPESAS metric shows only simple expenses; card purchases have their own metric. All other formulas retain their original inputs.
   const dashboardExpenses = normalizedLabel(selectedPerson) === "WESLY"
-    ? weslyInvoiceExpenseTotal(entries, archivedData, currentMonth, currentMonth, userIdRef.current)
+    ? weslySimpleExpenseTotal(entries, archivedData, currentMonth, currentMonth, userIdRef.current)
     : selectedExpenses;
   const selectedCard = period.card;
   const generalInvoiceTotal = period.generalInvoiceTotal;
