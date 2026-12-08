@@ -24,6 +24,8 @@ jobs:
       - run: corepack enable && pnpm install --frozen-lockfile
       - run: pnpm run test:finance
       - run: node --test tests/android-security.test.mjs
+      - run: node --experimental-strip-types --test tests/protected-storage.test.ts
+      - run: pnpm audit --audit-level high
       - run: pnpm run check
       - name: Build original Financas Premium interface
         env:
@@ -131,7 +133,7 @@ jobs:
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: Financas-Premium-1.23-signed
+          name: Financas-Premium-1.24-signed
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Publish signed update

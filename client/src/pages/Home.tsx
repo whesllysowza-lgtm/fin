@@ -1,3 +1,4 @@
+import { financeStorage } from "@/lib/nativeFinanceStorage";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline, clearOfflineSession } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -58,13 +59,13 @@ function saveLocalJsonBackup(userId: string, snapshot: AppSnapshot) {
     const key = localBackupKey(userId);
     let previous: Array<{ savedAt: string; snapshot: AppSnapshot }> = [];
     try {
-      const stored = JSON.parse(localStorage.getItem(key) || "[]");
+      const stored = JSON.parse(financeStorage.getItem(key) || "[]");
       if (Array.isArray(stored)) previous = stored;
     } catch {
       previous = [];
     }
     const next = [{ savedAt: new Date().toISOString(), snapshot }, ...previous].slice(0, 12);
-    localStorage.setItem(key, JSON.stringify(next));
+    financeStorage.setItem(key, JSON.stringify(next));
   } catch (error) {
     console.warn("[Backup local] Não foi possível salvar o JSON:", error);
   }
@@ -174,7 +175,7 @@ const defaultIndicatorSettings: Record<string, IndicatorSettings> = {
 };
 function readIndicatorSettings(): Record<string, IndicatorSettings> {
   try {
-    const stored = JSON.parse(localStorage.getItem("wesly-indicator-settings") || "null");
+    const stored = JSON.parse(financeStorage.getItem("wesly-indicator-settings") || "null");
     return stored && typeof stored === "object" ? { ...defaultIndicatorSettings, ...stored } : defaultIndicatorSettings;
   } catch {
     return defaultIndicatorSettings;
@@ -316,7 +317,7 @@ function hslToHex(h: number, s: number, l: number) {
 
 function readLegacyState(): Record<string, unknown> | null {
   const readText = (key: string) => {
-    try { return localStorage.getItem(key); } catch { return null; }
+    try { return financeStorage.getItem(key); } catch { return null; }
   };
   const readJson = (key: string) => {
     try { return JSON.parse(readText(key) || "null"); } catch { return null; }
@@ -434,14 +435,14 @@ function monthEndReminderKey(userId: string, month: string) { return `finance-mo
 async function showMonthEndReminder(userId: string, month: string) {
   if (!("Notification" in window) || Notification.permission !== "granted") return;
   const key = monthEndReminderKey(userId, month);
-  if (localStorage.getItem(key) === "sent") return;
+  if (financeStorage.getItem(key) === "sent") return;
   const title = "Lembrete de pagamento";
   const options: NotificationOptions = { body: `Confira e marque as contas pagas de ${month}.`, icon: "/icons/finance-wallet-192.png", badge: "/icons/finance-wallet-192.png", tag: `finance-month-end-${month}` };
   try {
     const registration = await navigator.serviceWorker?.ready;
     if (registration?.showNotification) await registration.showNotification(title, options);
     else new Notification(title, options);
-    localStorage.setItem(key, "sent");
+    financeStorage.setItem(key, "sent");
   } catch (error) {
     console.warn("[Notificação] Não foi possível mostrar o lembrete:", error);
   }
@@ -504,7 +505,7 @@ function mergeSnapshotWithFallback(fallback: Record<string, unknown>, recent: Re
 }
 function readNewestLocalJsonBackup(userId: string): { snapshot: Record<string, unknown>; savedAt: number } | null {
   try {
-    const backups = JSON.parse(localStorage.getItem(localBackupKey(userId)) || "[]") as Array<{ savedAt?: string; snapshot?: unknown }>;
+    const backups = JSON.parse(financeStorage.getItem(localBackupKey(userId)) || "[]") as Array<{ savedAt?: string; snapshot?: unknown }>;
     if (!Array.isArray(backups)) return null;
     const candidates = backups
       .filter((item) => isSnapshotRecord(item?.snapshot))
@@ -530,8 +531,8 @@ export default function Home() {
   const [settingsTab,setSettingsTab]=useState("Aparência");
   const [notificationReliability,setNotificationReliability]=useState<{exact:boolean;unrestricted:boolean;granted:boolean}|null>(null);
   useEffect(()=>{if(!Capacitor.isNativePlatform())return;const refresh=()=>{if(document.visibilityState==="visible")void NativeReminder.reliability().then(setNotificationReliability).catch(()=>{});};refresh();document.addEventListener("visibilitychange",refresh);return()=>document.removeEventListener("visibilitychange",refresh);},[]);
-  const [cardClosing,setCardClosing]=useState(()=>Number(localStorage.getItem("finance-notify-closing")||0));
-  const [cardDue,setCardDue]=useState(()=>Number(localStorage.getItem("finance-notify-due")||0));
+  const [cardClosing,setCardClosing]=useState(()=>Number(financeStorage.getItem("finance-notify-closing")||0));
+  const [cardDue,setCardDue]=useState(()=>Number(financeStorage.getItem("finance-notify-due")||0));
   const [customGradient,setCustomGradient]=useState(false);
   const {mode,setMode}=useTheme();
   useEffect(()=>{if(!menuOpen)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setMenuOpen(false)};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close)},[menuOpen]);
@@ -576,7 +577,7 @@ export default function Home() {
   const [legacyRecoveryError, setLegacyRecoveryError] = useState("");
   const [syncConflict, setSyncConflict] = useState<PendingSyncConflict | null>(null);
   const [mascotActive,setMascotActive]=useState(false);
-  const [showMascot, setShowMascot] = useState(() => { try { return localStorage.getItem("finance-mascot-visible") !== "false"; } catch { return true; } });
+  const [showMascot, setShowMascot] = useState(() => { try { return financeStorage.getItem("finance-mascot-visible") !== "false"; } catch { return true; } });
   const [canUndo, setCanUndo] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const writeInFlightRef = useRef(false);
@@ -599,7 +600,7 @@ export default function Home() {
     const saveBeforeLeaving = () => {
       const userId = userIdRef.current;
       const snapshot = latestSnapshotRef.current;
-      if (userId && snapshot && localDirtyRef.current && !pendingSyncConflictRef.current) { try { writeVerified(localStorage,`finance-state-draft:${userId}`,snapshot); localStorage.setItem(localDraftSavedAtKey(userId),String(Date.now())); } catch { console.warn("Não foi possível persistir o rascunho ao fechar."); } saveLocalJsonBackup(userId,snapshot); }
+      if (userId && snapshot && localDirtyRef.current && !pendingSyncConflictRef.current) { try { writeVerified(financeStorage,`finance-state-draft:${userId}`,snapshot); financeStorage.setItem(localDraftSavedAtKey(userId),String(Date.now())); } catch { console.warn("Não foi possível persistir o rascunho ao fechar."); } saveLocalJsonBackup(userId,snapshot); }
     };
     const onVisibilityChange = () => { if (document.visibilityState === "hidden") saveBeforeLeaving(); };
     window.addEventListener("pagehide", saveBeforeLeaving);
@@ -631,7 +632,7 @@ export default function Home() {
     let active = true;
     const loadCloudState = async () => {
       let localIdentity = Capacitor.isNativePlatform() ? offlineUser() : null;
-      if(localIdentity && navigator.onLine){const uid=localIdentity.id;const candidates=[readDraft<Record<string,unknown>>(localStorage,`finance-state-draft:${uid}`),readDraft<Record<string,unknown>>(localStorage,offlineCacheKey(uid)),readDraft<Record<string,unknown>>(localStorage,localBackupResolvedKey(uid)),readNewestLocalJsonBackup(uid)?.snapshot];if(!candidates.some(v=>v&&isSnapshotComplete(v))){try{await restoreOnline(supabase.auth);localIdentity=null;}catch{}}}
+      if(localIdentity && navigator.onLine){const uid=localIdentity.id;const candidates=[readDraft<Record<string,unknown>>(financeStorage,`finance-state-draft:${uid}`),readDraft<Record<string,unknown>>(financeStorage,offlineCacheKey(uid)),readDraft<Record<string,unknown>>(financeStorage,localBackupResolvedKey(uid)),readNewestLocalJsonBackup(uid)?.snapshot];if(!candidates.some(v=>v&&isSnapshotComplete(v))){try{await restoreOnline(supabase.auth);localIdentity=null;}catch{}}}
       const { data: userData, error: userError } = localIdentity ? {data:{user:null},error:null} : await supabase.auth.getUser();
       const user = localIdentity || userData.user;
       if (userError || !user) {
@@ -646,9 +647,9 @@ export default function Home() {
       if (data && data.user_id !== user.id) { setCloudLoadError("Não foi possível confirmar a titularidade dos dados."); setCloudLoaded(true); return; }
       if (error) {
         const localDraftKey = `finance-state-draft:${user.id}`;
-        const draft=readDraft<Record<string,unknown>>(localStorage,localDraftKey);
-        const cache=readDraft<Record<string,unknown>>(localStorage,offlineCacheKey(user.id));
-        const resolved=readDraft<Record<string,unknown>>(localStorage,localBackupResolvedKey(user.id));
+        const draft=readDraft<Record<string,unknown>>(financeStorage,localDraftKey);
+        const cache=readDraft<Record<string,unknown>>(financeStorage,offlineCacheKey(user.id));
+        const resolved=readDraft<Record<string,unknown>>(financeStorage,localBackupResolvedKey(user.id));
         const backup=readNewestLocalJsonBackup(user.id)?.snapshot || null;
         const recovery=chooseOfflineSnapshot(draft,cache,resolved,backup,isSnapshotComplete);
         if(!recovery){
@@ -658,11 +659,11 @@ export default function Home() {
         const migration=migrateLegacyWeslyFaturaEntries(recovery.snapshot);
         const payload=migration.payload as Record<string,unknown>;
         // Historical backups without a verified revision must never overwrite cloud data automatically.
-        lastCloudUpdatedAtRef.current=recovery.source==="backup"||recovery.source==="resolved"?null:readDraft<string>(localStorage,offlineBaseKey(user.id));
+        lastCloudUpdatedAtRef.current=recovery.source==="backup"||recovery.source==="resolved"?null:readDraft<string>(financeStorage,offlineBaseKey(user.id));
         const pending=recovery.source==="draft"||recovery.source==="backup"||migration.changed;
         localDirtyRef.current=pending;setPendingLocal(pending);
         hydratingRef.current=true;skipNextPersistRef.current=false;
-        if(pending){try{writeVerified(localStorage,localDraftKey,payload);localStorage.setItem(localDraftSavedAtKey(user.id),String(Date.now()));}catch{setCloudLoadError("Falha ao proteger os registros locais. Não limpe os dados do aplicativo.");setCloudLoaded(true);return;}}
+        if(pending){try{writeVerified(financeStorage,localDraftKey,payload);financeStorage.setItem(localDraftSavedAtKey(user.id),String(Date.now()));}catch{setCloudLoadError("Falha ao proteger os registros locais. Não limpe os dados do aplicativo.");setCloudLoaded(true);return;}}
         applyPayloadToState(payload);setCloudLoadError("");setCloudLoaded(true);
         notify("Painel carregado do aparelho.");
         return;
@@ -671,7 +672,7 @@ export default function Home() {
       lastCloudUpdatedAtRef.current = loadedUpdatedAt;
       const localDraftKey = `finance-state-draft:${user.id}`;
       let localDraft: Record<string, unknown> | null = null;
-      try { localDraft = JSON.parse(localStorage.getItem(localDraftKey) || "null") as Record<string, unknown> | null; } catch { localDraft = null; }
+      try { localDraft = JSON.parse(financeStorage.getItem(localDraftKey) || "null") as Record<string, unknown> | null; } catch { localDraft = null; }
       if (!isSnapshotRecord(localDraft)) localDraft = null;
       const rawCloudState = data?.payload;
       const cloudState = rawCloudState && typeof rawCloudState === "object" && !Array.isArray(rawCloudState) && Object.keys(rawCloudState).length > 0
@@ -681,19 +682,19 @@ export default function Home() {
       const cloudStateNormalized = cloudState ? migrateLegacyWeslyFaturaEntries(cloudState).payload : null;
       const localDraftMatchesCloud = Boolean(localDraft && cloudStateNormalized && sameSnapshot(localDraftNormalized, cloudStateNormalized));
       if (localDraftMatchesCloud) {
-        localStorage.removeItem(localDraftKey);
-        localStorage.removeItem(localDraftSavedAtKey(user.id));
+        financeStorage.removeItem(localDraftKey);
+        financeStorage.removeItem(localDraftSavedAtKey(user.id));
         localDraft = null;
       }
       let recoveredFromBackup = false;
-      const backupResolutionMatchesCloud = Boolean(cloudStateNormalized && localStorage.getItem(localBackupResolvedKey(user.id)) === stableStringify(cloudStateNormalized));
+      const backupResolutionMatchesCloud = Boolean(cloudStateNormalized && financeStorage.getItem(localBackupResolvedKey(user.id)) === stableStringify(cloudStateNormalized));
       const localBackup = !backupResolutionMatchesCloud ? readNewestLocalJsonBackup(user.id) : null;
-      const draftSavedAt = Number(localStorage.getItem(localDraftSavedAtKey(user.id)) || 0);
+      const draftSavedAt = Number(financeStorage.getItem(localDraftSavedAtKey(user.id)) || 0);
       // Backups automáticos são cópias históricas, não rascunhos pendentes.
       // Uma cópia já sincronizada ou com diferenças apenas de visualização não
       // deve interromper a abertura. Rascunhos e diferenças financeiras continuam protegidos.
       const backupNormalized = localBackup ? migrateLegacyWeslyFaturaEntries(localBackup.snapshot).payload as Record<string, unknown> : null;
-      const backupWasAcknowledged = Boolean(backupNormalized && localStorage.getItem(localBackupResolvedKey(user.id)) === stableStringify(backupNormalized));
+      const backupWasAcknowledged = Boolean(backupNormalized && financeStorage.getItem(localBackupResolvedKey(user.id)) === stableStringify(backupNormalized));
       const backupDiffersFromCloud = Boolean(backupNormalized && cloudStateNormalized && !backupWasAcknowledged && !sameFinancialSnapshot(backupNormalized, cloudStateNormalized as Record<string, unknown>));
       const legacyStateWithoutCloud = !cloudState && !localDraft ? readLegacyState() : null;
       if (legacyStateWithoutCloud && !hasRecoverableSnapshotData(localBackup?.snapshot || null)) {
@@ -704,22 +705,22 @@ export default function Home() {
       if (localBackup && !localDraft && (!cloudState || backupDiffersFromCloud)) {
         localDraft = localBackup.snapshot;
         recoveredFromBackup = true;
-        localStorage.setItem(localDraftKey, JSON.stringify(localDraft));
-        localStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
+        financeStorage.setItem(localDraftKey, JSON.stringify(localDraft));
+        financeStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
       } else if (localBackup && localDraft && (!cloudState || backupDiffersFromCloud)) {
         const backupIsNewer = localBackup.savedAt > draftSavedAt;
         if (!isSnapshotComplete(localDraft)) {
           saveLocalJsonBackup(user.id, localDraft as unknown as AppSnapshot);
           localDraft = isSnapshotComplete(localBackup.snapshot) && backupIsNewer ? localBackup.snapshot : mergeSnapshotWithFallback(localBackup.snapshot, localDraft);
           recoveredFromBackup = true;
-          localStorage.setItem(localDraftKey, JSON.stringify(localDraft));
-          localStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
+          financeStorage.setItem(localDraftKey, JSON.stringify(localDraft));
+          financeStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
         } else if (isSnapshotComplete(localBackup.snapshot) && backupIsNewer && !sameSnapshot(localBackup.snapshot, localDraft)) {
           saveLocalJsonBackup(user.id, localDraft as unknown as AppSnapshot);
           localDraft = localBackup.snapshot;
           recoveredFromBackup = true;
-          localStorage.setItem(localDraftKey, JSON.stringify(localDraft));
-          localStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
+          financeStorage.setItem(localDraftKey, JSON.stringify(localDraft));
+          financeStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
         }
       }
       if (!cloudState && !localDraft) {
@@ -731,19 +732,19 @@ export default function Home() {
         }
       }
       if (localDraft && cloudStateNormalized && sameSnapshot(migrateLegacyWeslyFaturaEntries(localDraft).payload, cloudStateNormalized)) {
-        localStorage.removeItem(localDraftKey);
-        localStorage.removeItem(localDraftSavedAtKey(user.id));
+        financeStorage.removeItem(localDraftKey);
+        financeStorage.removeItem(localDraftSavedAtKey(user.id));
         localDraft = null;
         recoveredFromBackup = false;
       }
-      const baseMatches = Boolean(localDraft && loadedUpdatedAt && readDraft<string>(localStorage,offlineBaseKey(user.id))===loadedUpdatedAt);
+      const baseMatches = Boolean(localDraft && loadedUpdatedAt && readDraft<string>(financeStorage,offlineBaseKey(user.id))===loadedUpdatedAt);
       const hasSyncConflict = Boolean(localDraft && cloudState && !baseMatches && !sameSnapshot(migrateLegacyWeslyFaturaEntries(localDraft).payload, cloudStateNormalized));
-      if(cloudStateNormalized && !hasSyncConflict){try{writeVerified(localStorage,offlineCacheKey(user.id),cloudStateNormalized);writeVerified(localStorage,offlineBaseKey(user.id),loadedUpdatedAt);saveLocalJsonBackup(user.id,cloudStateNormalized as AppSnapshot);}catch{notify("Não foi possível preparar o armazenamento offline.");}}
+      if(cloudStateNormalized && !hasSyncConflict){try{writeVerified(financeStorage,offlineCacheKey(user.id),cloudStateNormalized);writeVerified(financeStorage,offlineBaseKey(user.id),loadedUpdatedAt);saveLocalJsonBackup(user.id,cloudStateNormalized as AppSnapshot);}catch{notify("Não foi possível preparar o armazenamento offline.");}}
       if(baseMatches){localDirtyRef.current=true;setPendingLocal(true);}
-      if (!hasSyncConflict && cloudStateNormalized) localStorage.setItem(localBackupResolvedKey(user.id), stableStringify(cloudStateNormalized));
+      if (!hasSyncConflict && cloudStateNormalized) financeStorage.setItem(localBackupResolvedKey(user.id), stableStringify(cloudStateNormalized));
       const sourcePayload = ((baseMatches ? localDraft : cloudState) || localDraft) as Record<string, unknown> | null;
       if (!sourcePayload) {
-        if(Capacitor.isNativePlatform() && !data){try{const initial=latestSnapshotRef.current;if(initial){writeVerified(localStorage,offlineCacheKey(user.id),initial);writeVerified(localStorage,offlineBaseKey(user.id),null);}}catch{notify("Não foi possível preparar o armazenamento offline.");}}
+        if(Capacitor.isNativePlatform() && !data){try{const initial=latestSnapshotRef.current;if(initial){writeVerified(financeStorage,offlineCacheKey(user.id),initial);writeVerified(financeStorage,offlineBaseKey(user.id),null);}}catch{notify("Não foi possível preparar o armazenamento offline.");}}
         setCloudLoaded(true);
         return;
       }
@@ -758,10 +759,10 @@ export default function Home() {
       hydratingRef.current = !(!hasSyncConflict && (!cloudState || baseMatches || migration.changed));
       skipNextPersistRef.current = false;
       applyPayloadToState(cloudPayload);
-      const localBold = localStorage.getItem(`finance-bold:${user.id}`);
+      const localBold = financeStorage.getItem(`finance-bold:${user.id}`);
       if (localBold !== null) setBoldText(localBold === "true");
       const savedIcon = cloudPayload.appIcon;
-      if (typeof savedIcon === "string" && appIconOptions.some((option) => option.id === savedIcon)) localStorage.setItem(`finance-app-icon:${user.id}`, savedIcon);
+      if (typeof savedIcon === "string" && appIconOptions.some((option) => option.id === savedIcon)) financeStorage.setItem(`finance-app-icon:${user.id}`, savedIcon);
       setCloudLoaded(true);
     };
     void loadCloudState().catch(()=>{if(active){setCloudLoadError("Não foi possível abrir os dados protegidos. Tente novamente sem limpar o armazenamento.");setCloudLoaded(true);}});
@@ -795,7 +796,7 @@ export default function Home() {
     const localDraftKey = `finance-state-draft:${userId}`;
     // Grava imediatamente um rascunho e uma cópia versionada antes de tocar no Supabase.
     localDirtyRef.current = true;
-    try { writeVerified(localStorage,localDraftKey,payload); localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now())); } catch { notify("Falha no armazenamento local. Não feche o aplicativo; tente sincronizar."); return; }
+    try { writeVerified(financeStorage,localDraftKey,payload); financeStorage.setItem(localDraftSavedAtKey(userId), String(Date.now())); } catch { notify("Falha no armazenamento local. Não feche o aplicativo; tente sincronizar."); return; }
     saveLocalJsonBackup(userId, payload);
     setPendingLocal(true);
     if(!navigator.onLine){notify("Salvo no aparelho. Aguardando internet.");return;}
@@ -840,8 +841,8 @@ export default function Home() {
         return;
       }
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
-      try { localStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
-      writeVerified(localStorage,offlineCacheKey(user.id),payload);writeVerified(localStorage,offlineBaseKey(user.id),saveResult.updatedAt);
+      try { financeStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
+      writeVerified(financeStorage,offlineCacheKey(user.id),payload);writeVerified(financeStorage,offlineBaseKey(user.id),saveResult.updatedAt);
       const monthlyError = await saveMonthlySnapshots(user.id, payload, saveResult.updatedAt);
       if (monthlyError) {
         console.warn("[Supabase] Estado principal salvo, mas o snapshot mensal falhou:", monthlyError.message);
@@ -850,13 +851,13 @@ export default function Home() {
       }
       if (sameSnapshot(latestSnapshotRef.current, payload)) {
         localDirtyRef.current = false;
-        localStorage.removeItem(localDraftKey);
-        localStorage.removeItem(localDraftSavedAtKey(userId));
+        financeStorage.removeItem(localDraftKey);
+        financeStorage.removeItem(localDraftSavedAtKey(userId));
       } else {
         localDirtyRef.current = true;
       }
       if (legacyImportPendingRef.current) {
-        legacyStorageKeys.forEach((key) => localStorage.removeItem(key));
+        legacyStorageKeys.forEach((key) => financeStorage.removeItem(key));
         legacyImportPendingRef.current = false;
       }
       if(!localDirtyRef.current)setPendingLocal(false);
@@ -919,8 +920,8 @@ export default function Home() {
     localDirtyRef.current = true;
     const userId = userIdRef.current;
     if (userId) {
-      localStorage.setItem(`finance-state-draft:${userId}`, JSON.stringify(localPayload));
-      localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
+      financeStorage.setItem(`finance-state-draft:${userId}`, JSON.stringify(localPayload));
+      financeStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
       saveLocalJsonBackup(userId, localPayload as unknown as AppSnapshot);
     }
     notify("Detectamos duas versões diferentes. Sua cópia local foi preservada; escolha qual manter.");
@@ -940,8 +941,8 @@ export default function Home() {
     if (remotePayload && sameSnapshot(remotePayload, currentLocalPayload)) {
       lastCloudUpdatedAtRef.current = remoteUpdatedAt;
       localDirtyRef.current = false;
-      localStorage.removeItem(`finance-state-draft:${userId}`);
-      localStorage.removeItem(localDraftSavedAtKey(userId));
+      financeStorage.removeItem(`finance-state-draft:${userId}`);
+      financeStorage.removeItem(localDraftSavedAtKey(userId));
       if (pendingSyncConflictRef.current) {
         pendingSyncConflictRef.current = null;
         setSyncConflict(null);
@@ -972,8 +973,8 @@ export default function Home() {
       if (currentSnapshot && sameSnapshot(currentSnapshot, remoteState)) {
         lastCloudUpdatedAtRef.current = remoteUpdatedAt;
         localDirtyRef.current = false;
-        localStorage.removeItem(localDraftKey);
-        localStorage.removeItem(localDraftSavedAtKey(userId));
+        financeStorage.removeItem(localDraftKey);
+        financeStorage.removeItem(localDraftSavedAtKey(userId));
         if (pendingSyncConflictRef.current) {
           pendingSyncConflictRef.current = null;
           setSyncConflict(null);
@@ -989,8 +990,8 @@ export default function Home() {
         queueSyncConflict({ localPayload: localConflictPayload, remotePayload: remoteState, remoteUpdatedAt });
         return;
       }
-      localStorage.removeItem(localDraftKey);
-      localStorage.removeItem(localDraftSavedAtKey(userId));
+      financeStorage.removeItem(localDraftKey);
+      financeStorage.removeItem(localDraftSavedAtKey(userId));
 
       const migration = migrateLegacyWeslyFaturaEntries(remoteState);
       let appliedPayload = (migration.payload || remoteState) as Record<string, unknown>;
@@ -1006,7 +1007,7 @@ export default function Home() {
         }
       }
       lastCloudUpdatedAtRef.current = remoteUpdatedAt;
-      try{writeVerified(localStorage,offlineCacheKey(userId),appliedPayload);writeVerified(localStorage,offlineBaseKey(userId),remoteUpdatedAt);}catch{}
+      try{writeVerified(financeStorage,offlineCacheKey(userId),appliedPayload);writeVerified(financeStorage,offlineBaseKey(userId),remoteUpdatedAt);}catch{}
       if (sameSnapshot(latestSnapshotRef.current, appliedPayload)) return;
 
       localDirtyRef.current = false;
@@ -1059,8 +1060,8 @@ export default function Home() {
     const localDraftKey = `finance-state-draft:${userId}`;
     localDirtyRef.current = true;
     try {
-      writeVerified(localStorage,localDraftKey,payload);
-      localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
+      writeVerified(financeStorage,localDraftKey,payload);
+      financeStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
       notify("Sincronizando com o Supabase...");
       await restoreOnline(supabase.auth);
       const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -1087,14 +1088,14 @@ export default function Home() {
         return;
       }
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
-      try { localStorage.setItem(localBackupResolvedKey(userId), stableStringify(payload)); } catch {}
-      writeVerified(localStorage,offlineCacheKey(userId),payload);writeVerified(localStorage,offlineBaseKey(userId),saveResult.updatedAt);
+      try { financeStorage.setItem(localBackupResolvedKey(userId), stableStringify(payload)); } catch {}
+      writeVerified(financeStorage,offlineCacheKey(userId),payload);writeVerified(financeStorage,offlineBaseKey(userId),saveResult.updatedAt);
       const monthlyError = await saveMonthlySnapshots(userId, payload, saveResult.updatedAt);
       if (monthlyError) throw monthlyError;
       if (sameSnapshot(latestSnapshotRef.current, payload)) {
         localDirtyRef.current = false;
-        localStorage.removeItem(localDraftKey);
-        localStorage.removeItem(localDraftSavedAtKey(userId));
+        financeStorage.removeItem(localDraftKey);
+        financeStorage.removeItem(localDraftSavedAtKey(userId));
         setPendingLocal(false);
         notify("Sincronização concluída no Supabase.");
       } else {
@@ -1102,7 +1103,7 @@ export default function Home() {
         notify("Uma edição mais recente continua salva no aparelho.");
       }
       if (legacyImportPendingRef.current && sameSnapshot(latestSnapshotRef.current, payload)) {
-        legacyStorageKeys.forEach((key) => localStorage.removeItem(key));
+        legacyStorageKeys.forEach((key) => financeStorage.removeItem(key));
         legacyImportPendingRef.current = false;
       }
     } catch (error) {
@@ -1225,7 +1226,7 @@ export default function Home() {
     notify(`Salário de ${currentMonth} atualizado. Salvando...`);
   };
 
-  useEffect(() => { try { localStorage.setItem("finance-mascot-visible", String(showMascot)); } catch {} }, [showMascot]);
+  useEffect(() => { try { financeStorage.setItem("finance-mascot-visible", String(showMascot)); } catch {} }, [showMascot]);
   useEffect(()=>{if(!cloudLoaded||tab!=="PAINEL"||!showMascot){setMascotActive(false);return;}setMascotActive(true);const t=window.setTimeout(()=>setMascotActive(false),10000);return()=>window.clearTimeout(t)},[cloudLoaded,tab,showMascot,selectedExpenses]);
   useEffect(() => {
     if(Capacitor.isNativePlatform()){if(!cloudLoaded||cloudLoadError)return;const [hour,minute]=reminderTime.split(":").map(Number);void NativeReminder.configure({enabled:reminderEnabled,day:reminderDay,hour,minute}).catch(()=>notify("Não foi possível configurar o lembrete."));return;}
@@ -1311,13 +1312,13 @@ export default function Home() {
   const toggleBoldText = () => setBoldText((current) => {
     const next = !current;
     const userId = userIdRef.current;
-    if (userId) localStorage.setItem(`finance-bold:${userId}`, String(next));
+    if (userId) financeStorage.setItem(`finance-bold:${userId}`, String(next));
     return next;
   });
   const chooseAppIcon = (next: AppIcon) => {
     setAppIcon(next);
     const userId = userIdRef.current;
-    if (userId) localStorage.setItem(`finance-app-icon:${userId}`, next);
+    if (userId) financeStorage.setItem(`finance-app-icon:${userId}`, next);
   };
 
   const requestNewMonth = () => setShowNewMonthConfirm(true);
@@ -1384,9 +1385,9 @@ export default function Home() {
         if(uid && status.userId===uid && snapshot){
           // The existing biometric vault was already authenticated. Local locking must not require a network session.
           const conflict=pendingSyncConflictRef.current;
-          if(conflict)writeVerified(localStorage,`finance-state-draft:${uid}`,conflict.localPayload);
-          else if(localDirtyRef.current || persistTimerRef.current || writeInFlightRef.current)writeVerified(localStorage,`finance-state-draft:${uid}`,snapshot);
-          else writeVerified(localStorage,offlineCacheKey(uid),snapshot);
+          if(conflict)writeVerified(financeStorage,`finance-state-draft:${uid}`,conflict.localPayload);
+          else if(localDirtyRef.current || persistTimerRef.current || writeInFlightRef.current)writeVerified(financeStorage,`finance-state-draft:${uid}`,snapshot);
+          else writeVerified(financeStorage,offlineCacheKey(uid),snapshot);
           if(persistTimerRef.current){window.clearTimeout(persistTimerRef.current);persistTimerRef.current=null;}
           setVaultUser("");
           window.location.reload();
@@ -1406,7 +1407,7 @@ export default function Home() {
       const payload: AppSnapshot = { boldText, appIcon, people, origins, expenses, hiddenExpensesByMonth, paidExpenses, entries, archivedMonths, archivedData, summaries, indicatorSettings, palette, currentMonth, alertEmail, selectedPerson, reminderEnabled, reminderTime, reminderDay, billingCycleMigrationVersion: WESLY_FATURA_MIGRATION_VERSION };
       const localDraftKey = `finance-state-draft:${userId}`;
       localDirtyRef.current = true;
-      localStorage.setItem(localDraftKey, JSON.stringify(payload));
+      financeStorage.setItem(localDraftKey, JSON.stringify(payload));
       const { data: { user } } = await supabase.auth.getUser();
       if (user?.id === userId) {
         const { data: remoteState, error: remoteReadError } = await supabase.from("finance_state").select("payload, updated_at").eq("user_id", userId).maybeSingle();
@@ -1437,11 +1438,11 @@ export default function Home() {
         lastCloudUpdatedAtRef.current = saveResult.updatedAt;
         const archiveError = await saveMonthlySnapshots(userId, payload, saveResult.updatedAt);
         if (archiveError) { notify("Dados principais salvos; cópia mensal pendente. Tente sair novamente."); return; }
-      try { localStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
+      try { financeStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
         if (sameSnapshot(latestSnapshotRef.current, payload)) {
           localDirtyRef.current = false;
-          localStorage.removeItem(localDraftKey);
-          localStorage.removeItem(localDraftSavedAtKey(userId));
+          financeStorage.removeItem(localDraftKey);
+          financeStorage.removeItem(localDraftSavedAtKey(userId));
         } else {
           localDirtyRef.current = true;
         }
@@ -1516,9 +1517,9 @@ export default function Home() {
     hydratingRef.current = false;
     const userId = userIdRef.current;
     if (userId) {
-      localStorage.removeItem(`finance-state-draft:${userId}`);
-      localStorage.removeItem(localDraftSavedAtKey(userId));
-      localStorage.setItem(localBackupResolvedKey(userId), stableStringify(remoteSnapshot));
+      financeStorage.removeItem(`finance-state-draft:${userId}`);
+      financeStorage.removeItem(localDraftSavedAtKey(userId));
+      financeStorage.setItem(localBackupResolvedKey(userId), stableStringify(remoteSnapshot));
       saveLocalJsonBackup(userId, remoteSnapshot as unknown as AppSnapshot);
     }
     lastSnapshotRef.current = remoteSnapshot as unknown as AppSnapshot;
@@ -1540,9 +1541,9 @@ export default function Home() {
     try {
       const next = moveMonth(snapshot, targetMonth);
       next.summaries = {...next.summaries,[targetMonth]:next.summaries[targetMonth] || emptyMonthlySummary()};
-      writeVerified(localStorage,`finance-month-checkpoint:${userId}:${snapshot.currentMonth}`,snapshot);
-      writeVerified(localStorage,`finance-state-draft:${userId}`,next);
-      localStorage.setItem(localDraftSavedAtKey(userId),String(Date.now()));
+      writeVerified(financeStorage,`finance-month-checkpoint:${userId}:${snapshot.currentMonth}`,snapshot);
+      writeVerified(financeStorage,`finance-state-draft:${userId}`,next);
+      financeStorage.setItem(localDraftSavedAtKey(userId),String(Date.now()));
       localDirtyRef.current=true;
       setPendingLocal(true);
       latestSnapshotRef.current=next;
@@ -1578,9 +1579,9 @@ export default function Home() {
       let summaries = recalculateMonth(month, month === next.currentMonth ? next.entries : (next.archivedData[month] || []), snapshot.summaries);
       if (destination !== month && updated) summaries = recalculateMonth(destination, destination === next.currentMonth ? next.entries : (next.archivedData[destination] || []), summaries);
       next.summaries = summaries;
-      writeVerified(localStorage, `finance-edit-checkpoint:${uid}`, snapshot);
-      writeVerified(localStorage, `finance-state-draft:${uid}`, next);
-      localStorage.setItem(localDraftSavedAtKey(uid), String(Date.now()));
+      writeVerified(financeStorage, `finance-edit-checkpoint:${uid}`, snapshot);
+      writeVerified(financeStorage, `finance-state-draft:${uid}`, next);
+      financeStorage.setItem(localDraftSavedAtKey(uid), String(Date.now()));
       localDirtyRef.current = true;
       setPendingLocal(true);
       latestSnapshotRef.current = next;
@@ -1634,7 +1635,7 @@ export default function Home() {
     const nextMonthRows = [newEntry, ...snapshot.entries];
     const draft:AppSnapshot={...snapshot,entries:entryMonth===currentMonth?nextMonthRows:snapshot.entries,archivedData:entryMonth===currentMonth?snapshot.archivedData:{...snapshot.archivedData,[entryMonth]:nextMonthRows},archivedMonths:entryMonth===currentMonth?snapshot.archivedMonths:Array.from(new Set([entryMonth,...snapshot.archivedMonths])),summaries:recalculateMonth(entryMonth,nextMonthRows,snapshot.summaries)};
     if(usesBillingCycle){draft.selectedPerson=person;const k=paidExpenseKey(entryMonth,"FATURA");if(typeof draft.paidExpenses[k]!=="boolean")draft.paidExpenses={...draft.paidExpenses,[k]:false};}
-    try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Falha ao salvar no aparelho. Registro não efetuado.");return;}
+    try{writeVerified(financeStorage,`finance-state-draft:${uid}`,draft);financeStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Falha ao salvar no aparelho. Registro não efetuado.");return;}
     if (entryMonth === currentMonth) setEntries(nextMonthRows);
     else {
       setArchivedData((current) => ({ ...current, [entryMonth]: nextMonthRows }));
@@ -1699,7 +1700,7 @@ export default function Home() {
       </main>
       {tab === "PAINEL" && isSalaryPerson && <FinanceMascot leftover={leftover} activityKey={selectedExpenses} visible={showMascot && mascotActive} />}
       {showSalaryEditor && <div className="salary-editor-backdrop" role="presentation" onClick={() => setShowSalaryEditor(false)}><div className="salary-editor-modal" role="dialog" aria-modal="true" aria-labelledby="salary-editor-title" onClick={(event) => event.stopPropagation()}><span className="modal-kicker">EDITAR SALÁRIO</span><h2 id="salary-editor-title">Salário de {currentMonth}</h2><p>Altere o valor deste mês. O salário ficará salvo no histórico mensal do Supabase.</p><label className="field-label">VALOR DO SALÁRIO<input className="sheet-input" inputMode="decimal" autoFocus value={salaryDraft} onChange={(event) => setSalaryDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") saveSalary(); }} /></label><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => setShowSalaryEditor(false)}>Cancelar</button><button type="button" className="modal-confirm" onClick={saveSalary}>Salvar salário</button></div></div></div>}
-      {showSettings && <div className="settings-backdrop" role="presentation" onClick={() => setShowSettings(false)}><div className={`settings-modal${settingsTab==="Lembretes"?" settings-reminders-modal":""}`} role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(event) => event.stopPropagation()}><div className="settings-heading"><div><h2 id="settings-title">Configurações</h2></div><button type="button" className="settings-close" onClick={() => setShowSettings(false)} aria-label="Fechar configurações"><X size={18} /></button></div><div className="premium-segments settings-segments">{["Aparência","Indicadores","Lembretes","Backup","Segurança",...(Capacitor.isNativePlatform()?["Atualização"]:[])].map(n=><button key={n} type="button" aria-pressed={settingsTab===n} onClick={()=>setSettingsTab(n)}>{n}</button>)}</div>{settingsTab==="Indicadores" && <><p>Usuário logado possui salário e sobra. Os demais perfis mostram apenas despesas e cartão.</p><div className="settings-list">{configurableIndicators.map(([key, label]) => <label className={`settings-row settings-row-${key}`} key={key}><span>{label}</span><input type="checkbox" checked={settingsForPerson[key]} onChange={(event) => updateIndicator(key, event.target.checked)} /><span className="toggle-track" aria-hidden="true"><span /></span></label>)}</div></>}{settingsTab==="Lembretes" && <div className="reminder-section" key="reminder-settings"><section className="reminder-group" aria-labelledby="reminder-monthly-title"><h3 id="reminder-monthly-title" className="reminder-group-title">Lembrete de contas</h3><p>Escolha o dia para receber um aviso mensal e conferir as contas pagas.</p><div className="reminder-day-row"><div className="field-label reminder-day-field"><span>DIA DO MÊS</span><EmeraldSelect className="sheet-input reminder-day-select" value={String(reminderDay)} onChange={v => setReminderDay(Number(v))} options={Array.from({ length: 31 }, (_, i) => String(i + 1))} label="Dia do mês" /></div><button type="button" className="palette-reset reminder-toggle-button" onClick={() => { void toggleReminders(); }}>{reminderEnabled ? "Desativar" : "Ativar"}</button></div>{Capacitor.isNativePlatform()&&<label className="field-label reminder-field"><span>HORÁRIO</span><input className="sheet-input" type="time" value={reminderTime} onChange={e=>setReminderTime(e.target.value)}/></label>}</section>{Capacitor.isNativePlatform()?<><section className="reminder-group" aria-labelledby="reminder-permission-title"><h3 className="reminder-group-title" id="reminder-permission-title">Notificações e permissões</h3><div className="reminder-actions"><button type="button" className="palette-reset" onClick={async()=>{try{const p=await NativeReminder.permission();if(!p.granted){notify("Permissão de notificação negada.");return;}await NativeReminder.test();notify("Notificação de teste enviada.");}catch{notify("Confira as permissões do Android.");}}}>Testar notificação</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.settings()}>Permissões do Android</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.exactSettings().catch(()=>notify("Confira Alarmes e lembretes no Android."))}>Autorizar horários exatos</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.batterySettings().catch(()=>notify("Abra as informações do aplicativo."))}>Configurar bateria</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.reliability().then(setNotificationReliability).catch(()=>notify("Não foi possível consultar permissões."))}>Conferir permissões</button></div>{notificationReliability&&<div className="reminder-status" role="status"><div><span>Notificações</span><strong data-ok={notificationReliability.granted}>{notificationReliability.granted?"Permitidas":"Bloqueadas"}</strong></div><div><span>Horários exatos</span><strong data-ok={notificationReliability.exact}>{notificationReliability.exact?"Permitidos":"Pendentes"}</strong></div><div><span>Bateria</span><strong data-ok={notificationReliability.unrestricted}>{notificationReliability.unrestricted?"Sem restrições":"Conferir restrições"}</strong></div></div>}</section><section className="reminder-group" aria-labelledby="reminder-card-title"><h3 className="reminder-group-title" id="reminder-card-title">Lembretes do cartão</h3><p>Informe o dia do mês. Use 0 para desligar o aviso.</p><div className="reminder-card-fields"><label className="field-label reminder-field"><span>FECHAMENTO</span><input className="sheet-input" type="number" min="0" max="31" value={cardClosing} onChange={e=>setCardClosing(Number(e.target.value))}/></label><label className="field-label reminder-field"><span>VENCIMENTO</span><input className="sheet-input" type="number" min="0" max="31" value={cardDue} onChange={e=>setCardDue(Number(e.target.value))}/></label></div><button type="button" className="palette-reset reminder-save-button" onClick={async()=>{try{const p=await NativeReminder.permission();if(!p.granted){notify("Permissão negada.");return;}await NativeReminder.card({closing:cardClosing,due:cardDue});localStorage.setItem("finance-notify-closing",String(cardClosing));localStorage.setItem("finance-notify-due",String(cardDue));notify("Avisos da fatura configurados.");}catch{notify("Confira os dias da fatura.");}}}>Salvar avisos da fatura</button><small className="backup-note">O fechamento usado no cálculo da fatura permanece no dia 6. Lembrete local, mesmo sem internet. O Android pode atrasar a entrega para economizar bateria.</small></section></>:<small className="backup-note">Permita notificações no navegador. O atalho PWA precisa ser aberto pelo menos uma vez.</small>}</div>}{settingsTab==="Aparência" && <div className="premium-appearance"><div className="premium-segments">{[["auto","Automático"],["light","Claro"],["dark","Escuro"]].map(([v,n])=><button type="button" key={v} aria-pressed={mode===v} onClick={()=>setMode(v as "auto"|"light"|"dark")}>{n}</button>)}</div><div className="premium-gradient-preview" style={{background:`linear-gradient(${gradientAngle}deg,${chosenColor},${endColor})`}}><strong>Prévia do tema</strong></div><div className="premium-segments"><button type="button" aria-pressed={!customGradient} onClick={()=>setCustomGradient(false)}>Temas</button><button type="button" aria-pressed={customGradient} onClick={()=>setCustomGradient(true)}>Personalizar</button></div>{!customGradient ? <div className="emerald-presets">{gradientPresets.map(([name,a,b])=><button type="button" key={name} aria-pressed={chosenColor===a&&endColor===b} onClick={()=>setPalette({...smartPalette(a),end:b,angle:135})}><i style={{background:`linear-gradient(135deg,${a},${b})`}}/>{name}</button>)}</div>:<><div className="premium-color-pair">{[["Inicial",chosenColor],["Final",endColor]].map(([label,color],i)=><label key={label} className="premium-color-control"><span>Cor {label}</span><input type="color" value={color} onChange={e=>{const v=e.target.value;setPalette(i===0?{...smartPalette(v),end:endColor,angle:gradientAngle}:{...palette,end:v,angle:gradientAngle})}}/></label>)}</div><div className="premium-segments">{[[90,"Horizontal"],[135,"Diagonal"],[180,"Vertical"]].map(([v,n])=><button type="button" key={v} aria-pressed={gradientAngle===v} onClick={()=>setPalette({...palette,angle:Number(v)})}>{n}</button>)}</div></>}<button type="button" className="palette-reset" onClick={()=>setPalette({...smartPalette("#06543d"),end:"#15966c",angle:135})}>Restaurar Esmeralda</button><label className="premium-mascot-option"><span>Exibir Mascote</span><input type="checkbox" checked={showMascot} onChange={e=>setShowMascot(e.target.checked)} /></label></div>}{settingsTab==="Segurança" && <PasskeySettings/>}{settingsTab==="Atualização" && Capacitor.isNativePlatform() && <AppUpdateSettings/>}{settingsTab==="Backup" && <><button type="button" className="palette-reset month-management-button" onClick={() => { setShowSettings(false); requestNewMonth(); }}>Começar novo mês</button><button type="button" className="palette-reset backup-export-button" onClick={downloadJsonBackup}><Download size={15} /> Baixar backup JSON</button><small className="backup-note">Um backup local também é salvo automaticamente ao fechar ou colocar o app em segundo plano.</small></>}<button type="button" className="settings-done" onClick={closeSettings}>Concluir</button></div></div>}
+      {showSettings && <div className="settings-backdrop" role="presentation" onClick={() => setShowSettings(false)}><div className={`settings-modal${settingsTab==="Lembretes"?" settings-reminders-modal":""}`} role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(event) => event.stopPropagation()}><div className="settings-heading"><div><h2 id="settings-title">Configurações</h2></div><button type="button" className="settings-close" onClick={() => setShowSettings(false)} aria-label="Fechar configurações"><X size={18} /></button></div><div className="premium-segments settings-segments">{["Aparência","Indicadores","Lembretes","Backup","Segurança",...(Capacitor.isNativePlatform()?["Atualização"]:[])].map(n=><button key={n} type="button" aria-pressed={settingsTab===n} onClick={()=>setSettingsTab(n)}>{n}</button>)}</div>{settingsTab==="Indicadores" && <><p>Usuário logado possui salário e sobra. Os demais perfis mostram apenas despesas e cartão.</p><div className="settings-list">{configurableIndicators.map(([key, label]) => <label className={`settings-row settings-row-${key}`} key={key}><span>{label}</span><input type="checkbox" checked={settingsForPerson[key]} onChange={(event) => updateIndicator(key, event.target.checked)} /><span className="toggle-track" aria-hidden="true"><span /></span></label>)}</div></>}{settingsTab==="Lembretes" && <div className="reminder-section" key="reminder-settings"><section className="reminder-group" aria-labelledby="reminder-monthly-title"><h3 id="reminder-monthly-title" className="reminder-group-title">Lembrete de contas</h3><p>Escolha o dia para receber um aviso mensal e conferir as contas pagas.</p><div className="reminder-day-row"><div className="field-label reminder-day-field"><span>DIA DO MÊS</span><EmeraldSelect className="sheet-input reminder-day-select" value={String(reminderDay)} onChange={v => setReminderDay(Number(v))} options={Array.from({ length: 31 }, (_, i) => String(i + 1))} label="Dia do mês" /></div><button type="button" className="palette-reset reminder-toggle-button" onClick={() => { void toggleReminders(); }}>{reminderEnabled ? "Desativar" : "Ativar"}</button></div>{Capacitor.isNativePlatform()&&<label className="field-label reminder-field"><span>HORÁRIO</span><input className="sheet-input" type="time" value={reminderTime} onChange={e=>setReminderTime(e.target.value)}/></label>}</section>{Capacitor.isNativePlatform()?<><section className="reminder-group" aria-labelledby="reminder-permission-title"><h3 className="reminder-group-title" id="reminder-permission-title">Notificações e permissões</h3><div className="reminder-actions"><button type="button" className="palette-reset" onClick={async()=>{try{const p=await NativeReminder.permission();if(!p.granted){notify("Permissão de notificação negada.");return;}await NativeReminder.test();notify("Notificação de teste enviada.");}catch{notify("Confira as permissões do Android.");}}}>Testar notificação</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.settings()}>Permissões do Android</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.exactSettings().catch(()=>notify("Confira Alarmes e lembretes no Android."))}>Autorizar horários exatos</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.batterySettings().catch(()=>notify("Abra as informações do aplicativo."))}>Configurar bateria</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.reliability().then(setNotificationReliability).catch(()=>notify("Não foi possível consultar permissões."))}>Conferir permissões</button></div>{notificationReliability&&<div className="reminder-status" role="status"><div><span>Notificações</span><strong data-ok={notificationReliability.granted}>{notificationReliability.granted?"Permitidas":"Bloqueadas"}</strong></div><div><span>Horários exatos</span><strong data-ok={notificationReliability.exact}>{notificationReliability.exact?"Permitidos":"Pendentes"}</strong></div><div><span>Bateria</span><strong data-ok={notificationReliability.unrestricted}>{notificationReliability.unrestricted?"Sem restrições":"Conferir restrições"}</strong></div></div>}</section><section className="reminder-group" aria-labelledby="reminder-card-title"><h3 className="reminder-group-title" id="reminder-card-title">Lembretes do cartão</h3><p>Informe o dia do mês. Use 0 para desligar o aviso.</p><div className="reminder-card-fields"><label className="field-label reminder-field"><span>FECHAMENTO</span><input className="sheet-input" type="number" min="0" max="31" value={cardClosing} onChange={e=>setCardClosing(Number(e.target.value))}/></label><label className="field-label reminder-field"><span>VENCIMENTO</span><input className="sheet-input" type="number" min="0" max="31" value={cardDue} onChange={e=>setCardDue(Number(e.target.value))}/></label></div><button type="button" className="palette-reset reminder-save-button" onClick={async()=>{try{const p=await NativeReminder.permission();if(!p.granted){notify("Permissão negada.");return;}await NativeReminder.card({closing:cardClosing,due:cardDue});financeStorage.setItem("finance-notify-closing",String(cardClosing));financeStorage.setItem("finance-notify-due",String(cardDue));notify("Avisos da fatura configurados.");}catch{notify("Confira os dias da fatura.");}}}>Salvar avisos da fatura</button><small className="backup-note">O fechamento usado no cálculo da fatura permanece no dia 6. Lembrete local, mesmo sem internet. O Android pode atrasar a entrega para economizar bateria.</small></section></>:<small className="backup-note">Permita notificações no navegador. O atalho PWA precisa ser aberto pelo menos uma vez.</small>}</div>}{settingsTab==="Aparência" && <div className="premium-appearance"><div className="premium-segments">{[["auto","Automático"],["light","Claro"],["dark","Escuro"]].map(([v,n])=><button type="button" key={v} aria-pressed={mode===v} onClick={()=>setMode(v as "auto"|"light"|"dark")}>{n}</button>)}</div><div className="premium-gradient-preview" style={{background:`linear-gradient(${gradientAngle}deg,${chosenColor},${endColor})`}}><strong>Prévia do tema</strong></div><div className="premium-segments"><button type="button" aria-pressed={!customGradient} onClick={()=>setCustomGradient(false)}>Temas</button><button type="button" aria-pressed={customGradient} onClick={()=>setCustomGradient(true)}>Personalizar</button></div>{!customGradient ? <div className="emerald-presets">{gradientPresets.map(([name,a,b])=><button type="button" key={name} aria-pressed={chosenColor===a&&endColor===b} onClick={()=>setPalette({...smartPalette(a),end:b,angle:135})}><i style={{background:`linear-gradient(135deg,${a},${b})`}}/>{name}</button>)}</div>:<><div className="premium-color-pair">{[["Inicial",chosenColor],["Final",endColor]].map(([label,color],i)=><label key={label} className="premium-color-control"><span>Cor {label}</span><input type="color" value={color} onChange={e=>{const v=e.target.value;setPalette(i===0?{...smartPalette(v),end:endColor,angle:gradientAngle}:{...palette,end:v,angle:gradientAngle})}}/></label>)}</div><div className="premium-segments">{[[90,"Horizontal"],[135,"Diagonal"],[180,"Vertical"]].map(([v,n])=><button type="button" key={v} aria-pressed={gradientAngle===v} onClick={()=>setPalette({...palette,angle:Number(v)})}>{n}</button>)}</div></>}<button type="button" className="palette-reset" onClick={()=>setPalette({...smartPalette("#06543d"),end:"#15966c",angle:135})}>Restaurar Esmeralda</button><label className="premium-mascot-option"><span>Exibir Mascote</span><input type="checkbox" checked={showMascot} onChange={e=>setShowMascot(e.target.checked)} /></label></div>}{settingsTab==="Segurança" && <PasskeySettings/>}{settingsTab==="Atualização" && Capacitor.isNativePlatform() && <AppUpdateSettings/>}{settingsTab==="Backup" && <><button type="button" className="palette-reset month-management-button" onClick={() => { setShowSettings(false); requestNewMonth(); }}>Começar novo mês</button><button type="button" className="palette-reset backup-export-button" onClick={downloadJsonBackup}><Download size={15} /> Baixar backup JSON</button><small className="backup-note">Um backup local também é salvo automaticamente ao fechar ou colocar o app em segundo plano.</small></>}<button type="button" className="settings-done" onClick={closeSettings}>Concluir</button></div></div>}
       {showNewMonthConfirm && <div className="month-modal-backdrop" role="presentation"><div className="month-modal" role="dialog" aria-modal="true" aria-labelledby="new-month-title"><span className="modal-kicker">ARQUIVAR MÊS</span><h2 id="new-month-title">Começar um novo mês?</h2><p>Os lançamentos de <strong>{currentMonth}</strong> serão salvos no histórico e a tela ficará pronta para {nextMonth(currentMonth)}.</p><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => setShowNewMonthConfirm(false)}>Cancelar</button><button type="button" className="modal-confirm" onClick={() => { setShowNewMonthConfirm(false); startNewMonth(); }}>Começar novo mês</button></div></div></div>}
       {syncConflict && <div className="month-modal-backdrop" role="presentation"><div className="month-modal" role="alertdialog" aria-modal="true" aria-labelledby="sync-conflict-title"><span className="modal-kicker">SINCRONIZAÇÃO</span><h2 id="sync-conflict-title">Há duas versões diferentes</h2><p>A cópia local (rascunho ou backup automático) foi preservada. Escolha qual versão manter. Restaurar a cópia local substituirá os dados online; os backups anteriores continuam no aparelho.</p><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => resolveSyncConflict("remote")} disabled={!syncConflict.remotePayload}>{syncConflict.remotePayload ? "Manter versão online" : "Versão online indisponível"}</button><button type="button" className="modal-confirm" onClick={() => resolveSyncConflict("local")}>Restaurar deste aparelho</button></div></div></div>}
     </div>

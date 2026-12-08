@@ -10,6 +10,7 @@ public class MainActivity extends BridgeActivity {
    registerPlugin(FinanceUpdatePlugin.class);
    registerPlugin(FinanceReminderPlugin.class);
    registerPlugin(FinancePrivacyPlugin.class);
+   registerPlugin(FinanceStoragePlugin.class);
    super.onCreate(savedInstanceState);
    FinanceUpdateCheck.channel(this);
    FinanceUpdateJob.schedule(this);
