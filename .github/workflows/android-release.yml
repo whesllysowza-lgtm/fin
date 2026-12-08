@@ -1,0 +1,99 @@
+name: Android APK Distribuição
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm run check
+      - name: Build original Financas Premium interface
+        env:
+          VITE_SUPABASE_URL: https://wtljuwxyuamuhnhbfbgz.supabase.co
+          VITE_SUPABASE_KEY: sb_publishable_RVJ9KesmlCxCv8HTgtLWsA_PfZjG3qi
+        run: |
+          pnpm run build
+          test -s dist/index.html
+          test -d dist/assets
+      - run: pnpm exec cap sync android
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - run: sdkmanager --list_installed
+      - run: bash gradlew assembleRelease --no-daemon
+        working-directory: android
+      - name: Sign release using permanent private key
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Configure the permanent signing key in GitHub Secrets}"
+          : "${STORE_PASSWORD:?Missing store password}"
+          : "${KEY_PASSWORD:?Missing key password}"
+          : "${KEY_ALIAS:?Missing key alias}"
+          umask 077
+          ks="$(mktemp)"
+          trap 'rm -f "$ks"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$ks"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p android/app/build/outputs/apk/debug
+          "$tools/zipalign" -P 16 -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/finance-aligned.apk"
+          "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/finance-aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Verify packaged interface
+        run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'assets/public/assets/'
+      - name: Verify new launcher icon
+        run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'finance_premium_logo'
+      - name: Verify APK signature and manifest
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android runtime keyboard smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash mobile/test-keyboard.sh
+      - name: Save runtime diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Android-QA-diagnostics
+          path: mobile/qa-output/
+          if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Financas-Premium-signed
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Publish signed update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          cp "$apk" "$RUNNER_TEMP/Financas-Premium.apk"
+          code=$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p' android/app/build.gradle)
+          version=$(sed -nE 's/^[[:space:]]*versionName "([^"]+)".*/\1/p' android/app/build.gradle)
+          test -n "$code" && test -n "$version"
+          gh release create "android-v$code" "$RUNNER_TEMP/Financas-Premium.apk" --target "$GITHUB_SHA" --title "Finanças Premium $version" --notes "APK assinado para atualização interna. Teste de teclado aprovado."
