@@ -1,4 +1,5 @@
 import { Capacitor } from "@capacitor/core";
+import { FinanceBiometric } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useState } from "react";
 import { KeyRound, MailCheck, Fingerprint } from "lucide-react";
 import AuroraThemeButton from "@/components/AuroraThemeButton";
@@ -17,6 +18,8 @@ function friendlyAuthError(message: string) {
 export default function AuthGate({ children }: AuthGateProps) {
   const [sessionReady, setSessionReady] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
+  const [nativeLocked,setNativeLocked]=useState(false);
+  const [nativeUser,setNativeUser]=useState("");
   const [mode, setMode] = useState<AuthMode>("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -29,10 +32,11 @@ export default function AuthGate({ children }: AuthGateProps) {
 
   useEffect(() => {
     let active = true;
-    void supabase.auth.getSession().then(({ data }) => {
+    void supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
       setSignedIn(Boolean(data.session));
-      setSessionReady(true);
+      if(native && data.session){try{const s=await FinanceBiometric.status();if(active&&s.userId===data.session.user.id){setNativeUser(s.userId);setNativeLocked(true);}}catch{}}
+      if(active)setSessionReady(true);
     }).catch(() => {
       if (!active) return;
       setSessionReady(true);
@@ -42,7 +46,7 @@ export default function AuthGate({ children }: AuthGateProps) {
       if (!active) return;
       if (event === "PASSWORD_RECOVERY") setMode("recovery");
       setSignedIn(Boolean(currentSession));
-      setSessionReady(true);
+      if(!native || event!=="INITIAL_SESSION")setSessionReady(true);
     });
     return () => { active = false; listener.subscription.unsubscribe(); };
   }, []);
@@ -81,7 +85,7 @@ export default function AuthGate({ children }: AuthGateProps) {
     setBusy(false);
     if (result.error) { setError(friendlyAuthError(result.error.message)); return; }
     if (mode === "signup" && !result.data.session) setMessage("Cadastro criado. Confirme o e-mail recebido e depois entre na sua conta.");
-    else setMessage("Conta pronta. Carregando sua planilha...");
+    else {setNativeLocked(false);setMessage("Conta pronta. Carregando sua planilha...");}
     } catch {
       setError("Não foi possível concluir a solicitação. Verifique sua conexão e tente novamente.");
     } finally {
@@ -90,13 +94,14 @@ export default function AuthGate({ children }: AuthGateProps) {
   };
 
   const signInDigital = async () => {
+    if(native){if(busy)return;resetNotice();setBusy(true);try{const {data}=await supabase.auth.getSession();const user=data.session?.user.id;if(!user||user!==nativeUser)throw new Error("Entre com sua senha primeiro e cadastre a digital nas configurações.");await FinanceBiometric.authenticate({userId:user,enroll:false});setNativeLocked(false);}catch(e){setError(e instanceof Error?e.message:"Digital não disponível. Use sua senha.");}finally{setBusy(false);}return;}
     if (busy) return; resetNotice();
     if (!window.isSecureContext || !window.PublicKeyCredential) {setError("Este navegador não oferece suporte a chaves de acesso. Use sua senha.");return;}
     setBusy(true);try {const {data,error}=await supabase.auth.signInWithPasskey();if(error){setError(error.code==="passkey_disabled"?"A digital ainda precisa ser habilitada no serviço de autenticação. Use sua senha.":"Não foi possível entrar com a chave de acesso. Confira o dispositivo ou use sua senha.");}else if(!data.session){setError("Não foi possível iniciar a sessão. Use sua senha.");}}catch{setError("A autenticação foi cancelada ou não está disponível. Use sua senha.");}finally{setBusy(false);}
   };
 
   if (!sessionReady) return <div className="auth-loading">Carregando acesso seguro...</div>;
-  if (signedIn && mode !== "recovery") return <>{children}</>;
+  if (signedIn && !nativeLocked && mode !== "recovery") return <>{children}</>;
 
   const isRecovery = mode === "recovery";
   const title = isRecovery ? "Criar nova senha" : mode === "forgot" ? "Recuperar acesso" : "Sua conta, seus dados";
@@ -106,7 +111,7 @@ export default function AuthGate({ children }: AuthGateProps) {
     {mode !== "forgot" && <label>{isRecovery ? "NOVA SENHA" : "SENHA"}<input type={showPassword ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete={isRecovery ? "new-password" : mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo de 6 caracteres" />{native && <button className="native-password-toggle" type="button" onClick={()=>setShowPassword(v=>!v)}>{showPassword ? "Ocultar senha" : "Mostrar senha"}</button>}</label>}
     {isRecovery && <label>CONFIRMAR NOVA SENHA<input type="password" autoComplete="new-password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} placeholder="Digite novamente" /></label>}
     <button type="submit" disabled={busy}>{busy ? "Aguarde..." : isRecovery ? "Salvar nova senha" : mode === "forgot" ? "Enviar link por e-mail" : mode === "login" ? "Entrar" : "Criar minha conta"}</button>
-  </form>{mode==="login" && !native && <button type="button" className="premium-passkey-button" disabled={busy} onClick={()=>void signInDigital()}><Fingerprint size={20}/> Entrar Com Digital</button>}{native && mode==="login" && <small className="native-auth-note">Use seu e-mail e senha. A digital nativa ainda não está disponível nesta versão.</small>}{message && <p className="auth-message" role="status"><MailCheck size={15} /> {message}</p>}{error && <p className="auth-error" role="alert">{error}</p>}
+  </form>{mode==="login" && <button type="button" className="premium-passkey-button" disabled={busy} onClick={()=>void signInDigital()}><Fingerprint size={20}/> Entrar Com Digital</button>}{native && mode==="login" && <small className="native-auth-note">No primeiro acesso, entre com sua senha e cadastre a digital nas configurações. A digital desbloqueia a sessão salva neste celular.</small>}{message && <p className="auth-message" role="status"><MailCheck size={15} /> {message}</p>}{error && <p className="auth-error" role="alert">{error}</p>}
   {mode === "login" && <button type="button" className="auth-forgot" onClick={() => goTo("forgot")}>Esqueci minha senha</button>}
   {!isRecovery && <button type="button" className="auth-switch" onClick={() => goTo(mode === "login" || mode === "forgot" ? "signup" : "login")}>{mode === "signup" ? "Já tenho uma conta" : "Ainda não tenho conta"}</button>}
   {mode === "forgot" && <button type="button" className="auth-back" onClick={() => goTo("login")}>Voltar para entrar</button>}

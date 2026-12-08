@@ -5,6 +5,7 @@ import android.view.WindowManager;
 import androidx.core.view.WindowCompat;
 public class MainActivity extends BridgeActivity {
  @Override public void onCreate(Bundle savedInstanceState) {
+   registerPlugin(FinanceBiometricPlugin.class);
    super.onCreate(savedInstanceState);
    getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
    WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
