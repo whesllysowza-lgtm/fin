@@ -1,11 +1,13 @@
 package com.financas.controle;
 
 import android.app.Activity;
+import android.view.WindowInsets;
+import android.view.WindowManager;
+import android.util.Log;
 import android.os.Bundle;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
-import android.view.WindowManager;
 import android.view.View;
 import android.widget.*;
 import android.text.InputType;
@@ -27,7 +29,16 @@ public class MainActivity extends Activity {
  private JSONObject snapshot; private int generation=0;
  private int bg,fg,card; private final int accent=Color.rgb(21,150,108);
  private boolean busy=false;
- @Override public void onCreate(Bundle saved){super.onCreate(saved);getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);login();}
+ @Override public void onCreate(Bundle saved){
+ super.onCreate(saved);
+ getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+ try { login(); } catch (RuntimeException ex) {
+ Log.e("FinancasNative","Falha na inicializacao",ex);
+ LinearLayout fallback=new LinearLayout(this);fallback.setOrientation(1);fallback.setPadding(dp(24),dp(64),dp(24),dp(24));fallback.setBackgroundColor(Color.WHITE);
+ TextView message=new TextView(this);message.setTextColor(Color.BLACK);message.setTextSize(18);message.setText("Finanças Premium\nNão foi possível iniciar a interface. Tente abrir novamente.");fallback.addView(message);
+ Button retry=new Button(this);retry.setText("Tentar novamente");retry.setOnClickListener(v->recreate());fallback.addView(retry);setContentView(fallback);
+ }
+ }
  @Override protected void onDestroy(){generation++;worker.shutdownNow();super.onDestroy();}
  private int dp(int v){return Math.round(v*getResources().getDisplayMetrics().density);}
  private void base(){
@@ -36,7 +47,16 @@ public class MainActivity extends Activity {
  getWindow().setStatusBarColor(bg);getWindow().setNavigationBarColor(bg);
  getWindow().getDecorView().setSystemUiVisibility(dark?0:View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
  root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(18),dp(18),dp(18),dp(12));root.setBackgroundColor(bg);
- root.setFitsSystemWindows(true);setContentView(root);
+ root.setLayoutParams(new android.view.ViewGroup.LayoutParams(-1,-1));
+ setContentView(root);
+ if(android.os.Build.VERSION.SDK_INT>=30){
+ root.setOnApplyWindowInsetsListener((v,insets)->{
+ android.graphics.Insets bars=insets.getInsets(WindowInsets.Type.systemBars()|WindowInsets.Type.displayCutout());
+ android.graphics.Insets ime=insets.getInsets(WindowInsets.Type.ime());
+ v.setPadding(dp(18)+bars.left,dp(18)+bars.top,dp(18)+bars.right,dp(12)+Math.max(bars.bottom,ime.bottom));return insets;
+ });root.requestApplyInsets();
+ }else{root.setFitsSystemWindows(true);}
+ 
  }
  private TextView text(String value,int size,boolean bold){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(fg);if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD);t.setPadding(0,dp(5),0,dp(5));return t;}
  private GradientDrawable round(int color){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(16));return d;}
