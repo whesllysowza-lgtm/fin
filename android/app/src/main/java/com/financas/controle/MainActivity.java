@@ -11,6 +11,7 @@ public class MainActivity extends BridgeActivity {
    registerPlugin(FinanceReminderPlugin.class);
    registerPlugin(FinancePrivacyPlugin.class);
    super.onCreate(savedInstanceState);
+   FinanceReminderReceiver.schedule(this);
    FinanceUpdateCheck.channel(this);
    FinanceUpdateJob.schedule(this);
    if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);
