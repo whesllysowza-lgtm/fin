@@ -36,8 +36,21 @@ jobs:
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
       - run: sdkmanager --list_installed
-      - run: bash gradlew assembleRelease --no-daemon
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build release with transient network retry
         working-directory: android
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            if bash gradlew assembleRelease --no-daemon --console=plain > build-attempt.log 2>&1; then
+              cat build-attempt.log
+              exit 0
+            fi
+            cat build-attempt.log
+            if ! grep -Eqi '429|Too Many Requests|Read timed out|Connection reset|503 Service Unavailable|502 Bad Gateway' build-attempt.log; then exit 1; fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 45)); fi
+          done
+          exit 1
       - name: Sign release using permanent private key
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
