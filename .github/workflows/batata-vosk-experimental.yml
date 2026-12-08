@@ -35,14 +35,30 @@ jobs:
           mkdir -p android/app/src/main/assets/model-pt
           cp -a "$RUNNER_TEMP/pt/vosk-model-small-pt-0.3/." android/app/src/main/assets/model-pt/
           echo pt-0.3-v1 > android/app/src/main/assets/model-pt/uuid
-          test -s android/app/src/main/assets/model-pt/am/final.mdl
+          model=android/app/src/main/assets/model-pt
+          find "$model" -maxdepth 3 -type f -printf '%P\n' | sort
+          # Older Kaldi models use a flat layout; retain the original files
+          # and add the modern directory layout expected by current Vosk.
+          if [ -s "$model/final.mdl" ] && [ ! -s "$model/am/final.mdl" ]; then
+            mkdir -p "$model/am" "$model/conf" "$model/graph"
+            cp "$model/final.mdl" "$model/am/final.mdl"
+            for f in HCLr.fst Gr.fst HCLG.fst words.txt disambig_tid.int; do
+              if [ -f "$model/$f" ]; then cp "$model/$f" "$model/graph/$f"; fi
+            done
+            for f in mfcc.conf model.conf; do
+              if [ -f "$model/$f" ]; then cp "$model/$f" "$model/conf/$f"; fi
+            done
+          fi
+          test -s "$model/am/final.mdl" || test -s "$model/final.mdl"
+          # Vosk recognizes legacy models directly; verify a graph is present.
+          find "$model" -type f \( -name HCLG.fst -o -name HCLr.fst \) | grep -q .
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
       - uses: gradle/actions/setup-gradle@v4
       - run: bash gradlew assembleDebug --no-daemon --console=plain
         working-directory: android
-      - run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'assets/model-pt/am/final.mdl'
+      - run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep -E 'assets/model-pt/(am/)?final.mdl'
       - uses: actions/upload-artifact@v4
         with:
           name: Batata-Vosk-experimental-DO-NOT-REPLACE-PRODUCTION
