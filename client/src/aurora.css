@@ -618,3 +618,10 @@ html.android-native{height:100%!important;overflow-y:auto!important;}
 html.android-native body,html.android-native #root{height:auto!important;min-height:100%!important;overflow:visible!important;}
 html.android-native .auth-screen{display:block!important;min-height:0!important;height:auto!important;padding:12px 14px 24px!important;}
 html.android-native .auth-card{transform:none!important;filter:none!important;backdrop-filter:none!important;}
+
+/* Avoid animated/composited auth layers during Android IME transitions. */
+html.android-native .auth-screen,html.android-native .auth-card,html.android-native .auth-card *{animation:none!important;transition:none!important;backdrop-filter:none!important;filter:none!important;transform:none!important;}
+html.android-native .auth-card .auth-logo{width:48px!important;height:48px!important;overflow:hidden!important;display:grid!important;place-items:center!important;font-size:24px!important;line-height:1!important;}
+html.android-native .auth-card .auth-logo img{display:block!important;width:48px!important;height:48px!important;max-width:100%!important;object-fit:contain!important;font-size:0!important;}
+
+html.android-native .auth-logo[data-logo-error="true"]::after{content:"F";font-weight:800;color:#fff;background:#572aa1;display:grid;place-items:center;width:48px;height:48px;border-radius:12px;}

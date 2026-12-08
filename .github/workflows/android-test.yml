@@ -38,8 +38,25 @@ jobs:
         run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'assets/public/assets/'
       - name: Verify new launcher icon
         run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'finance_premium_logo'
+      - name: Verify APK signature and manifest
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/app/build/outputs/apk/debug/app-debug.apk
+      - name: Enable emulator acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Android runtime keyboard smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          script: bash mobile/test-keyboard.sh
       - uses: actions/upload-artifact@v4
         with:
-          name: Financas-Premium-0.7
+          name: Financas-Premium-0.8-QA
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

@@ -35,7 +35,7 @@ export default function AuthGate({ children }: AuthGateProps) {
     void supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
       setSignedIn(Boolean(data.session));
-      if(native && data.session){try{const s=await FinanceBiometric.status();if(active&&s.userId===data.session.user.id){setNativeUser(s.userId);setNativeLocked(true);}}catch{}}
+      if(native && data.session){try{const s=await FinanceBiometric.status();if(active&&s.userId===data.session.user.id){setNativeUser(s.userId);setNativeLocked(true);}}catch{if(active){setNativeLocked(true);setError("Não foi possível verificar a proteção local. Entre com sua senha.");}}}
       if(active)setSessionReady(true);
     }).catch(() => {
       if (!active) return;
@@ -106,7 +106,7 @@ export default function AuthGate({ children }: AuthGateProps) {
   const isRecovery = mode === "recovery";
   const title = isRecovery ? "Criar nova senha" : mode === "forgot" ? "Recuperar acesso" : "Sua conta, seus dados";
   const description = isRecovery ? "Escolha uma nova senha para voltar à sua planilha financeira." : mode === "forgot" ? "Enviaremos um link seguro para o seu e-mail cadastrado." : "Cada usuário terá uma planilha individual, sem misturar informações com outras pessoas.";
-  return <main className="auth-screen"><section className="auth-card" aria-labelledby="auth-title"><AuroraThemeButton /><div className="auth-logo">{isRecovery || mode === "forgot" ? <KeyRound size={24} /> : native ? <img src="/icons/premium-mobile.jpg" alt="Finanças Premium" style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:12}}/> : "$"}</div><span className="modal-kicker">PLANILHA FINANCEIRA</span><h1 id="auth-title">{title}</h1><p>{description}</p><form onSubmit={submit} className="auth-form">
+  return <main className="auth-screen"><section className="auth-card" aria-labelledby="auth-title"><AuroraThemeButton /><div className="auth-logo">{isRecovery || mode === "forgot" ? <KeyRound size={24} /> : native ? <img src="/icons/premium-mobile.jpg" alt="" onError={e=>{e.currentTarget.style.display="none";e.currentTarget.parentElement?.setAttribute("data-logo-error","true")}} style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:12}}/> : "$"}</div><span className="modal-kicker">PLANILHA FINANCEIRA</span><h1 id="auth-title">{title}</h1><p>{description}</p><form onSubmit={submit} className="auth-form">
     {!isRecovery && <label>E-MAIL<input type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="voce@email.com" /></label>}
     {mode !== "forgot" && <label>{isRecovery ? "NOVA SENHA" : "SENHA"}<input type={showPassword ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete={isRecovery ? "new-password" : mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Mínimo de 6 caracteres" />{native && <button className="native-password-toggle" type="button" onClick={()=>setShowPassword(v=>!v)}>{showPassword ? "Ocultar senha" : "Mostrar senha"}</button>}</label>}
     {isRecovery && <label>CONFIRMAR NOVA SENHA<input type="password" autoComplete="new-password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} placeholder="Digite novamente" /></label>}
