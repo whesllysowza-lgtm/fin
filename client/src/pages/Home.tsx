@@ -3,7 +3,7 @@ import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline, clearOfflin
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { NativeReminder } from "@/lib/nativeReminder";
-import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups, parseMoney, sumMoney, changeRecordedEntry, isValidMonth, financialPeriod, auditPeriodIntegrity, uniqueRecordedEntries, recordedEntriesForMonth, isRecordedCard, isRecordedInvoice, weslyInvoiceExpenseTotal, bindInvoiceOwner } from "@/lib/financeSafety";
+import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups, parseMoney, sumMoney, changeRecordedEntry, isValidMonth, financialPeriod, auditPeriodIntegrity, uniqueRecordedEntries, recordedEntriesForMonth, isRecordedCard, isRecordedInvoice, weslyInvoiceExpenseTotal, bindInvoiceOwner, reconcileDerivedSummaries } from "@/lib/financeSafety";
 import FinanceMascot from "@/components/FinanceMascot";
 import AppUpdateSettings from "@/components/AppUpdateSettings";
 import PasskeySettings from "@/components/PasskeySettings";
@@ -107,6 +107,7 @@ async function saveMonthlySnapshotRow(row: Record<string, unknown>): Promise<{ w
 }
 
 async function saveMonthlySnapshots(userId: string, snapshot: AppSnapshot, sourceUpdatedAt: string) {
+  snapshot = reconcileDerivedSummaries(snapshot);
   const months = Array.from(new Set([
     snapshot.currentMonth,
     ...Object.keys(snapshot.summaries),
@@ -280,8 +281,10 @@ function getInvoicePaidStatus(paidExpenses: Record<string, boolean>, invoiceMont
 }
 function migrateLegacyWeslyFaturaEntries(payload: Record<string, unknown>) {
   // Never reassign saved entries during migration or loading.
-  if (Number(payload.billingCycleMigrationVersion) >= WESLY_FATURA_MIGRATION_VERSION) return { payload, changed: false, moved: 0 };
-  return { payload: {...payload, billingCycleMigrationVersion: WESLY_FATURA_MIGRATION_VERSION}, changed: true, moved: 0 };
+  const versioned = Number(payload.billingCycleMigrationVersion) >= WESLY_FATURA_MIGRATION_VERSION
+    ? payload : {...payload, billingCycleMigrationVersion: WESLY_FATURA_MIGRATION_VERSION};
+  const repaired = reconcileDerivedSummaries(versioned);
+  return { payload: repaired, changed: repaired !== payload, moved: 0 };
 }
 function isSimpleOrigin(value: string) {
   return ["CONTA SIMPLES", "DESPESAS SIMPLES"].includes(normalizedLabel(value));
@@ -380,6 +383,7 @@ function applyCloudState(payload: Record<string, unknown> | null, setters: {
 }
 
 async function compareAndSaveFinanceState(userId: string, payload: AppSnapshot, expectedUpdatedAt: string | null) {
+  payload = reconcileDerivedSummaries(payload);
   const previousTimestamp = expectedUpdatedAt ? Date.parse(expectedUpdatedAt) : 0;
   const updatedAt = new Date(Math.max(Date.now(), Number.isFinite(previousTimestamp) ? previousTimestamp + 1 : 0)).toISOString();
   if (expectedUpdatedAt) {
@@ -542,7 +546,9 @@ export default function Home() {
   const [archivedMonths, setArchivedMonths] = useState<string[]>([]);
   const [archivedData, setArchivedData] = useState<Record<string, Entry[]>>({});
   const [entries, setEntries] = useState<Entry[]>([]);
-  const [summaries, setSummaries] = useState<Record<string, MonthlySummary>>({});
+  const [storedSummaries, setSummaries] = useState<Record<string, MonthlySummary>>({});
+  // Derive only the two aggregate fields; keep salary and other manual values intact.
+  const summaries = useMemo(() => reconcileDerivedSummaries({entries, archivedData, currentMonth, summaries: storedSummaries}).summaries, [entries, archivedData, currentMonth, storedSummaries]);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<ExpenseForm>(emptyRegistrationForm);
   const lastSubmittedFormRef = useRef<ExpenseForm | null>(null);
@@ -816,7 +822,7 @@ export default function Home() {
       }
       const expectedUpdatedAt = remoteState?.updated_at || null;
       if (expectedUpdatedAt !== lastCloudUpdatedAtRef.current) {
-        if (remotePayload && sameSnapshot(remotePayload, payload)) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
+        if (remotePayload && sameSnapshot(reconcileDerivedSummaries(remotePayload), reconcileDerivedSummaries(payload))) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
         else {
           await refreshSyncConflict(user.id, payload as unknown as Record<string, unknown>);
           return;
@@ -1067,7 +1073,7 @@ export default function Home() {
       }
       const expectedUpdatedAt = remoteState?.updated_at || null;
       if (expectedUpdatedAt !== lastCloudUpdatedAtRef.current) {
-        if (remotePayload && sameSnapshot(remotePayload, payload)) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
+        if (remotePayload && sameSnapshot(reconcileDerivedSummaries(remotePayload), reconcileDerivedSummaries(payload))) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
         else {
           await refreshSyncConflict(userId, payload as unknown as Record<string, unknown>);
           return;
@@ -1399,7 +1405,7 @@ export default function Home() {
         const expectedUpdatedAt = remoteState?.updated_at || null;
         if (expectedUpdatedAt !== lastCloudUpdatedAtRef.current) {
           const localPayload = payload as unknown as Record<string, unknown>;
-          if (remoteState?.payload && sameSnapshot(remoteState.payload, payload)) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
+          if (remoteState?.payload && sameSnapshot(reconcileDerivedSummaries(remoteState.payload as Record<string,unknown>), reconcileDerivedSummaries(payload))) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
           else {
             await refreshSyncConflict(userId, localPayload);
             return;

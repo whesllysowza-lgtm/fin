@@ -66,3 +66,27 @@ test("DESPESAS deduplicates identifiers and handles explicit cancellation and re
  assert.equal(weslyInvoiceExpenseTotal(rows,{},"Novembro 2026","Novembro 2026","account-w"),75);
  assert.equal(weslyInvoiceExpenseTotal(rows,{},"Novembro 2026","Dezembro 2026","account-w"),0);
 });
+
+import {reconcileDerivedSummaries} from "../client/src/lib/financeSafety.ts";
+test("repair historical June and July totals, never change purchases or salaries",()=>{
+ const input={currentMonth:"Novembro 2026",entries:[buy(1,582.03)],archivedData:{"Junho 2026":[buy(2,229.65),buy(3,87.61,"Pai"),buy(4,753,"Wesly","DESPESAS SIMPLES","CASA")],"Julho 2026":[buy(5,25.5)],"Dezembro 2026":[]},summaries:{"Junho 2026":{salary:1540,expenses:982.65,card:229.65},"Julho 2026":{salary:1540,expenses:0,card:0},"Novembro 2026":{salary:1640,expenses:582.03,card:582.03},"Dezembro 2026":{salary:0,expenses:0,card:0},"Agosto 2026":{salary:1000,expenses:123,card:45}},paidExpenses:{"Julho 2026::FATURA":true}};
+ const before=JSON.stringify(input);
+ const fixed=reconcileDerivedSummaries(input);
+ assert.deepEqual(fixed.summaries["Junho 2026"],{salary:1540,expenses:1070.26,card:317.26});
+ assert.deepEqual(fixed.summaries["Julho 2026"],{salary:1540,expenses:25.5,card:25.5});
+ assert.equal(fixed.entries,input.entries);assert.equal(fixed.archivedData,input.archivedData);assert.equal(fixed.paidExpenses,input.paidExpenses);
+ assert.equal(fixed.summaries["Agosto 2026"],input.summaries["Agosto 2026"]);
+ assert.equal(JSON.stringify(input),before);assert.equal(reconcileDerivedSummaries(fixed),fixed);
+ assert.equal(auditPeriodIntegrity(fixed.entries,fixed.archivedData,fixed.currentMonth,fixed.summaries).length,0);
+ assert.equal(weslyInvoiceExpenseTotal(fixed.entries,fixed.archivedData,fixed.currentMonth,"Novembro 2026","account-w"),582.03);
+});
+test("do not repair ambiguous original records or malformed snapshots",()=>{
+ const base={currentMonth:"Novembro 2026",entries:[buy(1,93.02)],archivedData:{} as Record<string,ReturnType<typeof buy>[]>,summaries:{"Novembro 2026":{salary:100,expenses:0,card:0}}};
+ for(const bad of [{...base,entries:[buy(1,93.02),buy(1,99)]},{...base,archivedData:{"Dezembro 2026":[buy(1,93.02)]}},{...base,archivedData:{"Novembro 2026":[buy(2,10)]}},{...base,entries:[buy(1,-10)]},{...base,entries:[{...buy(1,10),status:"cancelado"}]},{...base,archivedData:{"Julho 2026":null}}])assert.equal(reconcileDerivedSummaries(bad),bad);
+});
+test("reconcile is idempotent through edit, month rotation, JSON restore and repeated sync",()=>{
+ let s={...blank(),entries:[buy(1,71),buy(2,22.02)],archivedData:{"Dezembro 2026":[] as ReturnType<typeof buy>[],"Janeiro 2027":[buy(3,100)]} as Record<string,ReturnType<typeof buy>[]>,summaries:{"Novembro 2026":{salary:1640,expenses:0,card:0},"Dezembro 2026":{salary:0,expenses:0,card:0},"Janeiro 2027":{salary:0,expenses:0,card:0}}};
+ for(let i=0;i<100;i++){s=moveMonth(s,["Dezembro 2026","Janeiro 2027","Novembro 2026"][i%3]);s=reconcileDerivedSummaries(JSON.parse(JSON.stringify(s)) as typeof s);assert.equal(reconcileDerivedSummaries(s),s);assert.equal(s.summaries["Novembro 2026"].expenses,93.02);assert.equal(s.summaries["Dezembro 2026"].expenses,0);assert.equal(s.summaries["Janeiro 2027"].expenses,100);}
+ s=changeRecordedEntry(s,"Novembro 2026",1,buy(1,80));s=reconcileDerivedSummaries(s);assert.equal(s.summaries["Novembro 2026"].expenses,102.02);
+ s=changeRecordedEntry(s,"Novembro 2026",2,null);s=reconcileDerivedSummaries(s);assert.equal(s.summaries["Novembro 2026"].expenses,80);
+});

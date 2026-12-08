@@ -125,7 +125,7 @@ export function weslyInvoiceExpenseTotal(active:readonly InvoiceOwnershipEntry[]
    else if(!prior)byId.set(row.id,row);
  }
  const amounts:number[]=[];
- for(const row of byId.values()){
+ for(const row of Array.from(byId.values())){
    if(conflicts.has(row.id)||!isRecordedCard(row.origin)||!isRecordedInvoice(row.expense))continue;
    const belongs=row.invoiceOwnerUserId===undefined?normalized(row.person)==="WESLY":row.invoiceOwnerUserId===accountId;
    if(!belongs || !Number.isFinite(row.value))continue;
@@ -137,4 +137,36 @@ export function weslyInvoiceExpenseTotal(active:readonly InvoiceOwnershipEntry[]
    amounts.push(["REFUND","ESTORNO","REVERSAL"].includes(kind)?-Math.abs(row.value):row.value);
  }
  return sumMoney(amounts);
+}
+
+
+// Only repair proven derived totals. Never change entries, salaries, dates,
+// payment flags or summaries without a known, valid period bucket.
+export function reconcileDerivedSummaries<S extends object>(snapshot:S):S {
+ const record=(x:unknown):x is Record<string,unknown>=>!!x&&typeof x==="object"&&!Array.isArray(x);
+ const source=snapshot as Record<string,unknown>;
+ const {entries,archivedData,currentMonth,summaries}=source;
+ if(typeof currentMonth!=="string"||!isValidMonth(currentMonth)||!Array.isArray(entries)||!record(archivedData)||!record(summaries)||Object.prototype.hasOwnProperty.call(archivedData,currentMonth))return snapshot;
+ const buckets=[{month:currentMonth,rows:entries},...Object.entries(archivedData).map(([month,rows])=>({month,rows}))];
+ const seen=new Set<number>();
+ // Any ambiguous original record stops automatic reconciliation. The
+ // independent integrity auditor still reports the conflict.
+ for(const {month,rows} of buckets){
+  if(!isValidMonth(month)||!Array.isArray(rows))return snapshot;
+  for(const row of rows){
+   if(!record(row)||typeof row.id!=="number"||!Number.isSafeInteger(row.id)||seen.has(row.id)||typeof row.value!=="number"||!Number.isFinite(row.value)||row.value<=0||Math.abs(row.value*100-Math.round(row.value*100))>1e-6||typeof row.person!=="string"||typeof row.origin!=="string"||typeof row.expense!=="string"||row.status!==undefined||row.kind!==undefined)return snapshot;
+   seen.add(row.id);
+  }
+ }
+ let result:Record<string,unknown>|null=null;
+ for(const {month,rows} of buckets){
+  const old=summaries[month];
+  if(!record(old)||typeof old.salary!=="number"||!Number.isFinite(old.salary))continue;
+  const totals=financialPeriod(rows as RecordedEntry[],{},month,month,"");
+  if(!Number.isSafeInteger(Math.round(totals.allExpenses*100))||!Number.isSafeInteger(Math.round(totals.allCard*100)))continue;
+  if(old.expenses===totals.allExpenses&&old.card===totals.allCard)continue;
+  if(!result)result={...summaries};
+  result[month]={...old,expenses:totals.allExpenses,card:totals.allCard};
+ }
+ return result?{...snapshot,summaries:result}:snapshot;
 }
