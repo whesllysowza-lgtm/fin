@@ -252,6 +252,12 @@ function stableStringify(value: unknown): string {
 function sameSnapshot(left: unknown, right: unknown) {
   return stableStringify(left) === stableStringify(right);
 }
+function sameFinancialSnapshot(left: Record<string, unknown>, right: Record<string, unknown>) {
+  // Excluir apenas preferências de aparência, navegação e lembretes.
+  const presentation = new Set(["boldText","appIcon","palette","currentMonth","selectedPerson","alertEmail","reminderEnabled","reminderTime","reminderDay"]);
+  const financial = (v: Record<string, unknown>) => Object.fromEntries(Object.entries(v).filter(([key])=>!presentation.has(key)));
+  return sameSnapshot(financial(left), financial(right));
+}
 function emptyRegistrationForm(): ExpenseForm {
   return { person: "", origin: "", expense: "", value: "", purchaseDate: localDateInputValue() };
 }
@@ -853,10 +859,15 @@ export default function Home() {
         localDraft = null;
       }
       let recoveredFromBackup = false;
-      const backupResolutionMatchesCloud = Boolean(rawCloudState && typeof rawCloudState === "object" && !Array.isArray(rawCloudState) && localStorage.getItem(localBackupResolvedKey(user.id)) === stableStringify(rawCloudState));
+      const backupResolutionMatchesCloud = Boolean(cloudStateNormalized && localStorage.getItem(localBackupResolvedKey(user.id)) === stableStringify(cloudStateNormalized));
       const localBackup = !backupResolutionMatchesCloud ? readNewestLocalJsonBackup(user.id) : null;
       const draftSavedAt = Number(localStorage.getItem(localDraftSavedAtKey(user.id)) || 0);
-      const backupDiffersFromCloud = Boolean(localBackup && cloudStateNormalized && !sameSnapshot(migrateLegacyWeslyFaturaEntries(localBackup.snapshot).payload, cloudStateNormalized));
+      // Backups automáticos são cópias históricas, não rascunhos pendentes.
+      // Uma cópia já sincronizada ou com diferenças apenas de visualização não
+      // deve interromper a abertura. Rascunhos e diferenças financeiras continuam protegidos.
+      const backupNormalized = localBackup ? migrateLegacyWeslyFaturaEntries(localBackup.snapshot).payload as Record<string, unknown> : null;
+      const backupWasAcknowledged = Boolean(backupNormalized && localStorage.getItem(localBackupResolvedKey(user.id)) === stableStringify(backupNormalized));
+      const backupDiffersFromCloud = Boolean(backupNormalized && cloudStateNormalized && !backupWasAcknowledged && !sameFinancialSnapshot(backupNormalized, cloudStateNormalized as Record<string, unknown>));
       const legacyStateWithoutCloud = !cloudState && !localDraft ? readLegacyState() : null;
       if (legacyStateWithoutCloud && !hasRecoverableSnapshotData(localBackup?.snapshot || null)) {
         setLegacyRecoveryPayload(legacyStateWithoutCloud);
@@ -868,7 +879,7 @@ export default function Home() {
         recoveredFromBackup = true;
         localStorage.setItem(localDraftKey, JSON.stringify(localDraft));
         localStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
-      } else if (localBackup && localDraft) {
+      } else if (localBackup && localDraft && (!cloudState || backupDiffersFromCloud)) {
         const backupIsNewer = localBackup.savedAt > draftSavedAt;
         if (!isSnapshotComplete(localDraft)) {
           saveLocalJsonBackup(user.id, localDraft as unknown as AppSnapshot);
@@ -898,7 +909,8 @@ export default function Home() {
         localDraft = null;
         recoveredFromBackup = false;
       }
-      const hasSyncConflict = Boolean(localDraft && cloudState);
+      const hasSyncConflict = Boolean(localDraft && cloudState && !sameSnapshot(migrateLegacyWeslyFaturaEntries(localDraft).payload, cloudStateNormalized));
+      if (!hasSyncConflict && cloudStateNormalized) localStorage.setItem(localBackupResolvedKey(user.id), stableStringify(cloudStateNormalized));
       const sourcePayload = (cloudState || localDraft) as Record<string, unknown> | null;
       if (!sourcePayload) {
         setCloudLoaded(true);
@@ -993,6 +1005,7 @@ export default function Home() {
         return;
       }
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
+      try { localStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
       const monthlyError = await saveMonthlySnapshots(user.id, payload, saveResult.updatedAt);
       if (monthlyError) {
         console.warn("[Supabase] Estado principal salvo, mas o snapshot mensal falhou:", monthlyError.message);
@@ -1241,6 +1254,7 @@ export default function Home() {
         return;
       }
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
+      try { localStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
       const monthlyError = await saveMonthlySnapshots(userId, payload, saveResult.updatedAt);
       if (monthlyError) throw monthlyError;
       if (sameSnapshot(latestSnapshotRef.current, payload)) {
@@ -1541,6 +1555,7 @@ export default function Home() {
           return;
         }
         lastCloudUpdatedAtRef.current = saveResult.updatedAt;
+      try { localStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
         if (sameSnapshot(latestSnapshotRef.current, payload)) {
           localDirtyRef.current = false;
           localStorage.removeItem(localDraftKey);
