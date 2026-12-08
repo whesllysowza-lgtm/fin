@@ -3,7 +3,7 @@ import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline } from "@/li
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { NativeReminder } from "@/lib/nativeReminder";
-import { moveMonth, nextMonthSafe, writeVerified, readDraft } from "@/lib/financeSafety";
+import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot } from "@/lib/financeSafety";
 import FinanceMascot from "@/components/FinanceMascot";
 import AppUpdateSettings from "@/components/AppUpdateSettings";
 import PasskeySettings from "@/components/PasskeySettings";
@@ -795,11 +795,12 @@ export default function Home() {
   useEffect(() => {
     let active = true;
     const loadCloudState = async () => {
-      const localIdentity = Capacitor.isNativePlatform() ? offlineUser() : null;
+      let localIdentity = Capacitor.isNativePlatform() ? offlineUser() : null;
+      if(localIdentity && navigator.onLine){const uid=localIdentity.id;const candidates=[readDraft<Record<string,unknown>>(localStorage,`finance-state-draft:${uid}`),readDraft<Record<string,unknown>>(localStorage,offlineCacheKey(uid)),readDraft<Record<string,unknown>>(localStorage,localBackupResolvedKey(uid)),readNewestLocalJsonBackup(uid)?.snapshot];if(!candidates.some(v=>v&&isSnapshotComplete(v))){try{await restoreOnline(supabase.auth);localIdentity=null;}catch{}}}
       const { data: userData, error: userError } = localIdentity ? {data:{user:null},error:null} : await supabase.auth.getUser();
       const user = localIdentity || userData.user;
       if (userError || !user) {
-        console.warn("[Supabase Auth] Usuário não autenticado:", userError?.message || "sessão ausente");
+        setCloudLoadError("Não foi possível identificar sua conta. Volte ao acesso seguro e tente novamente.");setCloudLoaded(true);
         return;
       }
       userIdRef.current = user.id;
@@ -808,49 +809,26 @@ export default function Home() {
       const { data, error } = localIdentity ? {data:null,error:new Error("Offline")} : await supabase.from("finance_state").select("payload, updated_at").eq("user_id", user.id).maybeSingle();
       if (!active) return;
       if (error) {
-        console.warn("[Supabase] Não foi possível ler o estado online:", error.message);
         const localDraftKey = `finance-state-draft:${user.id}`;
-        let localRecovery: Record<string, unknown> | null = null;
-        localRecovery = readDraft<Record<string, unknown>>(localStorage,localDraftKey);
-        if (!isSnapshotRecord(localRecovery)) localRecovery = null;
-        const localBackup = readNewestLocalJsonBackup(user.id);
-        if (!localRecovery) localRecovery = readDraft<Record<string,unknown>>(localStorage,offlineCacheKey(user.id)) || localBackup?.snapshot || null;
-        else if (localBackup) {
-          const draftSavedAt = Number(localStorage.getItem(localDraftSavedAtKey(user.id)) || 0);
-          const draftIsComplete = isSnapshotComplete(localRecovery);
-          const backupIsComplete = isSnapshotComplete(localBackup.snapshot);
-          const backupIsNewer = localBackup.savedAt > draftSavedAt;
-          if (!draftIsComplete) {
-            saveLocalJsonBackup(user.id, localRecovery as unknown as AppSnapshot);
-            localRecovery = backupIsComplete && backupIsNewer ? localBackup.snapshot : mergeSnapshotWithFallback(localBackup.snapshot, localRecovery);
-          } else if (backupIsComplete && backupIsNewer && !sameSnapshot(localBackup.snapshot, localRecovery)) {
-            saveLocalJsonBackup(user.id, localRecovery as unknown as AppSnapshot);
-            localRecovery = localBackup.snapshot;
-          }
+        const draft=readDraft<Record<string,unknown>>(localStorage,localDraftKey);
+        const cache=readDraft<Record<string,unknown>>(localStorage,offlineCacheKey(user.id));
+        const resolved=readDraft<Record<string,unknown>>(localStorage,localBackupResolvedKey(user.id));
+        const backup=readNewestLocalJsonBackup(user.id)?.snapshot || null;
+        const recovery=chooseOfflineSnapshot(draft,cache,resolved,backup,isSnapshotComplete);
+        if(!recovery){
+          setCloudLoadError("Nenhuma cópia completa desta conta foi encontrada. Conecte à internet uma vez para preparar o modo offline.");
+          setCloudLoaded(true);return;
         }
-        if (localRecovery) {
-          const migration = migrateLegacyWeslyFaturaEntries(localRecovery);
-          localStorage.setItem(localDraftKey, JSON.stringify(migration.payload));
-          localStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
-          lastCloudUpdatedAtRef.current = readDraft<string>(localStorage,offlineBaseKey(user.id));
-          localDirtyRef.current = true;
-          setPendingLocal(true);
-          hydratingRef.current = false;
-          skipNextPersistRef.current = false;
-          applyPayloadToState(migration.payload as Record<string, unknown>);
-          setCloudLoadError("");
-          setCloudLoaded(true);
-          notify("Dados locais carregados. O backup do aparelho foi preservado; a nuvem será conferida antes de sincronizar.");
-          return;
-        }
-        const legacyState = readLegacyState();
-        if (legacyState) {
-          setLegacyRecoveryPayload(legacyState);
-          setLegacyRecoveryError("");
-          return;
-        }
-        setCloudLoadError("Não foi possível carregar seus dados salvos nem encontrar uma cópia local. Tente novamente quando houver conexão.");
-        setCloudLoaded(true);
+        const migration=migrateLegacyWeslyFaturaEntries(recovery.snapshot);
+        const payload=migration.payload as Record<string,unknown>;
+        // Historical backups without a verified revision must never overwrite cloud data automatically.
+        lastCloudUpdatedAtRef.current=recovery.source==="backup"||recovery.source==="resolved"?null:readDraft<string>(localStorage,offlineBaseKey(user.id));
+        const pending=recovery.source==="draft"||recovery.source==="backup"||migration.changed;
+        localDirtyRef.current=pending;setPendingLocal(pending);
+        hydratingRef.current=true;skipNextPersistRef.current=false;
+        if(pending){try{writeVerified(localStorage,localDraftKey,payload);localStorage.setItem(localDraftSavedAtKey(user.id),String(Date.now()));}catch{setCloudLoadError("Falha ao proteger os registros locais. Não limpe os dados do aplicativo.");setCloudLoaded(true);return;}}
+        applyPayloadToState(payload);setCloudLoadError("");setCloudLoaded(true);
+        notify("Painel carregado do aparelho.");
         return;
       }
       const loadedUpdatedAt = typeof data?.updated_at === "string" && Number.isFinite(Date.parse(data.updated_at)) ? data.updated_at : null;
@@ -924,11 +902,12 @@ export default function Home() {
       }
       const baseMatches = Boolean(localDraft && loadedUpdatedAt && readDraft<string>(localStorage,offlineBaseKey(user.id))===loadedUpdatedAt);
       const hasSyncConflict = Boolean(localDraft && cloudState && !baseMatches && !sameSnapshot(migrateLegacyWeslyFaturaEntries(localDraft).payload, cloudStateNormalized));
-      if(cloudStateNormalized && !hasSyncConflict){try{writeVerified(localStorage,offlineCacheKey(user.id),cloudStateNormalized);writeVerified(localStorage,offlineBaseKey(user.id),loadedUpdatedAt);}catch{}}
+      if(cloudStateNormalized && !hasSyncConflict){try{writeVerified(localStorage,offlineCacheKey(user.id),cloudStateNormalized);writeVerified(localStorage,offlineBaseKey(user.id),loadedUpdatedAt);saveLocalJsonBackup(user.id,cloudStateNormalized as AppSnapshot);}catch{notify("Não foi possível preparar o armazenamento offline.");}}
       if(baseMatches){localDirtyRef.current=true;setPendingLocal(true);}
       if (!hasSyncConflict && cloudStateNormalized) localStorage.setItem(localBackupResolvedKey(user.id), stableStringify(cloudStateNormalized));
       const sourcePayload = ((baseMatches ? localDraft : cloudState) || localDraft) as Record<string, unknown> | null;
       if (!sourcePayload) {
+        if(Capacitor.isNativePlatform() && !data){try{const initial=latestSnapshotRef.current;if(initial){writeVerified(localStorage,offlineCacheKey(user.id),initial);writeVerified(localStorage,offlineBaseKey(user.id),null);}}catch{notify("Não foi possível preparar o armazenamento offline.");}}
         setCloudLoaded(true);
         return;
       }
@@ -949,7 +928,7 @@ export default function Home() {
       if (typeof savedIcon === "string" && appIconOptions.some((option) => option.id === savedIcon)) localStorage.setItem(`finance-app-icon:${user.id}`, savedIcon);
       setCloudLoaded(true);
     };
-    void loadCloudState();
+    void loadCloudState().catch(()=>{if(active){setCloudLoadError("Não foi possível abrir os dados protegidos. Tente novamente sem limpar o armazenamento.");setCloudLoaded(true);}});
     return () => { active = false; };
   }, []);
 
@@ -1309,7 +1288,7 @@ export default function Home() {
   };
   useEffect(() => {
     if (!cloudLoaded || cloudLoadError) return;
-    const retry = () => { if (localDirtyRef.current && !pendingSyncConflictRef.current && !writeInFlightRef.current && !persistTimerRef.current && navigator.onLine) void syncNow(); };
+    const retry = () => { if (localDirtyRef.current && !pendingSyncConflictRef.current && !writeInFlightRef.current && !persistTimerRef.current && navigator.onLine) void syncNow(); else if(offlineUser()&&navigator.onLine&&!writeInFlightRef.current){writeInFlightRef.current=true;void restoreOnline(supabase.auth).then(()=>{notify("Conexão restabelecida.");}).catch(()=>notify("Não foi possível restabelecer a sessão online. Seus dados locais continuam disponíveis.")).finally(()=>{writeInFlightRef.current=false;});} };
     window.addEventListener("online",retry);
     const resume=()=>{if(document.visibilityState==="visible")retry();};
     document.addEventListener("visibilitychange",resume);
@@ -1866,7 +1845,7 @@ export default function Home() {
 
   if (legacyRecoveryPayload) return <div className="month-modal-backdrop" role="presentation"><div className="month-modal" role="dialog" aria-modal="true" aria-labelledby="legacy-recovery-title"><span className="modal-kicker">RECUPERAÇÃO DE DADOS</span><h2 id="legacy-recovery-title">Encontramos dados antigos neste aparelho</h2><p>Esses dados ainda não estão vinculados a uma conta. Eles continuam intactos; confirme que pertencem a <strong>{accountLabel}</strong> antes de importar.</p>{legacyRecoveryError && <p role="alert">{legacyRecoveryError}</p>}<div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => { void leaveLegacyRecovery(); }}>Sair e trocar de conta</button><button type="button" className="modal-confirm" onClick={recoverLegacyData}>Recuperar nesta conta</button></div></div></div>;
   if (!cloudLoaded) return <div className="auth-loading">Carregando seus dados salvos...</div>;
-  if (cloudLoadError) return <div className="auth-loading">{cloudLoadError}</div>;
+  if (cloudLoadError) return <div className="auth-loading"><div style={{padding:24,maxWidth:400,textAlign:"center"}}><p>{cloudLoadError}</p><button type="button" className="premium-passkey-button" onClick={()=>window.location.reload()}>Voltar ao acesso</button></div></div>;
   return (
       <div className={`sheet-app aurora-app ${tab === "PAINEL" ? "premium-home" : ""} ${boldText ? "strong-mode" : ""}`} style={{ "--aurora-account-accent": dangerMode ? "#f07488" : palette.primary.toLowerCase() === defaultPalette.primary ? "#35d69f" : palette.primary, "--theme-primary": activePalette.primary, "--theme-background": activePalette.background, "--theme-card": activePalette.card, "--theme-text": activePalette.text, "--theme-gradient-accent": gradientAccent } as React.CSSProperties}>
       <header className="sheet-topbar"><button type="button" className="premium-menu-trigger" aria-label="Abrir menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><Menu size={21}/></button><button className="sheet-brand account-button" type="button" onClick={() => setShowIconPicker(true)} aria-label="Escolher ícone do aplicativo" title="Escolher ícone"><span className="sheet-logo"><img src={Capacitor.isNativePlatform() ? "/icons/premium-mobile.jpg" : `/icons/${appIcon}.svg`} alt="" /></span><span><strong>{selectedPerson || "Wesly"}</strong><small>{currentMonth}</small></span></button><div className="top-actions"><AuroraThemeButton /><button className="top-icon" type="button" onClick={(event) => { event.preventDefault(); setShowSettings(true); }} aria-label="Configurações"><Settings2 size={18} /></button></div></header>

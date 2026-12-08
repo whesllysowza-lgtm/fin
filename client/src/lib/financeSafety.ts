@@ -20,3 +20,9 @@ export function writeVerified<T>(storage:Pick<Storage,"setItem"|"getItem">,key:s
 export function readDraft<T>(storage:Pick<Storage,"getItem">,key:string):T|null {
   try { const raw=storage.getItem(key); return raw===null?null:JSON.parse(raw) as T; } catch { return null; }
 }
+
+export function chooseOfflineSnapshot<T>(draft:T|null,cache:T|null,resolved:T|null,backup:T|null,valid:(value:T)=>boolean):{source:"draft"|"cache"|"resolved"|"backup";snapshot:T}|null {
+ const choices=[["draft",draft],["cache",cache],["resolved",resolved],["backup",backup]] as const;
+ for(const [source,snapshot] of choices)if(snapshot!==null&&valid(snapshot))return {source,snapshot};
+ return null;
+}

@@ -7,7 +7,7 @@ import AuthGate from "./components/AuthGate";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { ThemeProvider } from "./contexts/ThemeContext";
 
-const Home = lazy(() => import("./pages/Home"));
+import Home from "./pages/Home";
 const NotFound = lazy(() => import("@/pages/NotFound"));
 
 function PageLoading() {
