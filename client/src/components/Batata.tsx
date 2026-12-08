@@ -1,19 +1,20 @@
 import {createPortal} from "react-dom";
 import {useEffect,useRef,useState,type FormEvent} from "react";
 import {Bot,Mic,MicOff,Send,Volume2,VolumeX,Square,X,Trash2,Settings2} from "lucide-react";
-import {answerFinance,localPlan,greeting,proactiveAlerts,type FinanceData,type Plan} from "@/lib/batataFinance";
+import {answerFinance,localPlan,greeting,proactiveAlerts,balanceMood,balanceTransition,balanceReaction,dashboardFinance,personalityIntro,type BalanceMood,type FinanceData,type Plan} from "@/lib/batataFinance";
 import {askModel,cloudAIConfigured} from "@/lib/batataAI";
 import {createVoice,voiceSupported,wakeSupported} from "@/lib/batataVoice";
 import {wakeCommand} from "@/lib/batataWake";
 type Message={id:number;role:"assistant"|"user";text:string;mode?:string};
-type Pref={greet:boolean;mute:boolean;rate:number;volume:number;cloud:boolean};
-const defaults:Pref={greet:true,mute:false,rate:1,volume:1,cloud:false};
-function loadPrefs(id:string):Pref{try{const p=JSON.parse(localStorage.getItem("batata-settings:"+id)||"{}");return {greet:p.greet!==false,mute:p.mute===true,rate:typeof p.rate==="number"?Math.max(.7,Math.min(1.3,p.rate)):1,volume:typeof p.volume==="number"?Math.max(0,Math.min(1,p.volume)):1,cloud:p.cloud===true};}catch{return defaults;}}
+type Pref={greet:boolean;mute:boolean;rate:number;volume:number;cloud:boolean;humor:boolean;balanceAlerts:boolean};
+const defaults:Pref={greet:true,mute:false,rate:1,volume:1,cloud:false,humor:true,balanceAlerts:true};
+function loadPrefs(id:string):Pref{try{const p=JSON.parse(localStorage.getItem("batata-settings:"+id)||"{}");return {greet:p.greet!==false,mute:p.mute===true,rate:typeof p.rate==="number"?Math.max(.7,Math.min(1.3,p.rate)):1,volume:typeof p.volume==="number"?Math.max(0,Math.min(1,p.volume)):1,cloud:p.cloud===true,humor:p.humor!==false,balanceAlerts:p.balanceAlerts!==false};}catch{return defaults;}}
 export default function Batata({data,name,checkFreshness}:{data:FinanceData;name:string;checkFreshness:()=>Promise<string>}){
  const [open,setOpen]=useState(false),[prefs,setPrefs]=useState(()=>loadPrefs(data.accountId)),[showPrefs,setShowPrefs]=useState(false),[draft,setDraft]=useState(""),[messages,setMessages]=useState<Message[]>([]),[status,setStatus]=useState<"idle"|"listening"|"thinking"|"speaking">("idle"),[notice,setNotice]=useState("");
  const voice=useRef(createVoice()),seq=useRef(0),turn=useRef(0),controller=useRef<AbortController|null>(null),lastPlan=useRef<Plan|null>(null),latest=useRef(data),lastSpeech=useRef(""),greeted=useRef(false),previousPerson=useRef(data.person),list=useRef<HTMLDivElement>(null);
  const [armed,setArmed]=useState(false),[wakeBusy,setWakeBusy]=useState(false),[wakeEpoch,setWakeEpoch]=useState(0),[visible,setVisible]=useState(document.visibilityState==="visible");
  const followUntil=useRef(0), wakeErrors=useRef(0);
+ const moods=useRef(new Map<string,BalanceMood>()),variant=useRef(0),lockedRef=useRef(false);
  latest.current=data;
  const stop=()=>{seq.current++;controller.current?.abort();controller.current=null;voice.current.stop();followUntil.current=0;setStatus("idle");setWakeEpoch(n=>n+1);};
  const append=(role:Message["role"],text:string,mode?:string)=>setMessages(v=>[...v.slice(-78),{id:++turn.current,role,text,mode}]);
@@ -29,14 +30,14 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   const text=greeting(name,new Date().getHours(),Math.floor(Math.random()*3));append("assistant",text);
   if(prefs.greet&&!prefs.mute){const token=++seq.current;void say(text,token);}
  },[]);
- useEffect(()=>{const hidden=()=>{const shown=document.visibilityState==="visible";setVisible(shown);if(!shown)stop();};const locked=()=>{setArmed(false);stop();};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",locked);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",locked);};},[]);
+ useEffect(()=>{const hidden=()=>{const shown=document.visibilityState==="visible";setVisible(shown);if(!shown)stop();};const locked=()=>{lockedRef.current=true;setArmed(false);stop();};const unlocked=()=>{lockedRef.current=false;setWakeEpoch(n=>n+1);};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",locked);window.addEventListener("finance-idle-unlocked",unlocked);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",locked);window.removeEventListener("finance-idle-unlocked",unlocked);};},[]);
  useEffect(()=>{if(previousPerson.current===data.person)return;previousPerson.current=data.person;lastPlan.current=null;stop();setMessages([]);setDraft("");lastSpeech.current="";},[data.person]);
  useEffect(()=>{list.current?.scrollTo({top:list.current.scrollHeight,behavior:"smooth"});},[messages,status]);
  // Alerts are produced only by the actual form validation or integrity checker.
  useEffect(()=>{
   const receive=(event:Event)=>{
    const detail=(event as CustomEvent<{accountId:string;text:string}>).detail;
-   if(!detail||detail.accountId!==data.accountId||typeof detail.text!=="string"||document.visibilityState!=="visible")return;
+   if(lockedRef.current||!detail||detail.accountId!==data.accountId||typeof detail.text!=="string"||document.visibilityState!=="visible")return;
    stop();const token=++seq.current;
    append("assistant",detail.text,"Aviso do sistema");
    setNotice(detail.text);
@@ -46,6 +47,22 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   return()=>window.removeEventListener("finance-batata-alert",receive);
  },[data.accountId,prefs]);
 
+ // Keep financial status separate from the conversational style. Alerts use
+ // the salary owner's actual balance, not a selected non-salary profile.
+ const mood=balanceMood(data);
+ const ownerBalance=mood?dashboardFinance({...data,person:data.salaryPerson},data.currentMonth).balance:0;
+ useEffect(()=>{
+  if(!visible||lockedRef.current||!mood||status!=="idle")return;
+  const key=data.accountId+":"+data.salaryPerson+":"+data.currentMonth;
+  const previous=moods.current.get(key);
+  const next=balanceTransition(previous,mood);
+  moods.current.set(key,mood);
+  if(!next||!prefs.balanceAlerts)return;
+  const text=balanceReaction(next,ownerBalance,data.currentMonth,name,variant.current++,prefs.humor);
+  stop();const token=++seq.current;
+  append("assistant",text,"Aviso de saldo");setNotice(text);
+  void say(text,token);
+ },[mood,ownerBalance,data.accountId,data.salaryPerson,data.currentMonth,name,visible,status,wakeEpoch,prefs]);
  async function ask(input:string){
   const q=input.trim().slice(0,1000);if(!q)return;
   stop();const token=++seq.current;const current=latest.current;
@@ -63,7 +80,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
    if(token!==seq.current||latest.current.accountId!==current.accountId||latest.current.person!==current.person)return;
    const latestData=latest.current;
    lastPlan.current=plan;
-   const answer=freshness.startsWith("Há conflito")?"Há conflito de sincronização. Resolva o conflito no painel antes de solicitar valores à Batata.":answerFinance(plan,latestData)+(freshness?" "+freshness:"");
+   const answer=freshness.startsWith("Há conflito")?"Há conflito de sincronização. Resolva o conflito no painel antes de solicitar valores à Batata.":personalityIntro(plan.topic,variant.current++,prefs.humor)+answerFinance(plan,latestData)+(freshness?" "+freshness:"");
    append("assistant",answer,mode);await say(answer,token);
   }catch{if(token===seq.current){const answer="Não consegui conferir os dados financeiros. Tente novamente após sincronizar o aplicativo. Nenhum registro foi alterado.";append("assistant",answer);await say(answer,token);}}
   finally{if(token===seq.current){controller.current=null;setStatus("idle");}}
@@ -124,7 +141,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
    <header className="batata-header"><div className="batata-avatar"><Bot size={26}/></div><div><h2>Batata</h2><small>Assistente financeira • somente leitura</small></div><button type="button" aria-label="Configurações da Batata" onClick={()=>setShowPrefs(v=>!v)}><Settings2 size={19}/></button><button type="button" aria-label="Fechar" onClick={close}><X size={22}/></button></header>
    <div className="batata-scope">{data.person||"Selecione um perfil"} · {data.currentMonth}</div>
    {proactiveAlerts(data).length>0&&<details className="batata-alerts"><summary>Alertas financeiros ({proactiveAlerts(data).length})</summary>{proactiveAlerts(data).map((a,i)=><p key={i}>{a}</p>)}</details>}
-   {showPrefs&&<div className="batata-prefs">{wakeSupported()&&<button type="button" aria-pressed={armed} disabled={wakeBusy} onClick={()=>void toggleWake()}>{armed?<Mic size={17}/>:<MicOff size={17}/>} {wakeBusy?"Ativando…":armed?"Desativar chamada por voz":"Ativar chamada por voz"}</button>}<label><input type="checkbox" checked={prefs.greet} onChange={e=>save({...prefs,greet:e.target.checked})}/> Saudação automática ao entrar</label><label><input type="checkbox" checked={prefs.mute} onChange={e=>save({...prefs,mute:e.target.checked})}/> Silenciar respostas</label><label>Velocidade da voz <input type="range" min=".7" max="1.3" step=".1" value={prefs.rate} onChange={e=>save({...prefs,rate:Number(e.target.value)})}/></label><label>Volume <input type="range" min="0" max="1" step=".1" value={prefs.volume} onChange={e=>save({...prefs,volume:Number(e.target.value)})}/></label>{cloudAIConfigured&&<label><input type="checkbox" checked={prefs.cloud} onChange={e=>{if(!e.target.checked||window.confirm("A pergunta e o contexto de assunto/mês serão enviados ao provedor de IA. Os registros financeiros ficam no aplicativo. Não inclua dados confidenciais na pergunta."))save({...prefs,cloud:e.target.checked});}}/> Usar IA online (opcional)</label>}<button type="button" onClick={()=>{stop();setMessages([]);lastPlan.current=null;lastSpeech.current="";setDraft("");}}><Trash2 size={15}/> Apagar conversa</button><small>Histórico mantido somente nesta sessão. A voz depende dos serviços instalados no aparelho.</small></div>}
+   {showPrefs&&<div className="batata-prefs">{wakeSupported()&&<button type="button" aria-pressed={armed} disabled={wakeBusy} onClick={()=>void toggleWake()}>{armed?<Mic size={17}/>:<MicOff size={17}/>} {wakeBusy?"Ativando…":armed?"Desativar chamada por voz":"Ativar chamada por voz"}</button>}<label><input type="checkbox" checked={prefs.humor} onChange={e=>save({...prefs,humor:e.target.checked})}/> Personalidade divertida</label><label><input type="checkbox" checked={prefs.balanceAlerts} onChange={e=>save({...prefs,balanceAlerts:e.target.checked})}/> Avisos automáticos de saldo</label><label><input type="checkbox" checked={prefs.greet} onChange={e=>save({...prefs,greet:e.target.checked})}/> Saudação automática ao entrar</label><label><input type="checkbox" checked={prefs.mute} onChange={e=>save({...prefs,mute:e.target.checked})}/> Silenciar respostas</label><label>Velocidade da voz <input type="range" min=".7" max="1.3" step=".1" value={prefs.rate} onChange={e=>save({...prefs,rate:Number(e.target.value)})}/></label><label>Volume <input type="range" min="0" max="1" step=".1" value={prefs.volume} onChange={e=>save({...prefs,volume:Number(e.target.value)})}/></label>{cloudAIConfigured&&<label><input type="checkbox" checked={prefs.cloud} onChange={e=>{if(!e.target.checked||window.confirm("A pergunta e o contexto de assunto/mês serão enviados ao provedor de IA. Os registros financeiros ficam no aplicativo. Não inclua dados confidenciais na pergunta."))save({...prefs,cloud:e.target.checked});}}/> Usar IA online (opcional)</label>}<button type="button" onClick={()=>{stop();setMessages([]);lastPlan.current=null;lastSpeech.current="";setDraft("");}}><Trash2 size={15}/> Apagar conversa</button><small>Histórico mantido somente nesta sessão. A voz depende dos serviços instalados no aparelho.</small></div>}
    <div className="batata-messages" ref={list} aria-live="polite">{messages.length?messages.map(m=><article key={m.id} className={"batata-message "+m.role}><small>{m.role==="user"?"Você":"Batata"}{m.mode?" · "+m.mode:""}</small><p>{m.text}</p></article>):<p>Olá! Pergunte sobre suas finanças. Os valores vêm dos lançamentos da conta aberta.</p>}</div>
    <div className="batata-status" role="status">{status==="listening"?"Microfone ativo — fale agora":status==="thinking"?"Analisando sua pergunta…":status==="speaking"?<><span className="batata-wave"><i/><i/><i/><i/><i/></span> Batata está falando</>:"Pronta para conversar"}</div>
    {notice&&<small className="batata-notice" role="status">{notice}</small>}

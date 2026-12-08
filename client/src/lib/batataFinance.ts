@@ -143,10 +143,47 @@ export function proactiveAlerts(d:FinanceData):string[]{
   if(issues.length)return ["A auditoria encontrou inconsistências em "+issues.length+" verificação(ões). Confira os registros antes de tomar decisões."];
   const m=dashboardFinance(d,d.currentMonth),out:string[]=[];
   if(m.salaryKnown&&m.balance<0)out.push("As despesas já superam o salário informado em "+money(-m.balance)+".");
+  else if(m.salaryKnown&&m.balance===0)out.push("Seu saldo calculado chegou a zero. Confira os lançamentos.");
   else if(m.salaryKnown&&m.expenses/m.salary>=.8)out.push("Pelo menos 80% da renda registrada está comprometida. Confira as despesas antes de assumir novas contas.");
   const prev=shiftMonth(d.currentMonth,-1);
   if(knownMonths(d).includes(prev)){const p=dashboardFinance(d,prev);if(p.expenses>0&&m.expenses>=p.expenses*1.2)out.push("Os gastos registrados aumentaram "+money(sumMoney([m.expenses,-p.expenses]))+" em relação ao mês anterior. Compare as categorias.");}
   if(m.profileInvoices.length&&d.paidExpenses[d.currentMonth+"::FATURA"]===false)out.push("Sua fatura está marcada como pendente. O sistema não confirma a data real de vencimento.");
   return out;
  }catch{return ["Não foi possível conferir a integridade financeira. Revise a sincronização."];}
+}
+
+export type BalanceMood="positive"|"zero"|"negative";
+export function balanceMood(d:FinanceData):BalanceMood|null{
+ if(!d.accountId||!d.salaryPerson||!isValidMonth(d.currentMonth))return null;
+ const salaryData={...d,person:d.salaryPerson};
+ if(auditPeriodIntegrity(d.entries,d.archivedData,d.currentMonth,d.summaries).some(i=>i.month===d.currentMonth))return null;
+ const m=dashboardFinance(salaryData,d.currentMonth);
+ if(!m.salaryKnown)return null;
+ return m.balance<0?"negative":m.balance===0?"zero":"positive";
+}
+export function balanceReaction(mood:BalanceMood,balance:number,month:string,name:string,variant:number,humor=true):string{
+ const safe=name.includes("@")?"":name.trim().split(/\s+/)[0].slice(0,32);
+ const prefix=safe?safe+", ":"";
+ const index=Math.abs(Math.trunc(variant))%3;
+ const jokes={
+  zero:["o cofrinho pediu férias!","a calculadora chegou na última gotinha!","a Batata ficou de olho no último centavo!"],
+  negative:["a Batata acendeu o alerta vermelho!","o cofrinho entrou no modo emergência!","a calculadora levantou a bandeira vermelha!"],
+  positive:["o cofrinho voltou a respirar!","a Batata comemora essa recuperação!","voltamos ao lado positivo da calculadora!"]
+ };
+ const intro=humor?prefix+jokes[mood][index]+" ":prefix+"atenção. ";
+ if(mood==="zero")return intro+"Seu saldo calculado de "+month+" chegou a zero. Confira os lançamentos e as contas que ainda faltam registrar.";
+ if(mood==="negative")return intro+"Seu saldo calculado de "+month+" está negativo em "+money(Math.abs(balance))+". Confira as despesas registradas e o orçamento.";
+ return intro+"Seu saldo calculado de "+month+" voltou a ficar positivo: "+money(balance)+". Confira as despesas que ainda não foram lançadas.";
+}
+// Each month has its own last observed condition. Re-rendering or returning to the
+// same month cannot trigger the same warning repeatedly.
+export function balanceTransition(previous:BalanceMood|undefined,current:BalanceMood|null):BalanceMood|null{
+ if(!current||previous===current)return null;
+ if(current==="positive"&&previous===undefined)return null;
+ return current;
+}
+export function personalityIntro(topic:Topic,variant:number,humor:boolean):string{
+ if(!humor||["readonly","missing","unknown","help"].includes(topic))return "";
+ const phrases=topic==="invoice"||topic==="personalInvoice"?["Deixa comigo, vou conferir a fatura. ","Hora de abrir a calculadora da Batata! ","Vamos aos números, sem sustos inventados. "]:["Vamos conferir juntinhos. ","Batata em ação! ","Deixa comigo, vou organizar os números. "];
+ return phrases[Math.abs(Math.trunc(variant))%phrases.length];
 }

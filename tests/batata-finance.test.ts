@@ -1,7 +1,7 @@
 import {wakeCommand,greetingName} from "../client/src/lib/batataWake.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {dashboardFinance,answerFinance,localPlan,validatePlan,greeting,shiftMonth,proactiveAlerts,type FinanceData} from "../client/src/lib/batataFinance.ts";
+import {dashboardFinance,answerFinance,localPlan,validatePlan,greeting,shiftMonth,proactiveAlerts,balanceMood,balanceReaction,balanceTransition,personalityIntro,type FinanceData} from "../client/src/lib/batataFinance.ts";
 const d:FinanceData={accountId:"test-account",person:"Wesly",salaryPerson:"Wesly",currentMonth:"Novembro 2026",entries:[{id:1,person:"Wesly",origin:"CONTA SIMPLES",expense:"Moradia",value:893},{id:2,person:"Wesly",origin:"CARTÃO",expense:"FATURA",value:582.03},{id:3,person:"Perfil B",origin:"CARTÃO",expense:"FATURA",value:886.82}],archivedData:{"Dezembro 2026":[],"Outubro 2026":[{id:4,person:"Wesly",origin:"CONTA SIMPLES",expense:"Moradia",value:500}]},summaries:{"Novembro 2026":{salary:2000,expenses:2361.85,card:1468.85},"Outubro 2026":{salary:2000,expenses:500,card:0}},paidExpenses:{"Novembro 2026::Moradia":true,"Novembro 2026::FATURA":false}};
 const q=(s:string,previous?:ReturnType<typeof localPlan>)=>localPlan(s,d.currentMonth,previous);
 const answer=(s:string)=>answerFinance(q(s),d).replace(/\u00a0/g," ");
@@ -44,4 +44,28 @@ test("invoice report lists every configured profile, including zero, then exact 
 test("explicit personal-only query remains scoped to selected profile",()=>{
  const answer=answerFinance(localPlan("somente minha fatura",d.currentMonth),d);
  assert.match(answer,/582,03/);assert.doesNotMatch(answer,/886,82|1\.468,85/);
+});
+
+test("balance mood uses salary owner regardless of selected profile, and handles zero, deficit and no salary",()=>{
+ const zero={...d,person:"Perfil B",summaries:{...d.summaries,[d.currentMonth]:{...d.summaries[d.currentMonth],salary:1475.03}}};
+ assert.equal(balanceMood(zero),"zero");
+ assert.equal(balanceMood({...zero,summaries:{...zero.summaries,[d.currentMonth]:{...zero.summaries[d.currentMonth],salary:1475.02}}}),"negative");
+ assert.equal(balanceMood({...zero,summaries:{...zero.summaries,[d.currentMonth]:{...zero.summaries[d.currentMonth],salary:0}}}),null);
+ assert.equal(balanceMood(d),"positive");
+ assert.equal(balanceMood({...d,entries:[...d.entries,d.entries[0]]}),null);
+});
+test("alerts only on new balance conditions, with distinct zero and deficit and recovery",()=>{
+ assert.equal(balanceTransition(undefined,"positive"),null);
+ assert.equal(balanceTransition(undefined,"zero"),"zero");
+ assert.equal(balanceTransition("zero","zero"),null);
+ assert.equal(balanceTransition("zero","negative"),"negative");
+ assert.equal(balanceTransition("negative","positive"),"positive");
+ assert.equal(balanceTransition("negative",null),null);
+ assert.match(balanceReaction("zero",0,d.currentMonth,"Wesly",0),/chegou a zero/);
+ assert.match(balanceReaction("negative",-25.5,d.currentMonth,"Wesly",1),/negativo em.*25,50/);
+ assert.match(balanceReaction("positive",1,d.currentMonth,"Wesly",2),/positivo/);
+ assert.notEqual(balanceReaction("zero",0,d.currentMonth,"Wesly",0),balanceReaction("zero",0,d.currentMonth,"Wesly",1));
+ assert.doesNotMatch(balanceReaction("negative",-25.5,d.currentMonth,"Wesly",0,false),/cofrinho|Batata/);
+ assert.equal(personalityIntro("readonly",0,true),"");
+ assert.equal(personalityIntro("invoice",0,false),"");
 });
