@@ -43,7 +43,9 @@ public class FinanceUpdatePlugin extends Plugin {
   if(Build.VERSION.SDK_INT>=26&&!getContext().getPackageManager().canRequestPackageInstalls()){
    getActivity().runOnUiThread(()->{try{getActivity().startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,Uri.parse("package:"+getContext().getPackageName())));JSObject r=new JSObject();r.put("permissionRequired",true);call.resolve(r);}catch(Exception e){call.reject("Não foi possível abrir a permissão de instalação.");}});return;
   }
-  apk=new File(getContext().getCacheDir(),"finance-update.apk");
+  File updateDir=new File(getContext().getCacheDir(),"finance-updates");
+  if(!updateDir.isDirectory()&&!updateDir.mkdirs())throw new IOException("Update cache unavailable");
+  apk=new File(updateDir,"finance-update.apk");
   String url=asset;HttpURLConnection c=null;
   for(int redirects=0;redirects<5;redirects++){c=connect(url);int status=c.getResponseCode();if(status==200)break;if(status<300||status>=400)throw new IOException();String loc=c.getHeaderField("Location");c.disconnect();URL next=new URL(new URL(url),loc);String h=next.getHost();if(!"https".equals(next.getProtocol())||!(h.equals("github.com")||h.equals("release-assets.githubusercontent.com")||h.equals("objects.githubusercontent.com")))throw new IOException();url=next.toString();}
   if(c==null||c.getResponseCode()!=200)throw new IOException();

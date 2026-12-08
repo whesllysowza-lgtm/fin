@@ -24,6 +24,7 @@ export default function AuthGate({ children }: AuthGateProps) {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const native = Capacitor.isNativePlatform();
+  const newPasswordMin = native ? 12 : 6;
   const [passwordConfirm, setPasswordConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -68,7 +69,7 @@ export default function AuthGate({ children }: AuthGateProps) {
       return;
     }
     if (mode === "recovery") {
-      if (password.length < 6) { setBusy(false); setError("A nova senha precisa ter pelo menos 6 caracteres."); return; }
+      if (password.length < newPasswordMin) { setBusy(false); setError(`A nova senha precisa ter pelo menos ${newPasswordMin} caracteres.`); return; }
       if (password !== passwordConfirm) { setBusy(false); setError("As senhas não conferem."); return; }
       const result = await supabase.auth.updateUser({ password });
       setBusy(false);
@@ -76,7 +77,8 @@ export default function AuthGate({ children }: AuthGateProps) {
       else { setMessage("Senha alterada com sucesso. Sua conta está protegida."); setPassword(""); setPasswordConfirm(""); setMode("login"); }
       return;
     }
-    if (!email.trim() || password.length < 6) { setBusy(false); setError("Use um e-mail válido e uma senha com pelo menos 6 caracteres."); return; }
+    const minLength = mode === "signup" ? newPasswordMin : 6;
+    if (!email.trim() || password.length < minLength) { setBusy(false); setError(`Use um e-mail válido e uma senha com pelo menos ${minLength} caracteres.`); return; }
     if(native){clearOfflineSession();setVaultUser("");}
     const result = mode === "login"
       ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
@@ -108,7 +110,7 @@ export default function AuthGate({ children }: AuthGateProps) {
   const description = isRecovery ? "Escolha uma nova senha para voltar à sua planilha financeira." : mode === "forgot" ? "Enviaremos um link seguro para o seu e-mail cadastrado." : native ? "Controle suas finanças com segurança e praticidade." : "Cada usuário terá uma planilha individual, sem misturar informações com outras pessoas.";
   return <main className={native ? "auth-screen violet-auth" : "auth-screen"}><section className="auth-card" aria-labelledby="auth-title"><AuroraThemeButton /><div className="auth-logo">{isRecovery || mode === "forgot" ? <KeyRound size={24} /> : native ? <img src="/icons/premium-mobile.jpg" alt="" onError={e=>{e.currentTarget.style.display="none";e.currentTarget.parentElement?.setAttribute("data-logo-error","true")}} style={{width:"100%",height:"100%",objectFit:"cover",borderRadius:12}}/> : "$"}</div><span className="modal-kicker">{native ? "FINANÇAS PREMIUM" : "PLANILHA FINANCEIRA"}</span><h1 id="auth-title">{title}</h1><p>{description}</p><form onSubmit={submit} className="auth-form">
     {!isRecovery && <label>E-MAIL<input type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} placeholder={native ? "Seu e-mail" : "voce@email.com"} /></label>}
-    {mode !== "forgot" && <label>{isRecovery ? "NOVA SENHA" : "SENHA"}<div className={native ? "violet-password-field" : "auth-password-field"}><input type={showPassword ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete={isRecovery ? "new-password" : mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={native ? "Sua senha" : "Mínimo de 6 caracteres"} />{native && <button className="native-password-toggle" type="button" aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"} aria-pressed={showPassword} onClick={()=>setShowPassword(v=>!v)}>{showPassword ? <EyeOff size={20}/> : <Eye size={20}/>}</button>}</div></label>}
+    {mode !== "forgot" && <label>{isRecovery ? "NOVA SENHA" : "SENHA"}<div className={native ? "violet-password-field" : "auth-password-field"}><input type={showPassword ? "text" : "password"} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete={isRecovery ? "new-password" : mode === "login" ? "current-password" : "new-password"} value={password} onChange={(event) => setPassword(event.target.value)} placeholder={mode==="signup"||isRecovery?`Mínimo de ${newPasswordMin} caracteres`:native?"Sua senha":"Mínimo de 6 caracteres"} />{native && <button className="native-password-toggle" type="button" aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"} aria-pressed={showPassword} onClick={()=>setShowPassword(v=>!v)}>{showPassword ? <EyeOff size={20}/> : <Eye size={20}/>}</button>}</div></label>}
     {isRecovery && <label>CONFIRMAR NOVA SENHA<input type="password" autoComplete="new-password" value={passwordConfirm} onChange={(event) => setPasswordConfirm(event.target.value)} placeholder="Digite novamente" /></label>}
     <button type="submit" disabled={busy}>{busy ? "Aguarde..." : isRecovery ? "Salvar nova senha" : mode === "forgot" ? "Enviar link por e-mail" : mode === "login" ? "Entrar" : "Criar minha conta"}</button>
   </form>{mode==="login" && <button type="button" className="premium-passkey-button" disabled={busy} onClick={()=>void signInDigital()}><Fingerprint size={20}/> Entrar Com Digital</button>}{native && mode==="login" && <small className="native-auth-note">No primeiro acesso, entre com sua senha e ative a digital nas configurações.</small>}{message && <p className="auth-message" role="status"><MailCheck size={15} /> {message}</p>}{error && <p className="auth-error" role="alert">{error}</p>}

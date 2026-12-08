@@ -1,6 +1,7 @@
 package com.financas.controle;
 import com.getcapacitor.BridgeActivity;
 import android.os.Bundle;
+import android.os.Build;
 import android.view.WindowManager;
 import androidx.core.view.WindowCompat;
 public class MainActivity extends BridgeActivity {
@@ -8,10 +9,12 @@ public class MainActivity extends BridgeActivity {
    registerPlugin(FinanceBiometricPlugin.class);
    registerPlugin(FinanceUpdatePlugin.class);
    registerPlugin(FinanceReminderPlugin.class);
+   registerPlugin(FinancePrivacyPlugin.class);
    super.onCreate(savedInstanceState);
    FinanceUpdateCheck.channel(this);
    FinanceUpdateJob.schedule(this);
-   getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+   if(Build.VERSION.SDK_INT>=33)setRecentsScreenshotEnabled(false);
+   applyCaptureProtection();
    WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
    getBridge().getWebView().setLayerType(android.view.View.LAYER_TYPE_NONE, null);
    getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
@@ -20,4 +23,15 @@ public class MainActivity extends BridgeActivity {
    WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
    WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightNavigationBars(false);
  }
+ void applyCaptureProtection(){
+  boolean enabled=FinancePrivacyPlugin.isEnabled(this);
+  if(enabled)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+ }
+ @Override protected void onPause(){
+  // Older Android versions have no dedicated recent-app snapshot API.
+  if(Build.VERSION.SDK_INT<33)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  super.onPause();
+ }
+ @Override protected void onResume(){super.onResume();applyCaptureProtection();}
 }

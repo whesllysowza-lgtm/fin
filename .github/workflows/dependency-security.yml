@@ -1,0 +1,34 @@
+name: Dependency security audit
+on:
+  push:
+    branches: [mobile-android]
+    paths: ['package.json','pnpm-lock.yaml','.github/workflows/dependency-security.yml']
+  workflow_dispatch:
+  schedule:
+    - cron: '0 10 * * 1'
+permissions:
+  contents: read
+jobs:
+  npm-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: mobile-android
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: corepack enable
+      - name: Audit locked dependencies
+        run: |
+          set +e
+          pnpm audit --audit-level high --json > dependency-audit.json
+          result=$?
+          cat dependency-audit.json
+          exit "$result"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dependency-security-report
+          path: dependency-audit.json
