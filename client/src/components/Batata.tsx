@@ -101,7 +101,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   }
   timer=window.setTimeout(()=>void cycle(),650);
   return()=>{active=false;window.clearTimeout(timer);if(waiting&&seq.current===token)voice.current.stop();};
- },[armed,visible,status,wakeBusy,wakeEpoch]);
+ },[armed,visible,status,wakeBusy,wakeEpoch,prefs]);
  function close(){stop();setOpen(false);}
  return <>
   <div className="batata-top-row"><button type="button" className="batata-launch" onClick={()=>{setOpen(true);setNotice("");}} aria-label="Abrir assistente Batata"><Bot size={23}/><span><strong>Batata</strong><small>{status==="speaking"?"Falando":status==="thinking"?"Analisando":armed?"Diga “Batata”":"Assistente financeira"}</small></span>{status==="speaking"&&<i className="batata-dot"/>}</button>{wakeSupported()&&<button type="button" className="batata-wake-toggle" aria-pressed={armed} disabled={wakeBusy} onClick={()=>void toggleWake()}>{armed?<Mic size={17}/>:<MicOff size={17}/>}<span>{wakeBusy?"Ativando…":armed?"Escuta ativa":"Ativar voz"}</span></button>}</div>
