@@ -1,0 +1,42 @@
+import {Capacitor,registerPlugin} from "@capacitor/core";
+const native=registerPlugin<{listen():Promise<{text:string}>;speak(options:{text:string;rate:number;volume:number}):Promise<void>;stop():Promise<void>}>("FinanceVoice");
+type Recognition={lang:string;continuous:boolean;interimResults:boolean;maxAlternatives:number;onresult:((e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;onerror:((e:{error:string})=>void)|null;onend:(()=>void)|null;start():void;abort():void};
+function recognitionClass(){const w=window as unknown as {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};return w.SpeechRecognition||w.webkitSpeechRecognition;}
+export function voiceSupported(){return Capacitor.isNativePlatform()||!!recognitionClass();}
+export function createVoice(){
+ let rec:Recognition|null=null,finishSpeech:(()=>void)|null=null,finishListen:((e:Error)=>void)|null=null;
+ function stop(){
+  if(Capacitor.isNativePlatform()){void native.stop().catch(()=>{});return;}
+  const r=rec;rec=null;if(r){try{r.abort();}catch{}}
+  finishListen?.(new Error("Escuta interrompida."));finishListen=null;
+  if("speechSynthesis" in window)window.speechSynthesis.cancel();finishSpeech?.();finishSpeech=null;
+ }
+ async function listen():Promise<string>{
+  if(Capacitor.isNativePlatform())return (await native.listen()).text;
+  const C=recognitionClass();if(!C)throw new Error("Reconhecimento de voz indisponível neste navegador. Digite sua pergunta.");
+  return new Promise((resolve,reject)=>{
+   const r=new C();rec=r;r.lang="pt-BR";r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
+   let done=false;const timeout=window.setTimeout(()=>{try{r.abort();}catch{}complete(new Error("Tempo de escuta encerrado."));},20000);
+   function complete(error?:Error,text?:string){if(done)return;done=true;window.clearTimeout(timeout);if(rec===r)rec=null;finishListen=null;error?reject(error):resolve(text||"");}
+   finishListen=e=>complete(e);
+   r.onresult=e=>complete(undefined,e.results[0]?.[0]?.transcript||"");
+   r.onerror=e=>complete(new Error(e.error==="not-allowed"?"Permita o microfone no navegador.":"Não consegui reconhecer a fala. Tente novamente ou digite."));
+   r.onend=()=>complete(new Error("Nenhuma pergunta reconhecida."));
+   try{r.start();}catch{complete(new Error("Não foi possível iniciar o microfone."));}
+  });
+ }
+ async function speak(text:string,rate:number,volume:number):Promise<void>{
+  if(Capacitor.isNativePlatform()){await native.speak({text,rate,volume});return;}
+  if(!("speechSynthesis" in window))throw new Error("Voz indisponível neste navegador.");
+  await new Promise<void>((resolve,reject)=>{
+   const u=new SpeechSynthesisUtterance(text);u.lang="pt-BR";u.rate=rate;u.volume=volume;
+   const voices=window.speechSynthesis.getVoices().filter(v=>v.lang.toLowerCase()==="pt-br");
+   u.voice=voices.find(v=>v.localService&&/female|femin|maria|luciana|helena/i.test(v.name))||voices.find(v=>v.localService)||voices[0]||null;
+   let done=false;const timer=window.setTimeout(()=>{window.speechSynthesis.cancel();complete(new Error("A reprodução de voz não foi concluída."));},60000);
+   function complete(e?:Error){if(done)return;done=true;window.clearTimeout(timer);finishSpeech=null;e?reject(e):resolve();}
+   finishSpeech=()=>complete();u.onend=()=>complete();u.onerror=()=>complete(new Error("Não foi possível falar. Use o botão de áudio para tentar novamente."));
+   window.speechSynthesis.speak(u);
+  });
+ }
+ return {listen,speak,stop};
+}
