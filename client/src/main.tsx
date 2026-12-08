@@ -4,6 +4,7 @@ import App from "./App";
 import "./index.css";
 import "./aurora.css";
 
+if (Capacitor.isNativePlatform()) document.documentElement.classList.add("android-native");
 createRoot(document.getElementById("root")!).render(<App />);
 
 if (!Capacitor.isNativePlatform() && "serviceWorker" in navigator && import.meta.env.PROD) {

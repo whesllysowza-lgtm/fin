@@ -589,3 +589,16 @@ html,body,#root{font-family:Manrope,Inter,system-ui,sans-serif!important}
 
 /* Premium 3.4 */
 .premium-passkey-button{display:flex!important;align-items:center;justify-content:center;gap:9px;width:100%;min-height:44px;padding:10px;border:1px solid var(--aurora-border)!important;border-radius:10px;background:var(--premium-readable)!important;color:#fff!important;font-weight:750!important;font-size:13px!important}.premium-passkey-button:disabled{opacity:.5}.premium-passkey-settings{display:flex;flex-direction:column;gap:8px;padding:10px;color:var(--aurora-ink);background:var(--aurora-surface);border:1px solid var(--aurora-border);border-radius:10px}.premium-passkey-settings h3{margin:0;font-size:17px}.premium-passkey-settings p{font-size:12px;line-height:1.45;margin:0}.premium-passkey-row{display:flex;align-items:center;justify-content:space-between;padding:8px;border:1px solid var(--aurora-border);border-radius:8px}.premium-passkey-row button{background:transparent;color:var(--aurora-ink);border:0;padding:6px}.auth-card .premium-passkey-button{margin-top:8px}.sheet-app.aurora-app .premium-home .premium-pet-stage{flex-shrink:0}
+
+/* Android: native container already excludes system bars. Keep all sections reachable. */
+html.android-native,html.android-native body,html.android-native #root{min-height:100%;height:auto!important;overflow-x:hidden;overflow-y:visible!important;}
+html.android-native .sheet-app.aurora-app.premium-home{height:auto!important;min-height:100dvh!important;max-height:none!important;overflow:visible!important;}
+html.android-native .sheet-app.aurora-app .sheet-main{flex:1 0 auto!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;padding-bottom:80px!important;}
+html.android-native .sheet-app.aurora-app .sheet-topbar{top:0!important;flex-shrink:0!important;}
+html.android-native .sheet-app.aurora-app .sheet-tabs{bottom:0!important;padding-bottom:4px!important;}
+html.android-native .sheet-app.aurora-app.premium-home .aurora-hero{min-height:110px!important;}
+html.android-native .sheet-app.aurora-app.premium-home .welcome-strip .metric{min-height:80px!important;}
+html.android-native .sheet-app.aurora-app .panel-view{min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;}
+html.android-native .sheet-app.aurora-app .panel-view>.welcome-strip{height:auto!important;min-height:0!important;max-height:none!important;grid-auto-rows:auto!important;}
+html.android-native .sheet-app.aurora-app .premium-menu{max-height:100dvh;overflow-y:auto!important;}
+html.android-native .sheet-app.aurora-app .panel-view>.welcome-strip .welcome-copy{grid-template-columns:max-content minmax(0,1fr)!important;}
