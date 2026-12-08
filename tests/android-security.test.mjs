@@ -57,3 +57,5 @@ test("Batata can listen and answer without opening the conversation dialog",()=>
 });
 
 test("native speech returns partial recognition when final recognition times out",()=>{const s=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");assert.match(s,/EXTRA_PARTIAL_RESULTS,true/);assert.match(s,/onPartialResults\(Bundle b\).*partial=words.get\(0\)/);assert.match(s,/handsFree&&!local/);});
+
+test("experimental offline voice engine uses Vosk only while the authenticated app is active",()=>{const s=read(base+"java/com/financas/controle/OfflineBatata.java");assert.match(s,/new SpeechService\(recognizer,16000.0f\)/);assert.match(s,/StorageService.unpack/);assert.match(s,/service.cancel\(\);service.shutdown\(\)/);assert.doesNotMatch(s,/HttpURLConnection|FileOutputStream/);});

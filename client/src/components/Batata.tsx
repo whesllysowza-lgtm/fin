@@ -69,14 +69,14 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
   setDraft("");setNotice("");append("user",q);setStatus("thinking");
   const local=localPlan(q,current.currentMonth,lastPlan.current||undefined);
   let plan=local,mode="Análise local";
-  const ac=new AbortController();controller.current=ac;const timeout=window.setTimeout(()=>ac.abort(),10000);
-  try{if(local.topic==="unknown"){const result=await askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal);if(result){plan=result.plan;mode=result.mode;}}}
+  const ac=new AbortController();controller.current=ac;const timeout=window.setTimeout(()=>ac.abort(),2500);
+  try{if(local.topic==="unknown"){const result=await Promise.race([askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal),new Promise<null>(resolve=>window.setTimeout(()=>resolve(null),2500))]);if(result){plan=result.plan;mode=result.mode;}}}
   catch{if(token===seq.current)setNotice("IA indisponível. Usei a análise local sem alterar seus dados.");}
   finally{window.clearTimeout(timeout);}
   if(token!==seq.current)return;
   try{
    // The current authenticated screen owns the data. A remote revision check never writes.
-   const freshness=await Promise.race([checkFreshness(),new Promise<string>(resolve=>window.setTimeout(()=>resolve("Não foi possível confirmar a revisão online; estes são dados locais."),5000))]);
+   const freshness=await Promise.race([checkFreshness(),new Promise<string>(resolve=>window.setTimeout(()=>resolve("Não foi possível confirmar a revisão online; estes são dados locais."),1000))]);
    if(token!==seq.current||latest.current.accountId!==current.accountId||latest.current.person!==current.person)return;
    const latestData=latest.current;
    lastPlan.current=plan;
@@ -94,7 +94,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
  async function toggleWake(){
   if(wakeBusy)return;
   if(armed||prefs.handsFree){setArmed(false);save({...prefs,handsFree:false});stop();setNotice("");return;}
-  if(!window.confirm("Ativar chamada por voz? O microfone ficará ativo enquanto este aplicativo estiver aberto. O reconhecimento automático usa o serviço de voz local do Android. Você pode desligá-lo a qualquer momento."))return;
+  if(!window.confirm("Ativar chamada por voz? O microfone ficará ativo enquanto este aplicativo estiver aberto. O reconhecimento automático usa o motor Vosk offline. Nenhuma gravação é enviada. Você pode desligá-lo a qualquer momento."))return;
   stop();setWakeBusy(true);setNotice("");
   try{await voice.current.prepareWake();if(lockedRef.current)return;wakeErrors.current=0;silentCycles.current=0;save({...prefs,handsFree:true,mute:false});setArmed(true);setOpen(false);setShowPrefs(false);}
   catch(e){setNotice(e instanceof Error?e.message:"Reconhecimento automático indisponível neste aparelho.");setOpen(true);}
@@ -115,7 +115,7 @@ export default function Batata({data,name,checkFreshness}:{data:FinanceData;name
    if(!active||token!==seq.current||document.visibilityState!=="visible")return;
    waiting=true;
    try{
-    const heard=(await voice.current.listen(true)).trim();waiting=false;
+    const heard=(await voice.current.listen(true,Date.now()<followUntil.current)).trim();waiting=false;
     if(!active||token!==seq.current)return;
     wakeErrors.current=0;
     if(heard){silentCycles.current=0;setNotice("Fala reconhecida. Aguardando comando Batata.");}else{silentCycles.current++;if(silentCycles.current>=3)setNotice("Microfone ativo, mas nenhuma fala reconhecida. Confira o idioma português do reconhecimento local.");}

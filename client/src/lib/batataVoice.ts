@@ -1,5 +1,5 @@
 import {Capacitor,registerPlugin} from "@capacitor/core";
-const native=registerPlugin<{listen(options?:{handsFree:boolean}):Promise<{text:string}>;wakePermission(options:{request:boolean}):Promise<{granted:boolean}>;speak(options:{text:string;rate:number;volume:number}):Promise<void>;stop():Promise<void>}>("FinanceVoice");
+const native=registerPlugin<{listen(options?:{handsFree:boolean;follow?:boolean}):Promise<{text:string}>;wakePermission(options:{request:boolean}):Promise<{granted:boolean}>;speak(options:{text:string;rate:number;volume:number}):Promise<void>;stop():Promise<void>}>("FinanceVoice");
 type Recognition={lang:string;continuous:boolean;interimResults:boolean;maxAlternatives:number;onresult:((e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;onerror:((e:{error:string})=>void)|null;onend:(()=>void)|null;start():void;abort():void};
 function recognitionClass(){const w=window as unknown as {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};return w.SpeechRecognition||w.webkitSpeechRecognition;}
 export function voiceSupported(){return Capacitor.isNativePlatform()||!!recognitionClass();}
@@ -14,8 +14,8 @@ export function createVoice(){
   finishListen?.(new Error("Escuta interrompida."));finishListen=null;
   if("speechSynthesis" in window)window.speechSynthesis.cancel();finishSpeech?.();finishSpeech=null;
  }
- async function listen(handsFree=false):Promise<string>{
-  if(Capacitor.isNativePlatform()){await nativeStop;return (await native.listen({handsFree})).text;}
+ async function listen(handsFree=false,follow=false):Promise<string>{
+  if(Capacitor.isNativePlatform()){await nativeStop;return (await native.listen({handsFree,follow})).text;}
   if(handsFree)throw new Error("Escuta automática indisponível neste navegador.");
   const C=recognitionClass();if(!C)throw new Error("Reconhecimento de voz indisponível neste navegador. Digite sua pergunta.");
   return new Promise((resolve,reject)=>{
