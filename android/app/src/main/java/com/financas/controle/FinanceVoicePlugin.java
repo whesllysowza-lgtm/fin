@@ -51,28 +51,27 @@ public class FinanceVoicePlugin extends Plugin {
  private void startListening(PluginCall call){main.post(()->{
   finishListen(null,"Escuta interrompida.");stopSpeech(null);
   if(!getActivity().getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)){call.reject("Abra o aplicativo para usar o microfone.");return;}
-  if(Boolean.TRUE.equals(call.getBoolean("handsFree",false))){
-   if(offline==null)offline=new OfflineBatata(getContext(),this::voiceProgress);
-   listening=call;
-   offline.listen(Boolean.TRUE.equals(call.getBoolean("follow",false)),(text,error)->{if(listening==call)finishListen(text,error==null?"Nenhuma pergunta reconhecida.":error);});
-   return;
-  }
+  final boolean automatic=Boolean.TRUE.equals(call.getBoolean("handsFree",false));
+  final boolean androidAllowed=Boolean.TRUE.equals(call.getBoolean("androidAutomatic",false));
+  if(automatic&&(!androidAllowed||!SpeechRecognizer.isRecognitionAvailable(getContext()))){startOffline(call);return;}
   try{
    if(!SpeechRecognizer.isRecognitionAvailable(getContext())){call.reject("Serviço de reconhecimento de voz indisponível. Digite sua pergunta.");return;}
    boolean handsFree=Boolean.TRUE.equals(call.getBoolean("handsFree",false));
    boolean local=Build.VERSION.SDK_INT>=31&&SpeechRecognizer.isOnDeviceRecognitionAvailable(getContext());
-   if(handsFree&&!local){call.reject("Reconhecimento local indisponível.");return;}
+   // The user explicitly opted into Android recognition for automatic mode; use the same engine as manual mode.
    recognizer=local?SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext()):SpeechRecognizer.createSpeechRecognizer(getContext());
-   listening=call;partial="";
+   listening=call;partial="";voiceProgress(local?"engine-android-local":"engine-android-service","");
    recognizer.setRecognitionListener(new RecognitionListener(){
-    public void onReadyForSpeech(Bundle b){main.post(()->{if(listening==call)voiceProgress("listening","");});} public void onBeginningOfSpeech(){} public void onRmsChanged(float f){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){} public void onPartialResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> words=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(words!=null&&!words.isEmpty()&&!words.get(0).trim().isEmpty())partial=words.get(0);});} public void onEvent(int t,Bundle b){}
-    public void onError(int e){main.post(()->{if(listening==call)finishListen((e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT)?(!partial.isEmpty()?partial:handsFree?"":null):null,"Falha no reconhecimento de voz (Android "+e+"). "+(e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS?"Permita o microfone.":"Confira o reconhecimento de português no aparelho."));});}
-    public void onResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> results=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);finishListen(results!=null&&!results.isEmpty()?results.get(0):partial.isEmpty()?null:partial,"Nenhuma pergunta reconhecida.");});}
+    public void onReadyForSpeech(Bundle b){main.post(()->{if(listening==call)voiceProgress("listening","");});} public void onBeginningOfSpeech(){} public void onRmsChanged(float f){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){} public void onPartialResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> words=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(words!=null&&!words.isEmpty()&&!words.get(0).trim().isEmpty()){partial=words.get(0);voiceProgress("partial",partial);}});} public void onEvent(int t,Bundle b){}
+    public void onError(int e){main.post(()->{if(listening==call){if(automatic&&e!=SpeechRecognizer.ERROR_NO_MATCH&&e!=SpeechRecognizer.ERROR_SPEECH_TIMEOUT&&e!=SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS){finishListenForFallback();startOffline(call);return;}finishListen((e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT)?(!partial.isEmpty()?partial:handsFree?"":null):null,"Falha no reconhecimento de voz (Android "+e+"). "+(e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS?"Permita o microfone.":"Confira o reconhecimento de português no aparelho."));}}); }
+    public void onResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> results=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);String text=results!=null&&!results.isEmpty()?results.get(0):partial.isEmpty()?(automatic?"":null):partial;if(text!=null&&!text.isEmpty())voiceProgress("recognized",text);finishListen(text,"Nenhuma pergunta reconhecida.");});}
    });
    Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"pt-BR").putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
    main.postDelayed(timeout,25000);recognizer.startListening(i);
-  }catch(Exception e){if(listening==call)finishListen(null,"Falha ao iniciar o microfone.");else call.reject("Falha ao iniciar o microfone.");}
+  }catch(Exception e){if(automatic){finishListenForFallback();startOffline(call);}else if(listening==call)finishListen(null,"Falha ao iniciar o microfone.");else call.reject("Falha ao iniciar o microfone.");}
  });}
+ private void finishListenForFallback(){main.removeCallbacks(timeout);listening=null;SpeechRecognizer r=recognizer;recognizer=null;if(r!=null){try{r.cancel();r.destroy();}catch(Exception ignored){}}}
+ private void startOffline(PluginCall call){if(offline==null)offline=new OfflineBatata(getContext(),this::voiceProgress);listening=call;voiceProgress("engine-vosk","");offline.listen(Boolean.TRUE.equals(call.getBoolean("follow",false)),(text,error)->{if(listening==call)finishListen(text,error==null?"Nenhuma pergunta reconhecida.":error);});}
  private void finishListen(String text,String error){
   main.removeCallbacks(timeout);PluginCall c=listening;listening=null;if(offline!=null)offline.stop();SpeechRecognizer r=recognizer;recognizer=null;if(r!=null){try{r.cancel();r.destroy();}catch(Exception ignored){}}
   if(c!=null){if(text!=null&&(!text.trim().isEmpty()||Boolean.TRUE.equals(c.getBoolean("handsFree",false)))){JSObject out=new JSObject();out.put("text",text);c.resolve(out);}else c.reject(error);}

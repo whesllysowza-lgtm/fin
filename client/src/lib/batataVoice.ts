@@ -1,6 +1,6 @@
 import {Capacitor,registerPlugin,type PluginListenerHandle} from "@capacitor/core";
 export type VoiceDiagnostic={stage:string;text:string};
-const native=registerPlugin<{diagnostics(options:{enabled:boolean}):Promise<void>;addListener(event:"voiceDiagnostic",handler:(event:VoiceDiagnostic)=>void):Promise<PluginListenerHandle>;listen(options?:{handsFree:boolean;follow?:boolean}):Promise<{text:string}>;wakePermission(options:{request:boolean}):Promise<{granted:boolean}>;speak(options:{text:string;rate:number;volume:number}):Promise<void>;stop():Promise<void>}>("FinanceVoice");
+const native=registerPlugin<{diagnostics(options:{enabled:boolean}):Promise<void>;addListener(event:"voiceDiagnostic",handler:(event:VoiceDiagnostic)=>void):Promise<PluginListenerHandle>;listen(options?:{handsFree:boolean;follow?:boolean;androidAutomatic?:boolean}):Promise<{text:string}>;wakePermission(options:{request:boolean}):Promise<{granted:boolean}>;speak(options:{text:string;rate:number;volume:number}):Promise<void>;stop():Promise<void>}>("FinanceVoice");
 type Recognition={lang:string;continuous:boolean;interimResults:boolean;maxAlternatives:number;onresult:((e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;onerror:((e:{error:string})=>void)|null;onend:(()=>void)|null;start():void;abort():void};
 function recognitionClass(){const w=window as unknown as {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};return w.SpeechRecognition||w.webkitSpeechRecognition;}
 export function voiceSupported(){return Capacitor.isNativePlatform()||!!recognitionClass();}
@@ -15,8 +15,8 @@ export function createVoice(){
   finishListen?.(new Error("Escuta interrompida."));finishListen=null;
   if("speechSynthesis" in window)window.speechSynthesis.cancel();finishSpeech?.();finishSpeech=null;
  }
- async function listen(handsFree=false,follow=false):Promise<string>{
-  if(Capacitor.isNativePlatform()){await nativeStop;return (await native.listen({handsFree,follow})).text;}
+ async function listen(handsFree=false,follow=false,androidAutomatic=false):Promise<string>{
+  if(Capacitor.isNativePlatform()){await nativeStop;return (await native.listen({handsFree,follow,androidAutomatic})).text;}
   if(handsFree)throw new Error("Escuta automática indisponível neste navegador.");
   const C=recognitionClass();if(!C)throw new Error("Reconhecimento de voz indisponível neste navegador. Digite sua pergunta.");
   return new Promise((resolve,reject)=>{

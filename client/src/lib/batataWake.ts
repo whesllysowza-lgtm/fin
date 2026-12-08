@@ -1,5 +1,5 @@
 export function wakeCommand(text:string):string|null {
- const match=text.trim().match(/^(?:(?:oi|ei|olá|ola|hey|ok)[\s,!.:-]+)?batata(?=$|[\s,!.?:;…-])([\s\S]*)$/i);
+ const match=text.trim().match(/^(?:(?:oi|ei|olá|ola|hey|ok|bom dia|boa tarde|boa noite)[\s,!.:-]+)?batata(?=$|[\s,!.?:;…-])([\s\S]*)$/i);
  return match?match[1].replace(/^[\s,!.?:;…-]+/,"").trim():null;
 }
 export function greetingName(account:string,profile:string):string {
