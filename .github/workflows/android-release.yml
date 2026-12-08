@@ -1,13 +1,19 @@
 name: Android APK Distribuição
 on:
+  push:
+    branches: [mobile-android]
+    paths: ['.github/workflows/android-release.yml']
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   apk:
+    if: github.ref == 'refs/heads/mobile-android'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -52,7 +58,9 @@ jobs:
           mkdir -p android/app/build/outputs/apk/debug
           "$tools/zipalign" -P 16 -f 4 android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/finance-aligned.apk"
           "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASSWORD --key-pass env:KEY_PASSWORD --out android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/finance-aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs android/app/build/outputs/apk/debug/app-debug.apk
+          "$tools/apksigner" verify --verbose --print-certs android/app/build/outputs/apk/debug/app-debug.apk | tee "$RUNNER_TEMP/cert-check.txt"
+          grep -Fi "certificate SHA-256 digest: 50121416ca116fff2d42d13589443e08071410de0f9c1859065f75d811d2ef18" "$RUNNER_TEMP/cert-check.txt"
+          "$tools/aapt" dump badging android/app/build/outputs/apk/debug/app-debug.apk | grep -F "package: name='com.whesllysowza.financaspremium'"
       - name: Verify packaged interface
         run: unzip -l android/app/build/outputs/apk/debug/app-debug.apk | grep 'assets/public/assets/'
       - name: Verify new launcher icon
@@ -83,7 +91,7 @@ jobs:
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
-          name: Financas-Premium-signed
+          name: Financas-Premium-1.2-signed
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Publish signed update

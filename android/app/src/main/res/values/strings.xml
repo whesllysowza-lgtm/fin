@@ -2,6 +2,6 @@
 <resources>
     <string name="app_name">Finanças Premium</string>
     <string name="title_activity_main">Finanças Premium</string>
-    <string name="package_name">com.financas.controle</string>
-    <string name="custom_url_scheme">com.financas.controle</string>
+    <string name="package_name">com.whesllysowza.financaspremium</string>
+    <string name="custom_url_scheme">com.whesllysowza.financaspremium</string>
 </resources>
