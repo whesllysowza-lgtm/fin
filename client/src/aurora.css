@@ -625,3 +625,9 @@ html.android-native .auth-card .auth-logo{width:48px!important;height:48px!impor
 html.android-native .auth-card .auth-logo img{display:block!important;width:48px!important;height:48px!important;max-width:100%!important;object-fit:contain!important;font-size:0!important;}
 
 html.android-native .auth-logo[data-logo-error="true"]::after{content:"F";font-weight:800;color:#fff;background:#572aa1;display:grid;place-items:center;width:48px;height:48px;border-radius:12px;}
+
+/* Compact field values: keep labels above and text on one line. */
+.sheet-app.aurora-app .emerald-select > span:first-child { flex:1 1 auto!important; min-width:0!important; white-space:nowrap!important; overflow:hidden!important; text-overflow:ellipsis!important; overflow-wrap:normal!important; word-break:normal!important; }
+.sheet-app.aurora-app .register-card .emerald-select { gap:6px!important; line-height:1.25!important; }
+.sheet-app.aurora-app .register-card .select-wrap { min-width:0!important; width:100%; }
+@media(max-width:720px) { .sheet-app.aurora-app .register-card .emerald-select { font-size:clamp(12px,3.4vw,14px)!important; padding:6px 10px!important; } }

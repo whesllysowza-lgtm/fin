@@ -1863,7 +1863,7 @@ function Dashboard({ insights, people, settings, month, salary, showSalary, onTo
     <section className="panel-view">
       <button type="button" className="month-chip" onClick={onCurrentMonth} aria-label="Abrir mês atual">MÊS ATUAL <strong>{month}</strong></button>
       <div className={`welcome-strip ${!settings.salary ? "without-salary" : ""} ${leftover < 0 ? "negative-balance" : ""}`}>
-        <div className="welcome-copy"><span>Bem-Vindo,</span><EmeraldSelect className="person-switcher" value={selectedPerson} onChange={onPersonChange} options={people} placeholder={people.length ? "Selecione uma pessoa" : "Adicione uma pessoa em Categorias"} label="Selecionar nome" /></div>
+        <div className="welcome-copy"><span>Bem-Vindo,</span><EmeraldSelect className="person-switcher" value={selectedPerson} onChange={onPersonChange} options={people} placeholder={people.length ? "Selecionar" : "Sem pessoas"} label="Selecionar nome" /></div>
         {settings.leftover && <div className={`aurora-hero ${leftover < 0 ? "aurora-negative" : ""}`}><div className="aurora-hero-copy"><span className="aurora-eyebrow">SALDO DISPONÍVEL</span><strong>{showBalance ? <AuroraMoney value={leftover} /> : "R$ •••••"}</strong><small>{faceLabel}</small><button type="button" className="aurora-balance-toggle" onClick={() => setShowBalance(v => !v)} aria-label={showBalance ? "Ocultar saldo" : "Mostrar saldo"}>{showBalance ? <Eye size={16}/> : <EyeOff size={16}/>}</button></div>{showBalance && showSalary && settings.salary && <AuroraBalanceRing salary={salary} leftover={leftover} />}</div>}
         {settings.salary && <Metric label="Salário" value={salary} visible={showSalary} onToggleVisibility={onToggleSalary} editable onClick={onEditSalary} />}
         {settings.expenses && <Metric label="Despesas" value={expenses} tone="danger" />}
@@ -1902,9 +1902,9 @@ function Register({ form, setForm, onSubmit, people, origins, expenses }: { peop
     <section className="register-view">
       <div className="section-title"><span>REGISTRO</span><h1>Adicionar despesa</h1><p>Cartão combina com FATURA/FUTURA; outras despesas usam conta simples. A fatura de Wesly é definida pela data da compra.</p></div>
       <form className="register-card" onSubmit={onSubmit}>
-        <Field label="PESSOA"><Select value={form.person} placeholder="Selecione uma pessoa" options={people} onChange={(value) => choose("person", value)} /></Field>
-        <Field label="ORIGEM"><Select value={form.origin} placeholder="Selecione a origem" options={origins} onChange={(value) => choose("origin", value)} /></Field>
-        <Field label="DESPESA"><Select value={form.expense} placeholder="Selecione uma despesa" options={expenses} onChange={(value) => choose("expense", value)} /></Field>
+        <Field label="PESSOA"><Select value={form.person} placeholder="Selecionar" label="Pessoa" options={people} onChange={(value) => choose("person", value)} /></Field>
+        <Field label="ORIGEM"><Select value={form.origin} placeholder="Selecionar" label="Origem" options={origins} onChange={(value) => choose("origin", value)} /></Field>
+        <Field label="DESPESA"><Select value={form.expense} placeholder="Selecionar" label="Despesa" options={expenses} onChange={(value) => choose("expense", value)} /></Field>
         {hasWeslyFatura && <Field label="DATA DA COMPRA"><input className="sheet-input" type="date" required value={form.purchaseDate} onChange={(event) => setForm((current) => ({ ...current, purchaseDate: event.target.value }))} /></Field>}
         {hasWeslyFatura && <p className="card-cycle-note">{invoiceMonth ? <>Esta compra entra na fatura de <strong>{invoiceMonth}</strong> (fecha dia {WESLY_CARD_CLOSING_DAY}).</> : "Informe uma data de compra válida."}</p>}
         <label className="field-label">VALOR<input className="sheet-input" inputMode="decimal" placeholder="R$ 0,00" value={form.value} onChange={(event) => setForm((current) => ({ ...current, value: event.target.value }))} /></label>
@@ -1915,7 +1915,7 @@ function Register({ form, setForm, onSubmit, people, origins, expenses }: { peop
 }
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) { return <label className="field-label">{label}{children}</label>; }
-function Select({ value, placeholder, options, onChange }: { value: string; placeholder: string; options: string[]; onChange: (value: string) => void }) { return <div className="select-wrap"><EmeraldSelect className="sheet-input" value={value} onChange={onChange} options={options} placeholder={placeholder} label={placeholder} /><ChevronDown size={15} /></div>; }
+function Select({ value, placeholder, label, options, onChange }: { value: string; placeholder: string; label?: string; options: string[]; onChange: (value: string) => void }) { return <div className="select-wrap"><EmeraldSelect className="sheet-input" value={value} onChange={onChange} options={options} placeholder={placeholder} label={label ?? placeholder} /><ChevronDown size={15} /></div>; }
 function QuickChoices({ options, value, onChoose }: { options: string[]; value: string; onChoose: (value: string) => void }) { return options.length > 0 ? <div className="quick-choices" aria-label="Itens usados recentemente">{options.slice(0, 8).map((option) => <button type="button" className={option === value ? "selected" : ""} key={option} onClick={() => onChoose(option)}>{option}</button>)}</div> : <small className="quick-choices-empty">Adicione itens em Categorias</small>; }
 
 function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries, search, setSearch, month, archivedMonths, archivedData, summaries, person, onEdit, onDelete, onMonthChange }: { entries: Entry[]; allEntries: Entry[]; invoiceMonth: string; generalInvoiceEntries: InvoiceEntry[]; search: string; setSearch: (value: string) => void; month: string; archivedMonths: string[]; archivedData: Record<string, Entry[]>; summaries: Record<string, MonthlySummary>; person: string; onEdit: (month: string, entry: Entry) => void; onDelete: (month: string, id: number) => void; onMonthChange: (month: string) => void }) {
