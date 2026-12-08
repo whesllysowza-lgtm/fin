@@ -1,11 +1,11 @@
 import {Capacitor,registerPlugin} from "@capacitor/core";
-const native=registerPlugin<{listen(options?:{handsFree:boolean}):Promise<{text:string}>;wakePermission():Promise<{granted:boolean}>;speak(options:{text:string;rate:number;volume:number}):Promise<void>;stop():Promise<void>}>("FinanceVoice");
+const native=registerPlugin<{listen(options?:{handsFree:boolean}):Promise<{text:string}>;wakePermission(options:{request:boolean}):Promise<{granted:boolean}>;speak(options:{text:string;rate:number;volume:number}):Promise<void>;stop():Promise<void>}>("FinanceVoice");
 type Recognition={lang:string;continuous:boolean;interimResults:boolean;maxAlternatives:number;onresult:((e:{results:ArrayLike<ArrayLike<{transcript:string}>>})=>void)|null;onerror:((e:{error:string})=>void)|null;onend:(()=>void)|null;start():void;abort():void};
 function recognitionClass(){const w=window as unknown as {SpeechRecognition?:new()=>Recognition;webkitSpeechRecognition?:new()=>Recognition};return w.SpeechRecognition||w.webkitSpeechRecognition;}
 export function voiceSupported(){return Capacitor.isNativePlatform()||!!recognitionClass();}
 export function wakeSupported(){return Capacitor.isNativePlatform();}
 export function createVoice(){
- async function prepareWake(){if(!wakeSupported())throw new Error("Escuta automática disponível apenas no APK Android.");const r=await native.wakePermission();if(!r.granted)throw new Error("Permita o microfone para chamar a Batata.");}
+ async function prepareWake(request=true){if(!wakeSupported())throw new Error("Escuta automática disponível apenas no APK Android.");const r=await native.wakePermission({request});if(!r.granted)throw new Error("Permita o microfone para chamar a Batata.");}
  let nativeStop:Promise<void>=Promise.resolve();
  let rec:Recognition|null=null,finishSpeech:(()=>void)|null=null,finishListen:((e:Error)=>void)|null=null;
  function stop(){
