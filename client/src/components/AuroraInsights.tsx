@@ -31,7 +31,7 @@ export function AuroraMoney({ value }: { value: number }) {
 export function AuroraBalanceRing({ salary, leftover }: { salary: number; leftover: number }) {
   if (!(salary > 0)) return null;
   const percent = Math.max(0, Math.min(100, leftover / salary * 100));
-  return <div className="aurora-ring" role="img" aria-label={`${Math.round(percent)}% do salário disponível`}><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="29" className="aurora-ring-track" /><circle cx="36" cy="36" r="29" pathLength="100" className="aurora-ring-arc" strokeDasharray={`${percent} 100`} /></svg><span><b>{Math.round(percent)}%</b><small>disponível</small></span></div>;
+  return <div className="aurora-ring" role="img" aria-label={`${Math.round(percent)}% do salário disponível`}><svg viewBox="0 0 100 100" aria-hidden="true" focusable="false"><g transform="rotate(-90 50 50)"><circle cx="50" cy="50" r="43" className="aurora-ring-track" /><circle cx="50" cy="50" r="43" pathLength="100" className="aurora-ring-arc" strokeDasharray={`${percent} 100`} /></g><text x="50" y="48" textAnchor="middle" className="aurora-ring-value">{Math.round(percent)}%</text><text x="50" y="64" textAnchor="middle" className="aurora-ring-label">disponível</text></svg></div>;
 }
 
 export default function AuroraInsights({ items }: { items: Item[] }) {

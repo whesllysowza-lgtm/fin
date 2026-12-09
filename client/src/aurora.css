@@ -757,3 +757,11 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
 .sheet-app.aurora-app .batata-dialog .batata-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:0 0 auto}
 .sheet-app.aurora-app .batata-dialog .batata-suggestions button{max-width:none;white-space:nowrap;min-height:32px;font-size:11px!important}
 @media(max-height:540px){.sheet-app.aurora-app .batata-dialog{height:calc(100dvh - 20px);max-height:calc(100dvh - 20px)}.sheet-app.aurora-app .batata-dialog .batata-messages{min-height:95px}.sheet-app.aurora-app .batata-dialog .batata-suggestions{display:none}}
+
+/* Keep the percentage and label proportional to their ring at every viewport size. */
+.sheet-app.aurora-app .aurora-hero > .aurora-ring {
+  width: clamp(76px, 21vw, 110px); height: auto; aspect-ratio: 1; flex: 0 0 auto; align-self: center;
+}
+.sheet-app.aurora-app .aurora-ring > svg { display: block; width: 100%; height: 100%; transform: none; stroke-width: 5; -webkit-text-size-adjust: none; text-size-adjust: none; }
+.sheet-app.aurora-app .aurora-ring .aurora-ring-value { font-size: 23px !important; font-weight: 750; fill: #fff; stroke: none; letter-spacing: 0; }
+.sheet-app.aurora-app .aurora-ring .aurora-ring-label { font-size: 11px !important; font-weight: 500; fill: #c5e9dd; stroke: none; letter-spacing: 0; }

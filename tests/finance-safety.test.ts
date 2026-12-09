@@ -152,3 +152,18 @@ test("biometric integration: explicit account selection and local lock, no globa
  assert.ok(native.includes('user.equals(new JSONObject(session).getJSONObject("user").getString("id"))'));
  assert.ok(native.includes("saveSession(user,call.getString"));
 });
+
+test("balance ring uses a single scalable SVG for arc, percentage and label",()=>{
+ const component=readFileSync(new URL("../client/src/components/AuroraInsights.tsx",import.meta.url),"utf8");
+ const css=readFileSync(new URL("../client/src/aurora.css",import.meta.url),"utf8");
+ const ring=component.slice(component.indexOf("export function AuroraBalanceRing"),component.indexOf("export default function AuroraInsights"));
+ assert.match(ring,/viewBox="0 0 100 100"/);
+ assert.match(ring,/<g transform="rotate\(-90 50 50\)">/);
+ assert.match(ring,/<text x="50" y="48" textAnchor="middle" className="aurora-ring-value">/);
+ assert.match(ring,/<text x="50" y="64" textAnchor="middle" className="aurora-ring-label">disponível<\/text>/);
+ assert.ok(!ring.includes("<b>")&&!ring.includes("<small>"));
+ assert.match(css,/\.aurora-ring > svg \{[^}]*transform: none/);
+ assert.match(css,/\.aurora-ring-value \{[^}]*stroke: none/);
+ // The original financial formula remains unchanged.
+ assert.ok(ring.includes("Math.max(0, Math.min(100, leftover / salary * 100))"));
+});
