@@ -167,3 +167,30 @@ test("balance ring uses a single scalable SVG for arc, percentage and label",()=
  // The original financial formula remains unchanged.
  assert.ok(ring.includes("Math.max(0, Math.min(100, leftover / salary * 100))"));
 });
+
+import {invoicePreferenceKey,invoiceMode,openInvoiceMonth,registrationMonth,insertRegistration} from "../client/src/lib/invoiceRegistration.ts";
+test("invoice preference is disabled by default and isolated by account",()=>{
+ const prefs=new Map<string,string>();const storage={getItem:(k:string)=>prefs.get(k)??null};
+ assert.equal(invoiceMode(storage,"A"),false);
+ prefs.set(invoicePreferenceKey("A"),"true");
+ assert.equal(invoiceMode(storage,"A"),true);assert.equal(invoiceMode(storage,"B"),false);assert.equal(invoiceMode(storage,null),false);
+});
+test("invoice cycle day 3 and year transition; manual installment month overrides default",()=>{
+ const now=new Date(2026,11,9,12);
+ assert.equal(openInvoiceMonth(now),"Janeiro 2027");
+ assert.equal(openInvoiceMonth(new Date(2027,0,3,12)),"Janeiro 2027");
+ assert.equal(openInvoiceMonth(new Date(2027,0,4,12)),"Fevereiro 2027");
+ assert.equal(registrationMonth(true,"CARTÃO","FATURA","","Dezembro 2026",now),"Janeiro 2027");
+ assert.equal(registrationMonth(true,"CARTÃO","FUTURA","","Dezembro 2026",now),"Fevereiro 2027");
+ assert.equal(registrationMonth(true,"CARTÃO","FATURA","Março 2027","Dezembro 2026",now),"Março 2027");
+ assert.equal(registrationMonth(false,"CARTÃO","FATURA","","Dezembro 2026",now),"Dezembro 2026");
+ assert.equal(registrationMonth(true,"CONTA SIMPLES","CASA","","Dezembro 2026",now),"Dezembro 2026");
+ assert.throws(()=>registrationMonth(true,"CARTÃO","FATURA","invalid","Dezembro 2026",now));
+});
+test("future installment insertion preserves current and destination records with no duplicate IDs",()=>{
+ const current=[entry(1,90)],archive={"Janeiro 2027":[entry(2,50)]};
+ const jan=insertRegistration(current,archive,"Dezembro 2026","Janeiro 2027",entry(3,100));
+ assert.deepEqual(jan,[entry(3,100),entry(2,50)]);
+ assert.deepEqual(current,[entry(1,90)]);assert.deepEqual(archive["Janeiro 2027"],[entry(2,50)]);
+ assert.throws(()=>insertRegistration(current,archive,"Dezembro 2026","Janeiro 2027",entry(1,100)));
+});
