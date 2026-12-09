@@ -111,3 +111,44 @@ test("dashboard simple expenses update on edits and deletion without monthly car
  s=changeRecordedEntry(s,"Novembro 2026",1,buy(1,900,"Wesly","CONTA SIMPLES","CASA"));assert.equal(calc(),900);
  s=changeRecordedEntry(s,"Novembro 2026",1,null);assert.equal(calc(),0);assert.equal(financialPeriod(s.entries,s.archivedData,s.currentMonth,s.currentMonth,"Wesly").card,582.03);
 });
+
+import {createBiometricSessionStorage} from "../client/src/lib/biometricSessionStorage.ts";
+import {readFileSync} from "node:fs";
+test("biometric session storage preserves both accounts through 100 switches",async()=>{
+ const vaults=new Map<string,string>();
+ const {storage,setVaultUser}=createBiometricSessionStorage(async(id,session)=>{vaults.set(id,session);});
+ const key="sb-test-auth-token";
+ const token=(id:string,n:number)=>JSON.stringify({user:{id},access_token:"access"+n,refresh_token:"refresh"+n});
+ for(let i=0;i<100;i++){
+  const a=token("A",i),b=token("B",i);
+  setVaultUser("A");await storage.setItem(key,a);
+  await storage.removeItem(key);
+  await storage.setItem(key,b);assert.equal(vaults.get("A"),a);
+  setVaultUser("B");await storage.setItem(key,b);
+  await storage.removeItem(key);assert.equal(await storage.getItem(key),null);
+  assert.equal(vaults.get("A"),a);assert.equal(vaults.get("B"),b);
+ }
+});
+test("foreign account session cannot replace authorized account vault",async()=>{
+ const writes:string[]=[];
+ const {storage,setVaultUser}=createBiometricSessionStorage(async(id)=>{writes.push(id);});
+ const key="sb-test-auth-token";
+ setVaultUser("A");
+ await storage.setItem(key,JSON.stringify({user:{id:"B"}}));
+ await storage.setItem(key,JSON.stringify({user:{id:"A"}}));
+ assert.deepEqual(writes,[]);
+ setVaultUser("A");await storage.setItem(key,JSON.stringify({user:{id:"A"}}));
+ assert.deepEqual(writes,["A"]);
+});
+test("biometric integration: explicit account selection and local lock, no global vault deletion",()=>{
+ const source=(path:string)=>readFileSync(new URL("../"+path,import.meta.url),"utf8");
+ const gate=source("client/src/components/AuthGate.tsx"),home=source("client/src/pages/Home.tsx"),settings=source("client/src/components/PasskeySettings.tsx"),native=source("android/app/src/main/java/com/financas/controle/FinanceBiometricPlugin.java");
+ assert.ok(gate.includes("authenticate({enroll:false,userId:digitalUser})"));
+ assert.ok(gate.includes("session.user?.id!==status.userId"));
+ assert.ok(gate.includes("await FinanceBiometric.lock()"));
+ assert.ok(!home.includes("FinanceBiometric.disable("));
+ assert.ok(settings.includes("FinanceBiometric.disable({userId})"));
+ assert.ok(native.includes('PREFIX+user+"_"'));
+ assert.ok(native.includes('user.equals(new JSONObject(session).getJSONObject("user").getString("id"))'));
+ assert.ok(native.includes("saveSession(user,call.getString"));
+});
