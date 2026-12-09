@@ -56,7 +56,7 @@ test("Batata can listen and answer without opening the conversation dialog",()=>
  assert.match(s,/lockedRef.current\|\|status!=="idle"/);
 });
 
-test("native speech returns partial recognition when final recognition times out",()=>{const s=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");assert.match(s,/EXTRA_PARTIAL_RESULTS,true/);assert.match(s,/onPartialResults\(Bundle b\).*partial=words.get\(0\)/);assert.match(s,/automatic&&\(!androidAllowed\|\|!SpeechRecognizer.isRecognitionAvailable/);assert.match(s,/recognizer=local\?SpeechRecognizer.createOnDeviceSpeechRecognizer\(getContext\(\)\):SpeechRecognizer.createSpeechRecognizer\(getContext\(\)\)/);assert.match(s,/finishListenForFallback\(\);startOffline\(call\)/);});
+test("native speech returns partial recognition when final recognition times out",()=>{const s=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");assert.match(s,/EXTRA_PARTIAL_RESULTS,true/);assert.match(s,/onPartialResults\(Bundle b\).*partial=words.get\(0\)/);assert.match(s,/automatic&&!androidAllowed/);assert.match(s,/!local&&!SpeechRecognizer.isRecognitionAvailable/);assert.match(s,/recognizer=local\?SpeechRecognizer.createOnDeviceSpeechRecognizer\(getContext\(\)\):SpeechRecognizer.createSpeechRecognizer\(getContext\(\)\)/);assert.match(s,/finishListenForFallback\(\);startOffline\(call\)/);});
 
 test("experimental offline voice engine uses Vosk only while the authenticated app is active",()=>{const s=read(base+"java/com/financas/controle/OfflineBatata.java");assert.match(s,/new SpeechService\(recognizer,16000.0f\)/);assert.match(s,/StorageService.unpack/);assert.match(s,/activeService.cancel\(\)[\s\S]*activeService.shutdown\(\)/);assert.doesNotMatch(s,/HttpURLConnection|FileOutputStream/);});
 
@@ -101,4 +101,13 @@ test("a late Android callback cannot interrupt Vosk fallback for the same reques
 test("Android bounds the wait for a final transcript after speech ends",()=>{
  const plugin=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");
  assert.match(plugin,/onEndOfSpeech\(\)\{[\s\S]*?recognizer!=activeRecognizer[\s\S]*?main\.postDelayed\(timeout,3500\)/);
+});
+
+test("Android resumes a granted microphone request only in the foreground and bounds TTS startup",()=>{
+ const plugin=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");
+ assert.match(plugin,/if\(isForeground\(\)\)\{startListening\(call\);return;\}/);
+ assert.match(plugin,/handleOnResume[\s\S]*?startListening\(call\)/);
+ assert.match(plugin,/cancelPermission[\s\S]*?permissionResumeCall=null/);
+ assert.match(plugin,/main.postDelayed\(speechStartTimeout,8000\)/);
+ assert.match(plugin,/onStart\(String id\).*main.removeCallbacks\(speechStartTimeout\)/);
 });

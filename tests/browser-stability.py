@@ -91,17 +91,29 @@ with sync_playwright() as p:
     context.route("https://example.invalid/**", mock)
     init="localStorage.getItem('sb-example-auth-token') || localStorage.setItem('sb-example-auth-token',"+json.dumps(json.dumps(session))+");"
     context.add_init_script(init + """
-window.auditVoice = { speech: [], starts: 0, mic: null };
+window.auditVoice = { speech: [], starts: 0, mic: null, speaking: false, overlaps: 0, failNext: false };
 window.SpeechRecognition = class {
-    start() { window.auditVoice.starts++; window.auditVoice.mic = this; }
+    start() {
+        if (window.auditVoice.speaking) window.auditVoice.overlaps++;
+        window.auditVoice.starts++;
+        window.auditVoice.mic = this;
+    }
     abort() { if (window.auditVoice.mic === this) window.auditVoice.mic = null; this.onend?.(); }
 };
 window.speechSynthesis.getVoices = () => [];
 window.speechSynthesis.speak = utterance => {
+    if (window.auditVoice.mic) window.auditVoice.overlaps++;
+    window.auditVoice.speaking = true;
     window.auditVoice.speech.push(utterance.text);
-    setTimeout(() => utterance.onend?.(), 150);
+    setTimeout(() => {
+        window.auditVoice.speaking = false;
+        if (window.auditVoice.failNext) {
+            window.auditVoice.failNext = false;
+            utterance.onerror?.();
+        } else utterance.onend?.();
+    }, 150);
 };
-window.speechSynthesis.cancel = () => {};
+window.speechSynthesis.cancel = () => { window.auditVoice.speaking = false; };
 """)
     page=context.new_page()
     errors=[]
@@ -115,15 +127,31 @@ window.speechSynthesis.cancel = () => {};
     page.evaluate("auditVoice.mic.onresult({results:[[{transcript:'qual é o total da minha fatura?'}]]})")
     expect(page.get_by_text("somente a sua parte da fatura",exact=False)).to_contain_text("25,00")
     page.wait_for_function("auditVoice.starts >= 2 && auditVoice.speech.some(s => s.includes('25,00'))")
+    for turn, greeting, expected in ((2, "Bom dia Batata", "Bom dia!"),
+                                     (3, "Boa tarde Batata", "Boa tarde!"),
+                                     (4, "Boa noite Batata", "Boa noite!")):
+        page.evaluate("(text) => auditVoice.mic.onresult({results:[[{transcript:text}]]})", greeting)
+        page.wait_for_function("(prefix) => auditVoice.speech.some(text => text.startsWith(prefix))", arg=expected)
+        page.wait_for_function("(count) => auditVoice.starts === count && !!auditVoice.mic", arg=turn+1)
+    page.evaluate("auditVoice.mic.onresult({results:[[{transcript:'Quanto o Perfil B gastou?'}]]})")
+    expect(page.get_by_text("despesas pessoais são",exact=False)).to_contain_text("50,00")
+    page.wait_for_function("auditVoice.starts === 6")
     page.evaluate("auditVoice.mic.onerror({error:'network'})")
-    page.wait_for_function("auditVoice.starts >= 3")
+    page.wait_for_function("auditVoice.starts === 7")
+    page.evaluate("auditVoice.failNext = true; auditVoice.mic.onresult({results:[[{transcript:'Oi Batata'}]]})")
+    expect(page.get_by_text("Não foi possível falar.",exact=False)).to_be_visible()
+    page.wait_for_function("auditVoice.starts === 8")
+    assert page.evaluate("auditVoice.overlaps") == 0
     page.get_by_role("button",name="Parar microfone").click()
     page.wait_for_function("auditVoice.mic === null")
     starts=page.evaluate("auditVoice.starts")
     page.wait_for_timeout(1000)
     assert page.evaluate("auditVoice.starts") == starts
     page.get_by_role("button",name="Fechar",exact=True).click()
-    print("Voice: greeting, personal invoice, spoken answer, restart, transient error and explicit stop passed")
+    button = page.get_by_role("button",name="Abrir assistente Batata")
+    box = button.bounding_box()
+    assert box and box["width"] == box["height"] == 36, box
+    print("Voice: consecutive turns, three salutations, individual finance, audio isolation, error recovery and explicit stop passed")
 
     synced = page.get_by_role("button", name="Conectado · tocar para sincronizar")
     def toggle_bold():
@@ -174,8 +202,22 @@ window.speechSynthesis.cancel = () => {};
     form = page.locator("form").filter(has=page.get_by_role("button",name="Registrar",exact=True))
     form.locator("input[type=date]").fill("2026-11-26")
     form.get_by_placeholder("R$ 0,00").fill("15,34")
+    page.evaluate("""(key) => {
+      const original = Storage.prototype.setItem;
+      Storage.prototype.setItem = function(name, value) {
+        if (name === key) throw new DOMException('Synthetic quota exceeded', 'QuotaExceededError');
+        return original.call(this, name, value);
+      };
+      window.restoreStorage = () => { Storage.prototype.setItem = original; };
+    }""", draft_key)
+    form.get_by_role("button",name="Registrar",exact=True).click()
+    page.wait_for_function("auditVoice.speech.some(text => text.includes('não conseguiu confirmar a gravação'))")
+    assert state["writes"] == 3
+    assert not page.evaluate("auditVoice.speech.some(text => text.startsWith('Registro adicionado no aparelho'))")
+    page.evaluate("restoreStorage()")
     form.get_by_role("button",name="Registrar",exact=True).click()
     expect(synced).to_be_visible(timeout=10000)
+    page.wait_for_function("auditVoice.speech.some(text => text.startsWith('Registro adicionado no aparelho') && text.includes('15,34'))")
     assert state["writes"] == 4, state
     assert remote["payload"]["summaries"][month]["card"] == 90.34
     assert any(e["value"] == 15.34 for e in remote["payload"]["entries"])

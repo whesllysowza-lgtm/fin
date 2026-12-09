@@ -81,6 +81,27 @@ test("natural questions and registered profile queries work offline",()=>{for(co
 test("wake accepts time-of-day greetings without matching ambient mentions",()=>{assert.equal(wakeCommand("Boa noite Batata como estão minhas contas"),"como estão minhas contas");assert.equal(wakeCommand("bom dia comprei batata"),null);});
 
 test("all-profile invoice requests cannot narrow to one named profile",()=>{const data={...d,people:["Wesly","Vanessa","Cristiano","Mãe","Pai","Perfil B"]};for(const q of ["quero os valores da fatura individual de cada pessoa","fatura de Wesly e de cada pessoa","faturas separadas por perfil"]){const p=localPlan(q,d.currentMonth,undefined,data.people);assert.equal(p.topic,"invoice");assert.equal(p.profile,undefined);const s=answerFinance(p,data);for(const person of data.people)assert.ok(s.includes(person+":"));assert.match(s,/1\.468,85/);}});
-test("registration and verified farewell never claim unconfirmed cloud saving",()=>{const s=registrationConfirmation(d.entries[0],d.currentMonth);assert.match(s,/CONTA SIMPLES/);assert.match(s,/Moradia/);assert.match(s,/893,00/);assert.match(s,/sincronização online ainda não confirmada/i);assert.equal(originValidation("CARTÃO","FATURA"),null);assert.match(originValidation("CONTA SIMPLES","FATURA")||"",/Origem incorreta/);assert.equal(farewellRequested("Boa noite Batata"),true);assert.equal(farewellRequested("boa noite como estão minhas finanças"),false);assert.match(closingReport("verified",20),/Você pode fechar/);for(const state of ["local","unverified","conflict","integrity"] as const)assert.doesNotMatch(closingReport(state,20),/Você pode fechar/);});
+test("registration and verified farewell never claim unconfirmed cloud saving",()=>{const s=registrationConfirmation(d.entries[0],d.currentMonth);assert.match(s,/CONTA SIMPLES/);assert.match(s,/Moradia/);assert.match(s,/893,00/);assert.match(s,/sincronização online ainda não confirmada/i);assert.equal(originValidation("CARTÃO","FATURA"),null);assert.match(originValidation("CONTA SIMPLES","FATURA")||"",/Origem incorreta/);assert.equal(farewellRequested("Boa noite Batata"),false);assert.equal(farewellRequested("Boa noite, vou fechar"),true);assert.equal(farewellRequested("boa noite como estão minhas finanças"),false);assert.match(closingReport("verified",20),/Você pode fechar/);for(const state of ["local","unverified","conflict","integrity"] as const)assert.doesNotMatch(closingReport(state,20),/Você pode fechar/);});
 
 test("wake recognition tolerates common speech variants without ambient mentions",()=>{assert.equal(wakeCommand("Oi, Babata, qual é minha fatura?"),"qual é minha fatura?");assert.equal(wakeCommand("comprei batata"),null);assert.equal(wakeCommand("Boa noite, Batata"),"");});
+
+test("spoken salutations preserve the greeting and keep the conversation open",()=>{
+ for(const word of ["Bom dia","Boa tarde","Boa noite"]){
+  assert.ok(socialReply(word+" Batata","",0)?.startsWith(word+"!"));
+  assert.equal(farewellRequested(word+" Batata"),false);
+ }
+});
+
+test("financial questions scope named people without changing the active profile",()=>{
+ const data={...d, people:["Wesly","Perfil B","Ana","Ana Maria","Li"]};
+ const plan=(text:string, previous?:ReturnType<typeof localPlan>)=>localPlan(text,d.currentMonth,previous,data.people);
+ const first=plan("Quanto o Perfil B gastou?");
+ assert.equal(first.profile,"Perfil B");
+ assert.match(answerFinance(first,data),/886,82/);
+ assert.doesNotMatch(answerFinance(first,data),/893,00|582,03/);
+ assert.equal(plan("E no mês passado?",first).profile,"Perfil B");
+ assert.equal(plan("Qual o saldo de Ana Maria?").profile,"Ana Maria");
+ assert.equal(plan("Qual a fatura de Li?").profile,"Li");
+ assert.match(answerFinance(plan("Fatura de Wesly e Perfil B"),data),/Qual deles/);
+ assert.equal(data.person,"Wesly");
+});

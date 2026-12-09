@@ -37,7 +37,10 @@ export function createVoice(){
     complete(undefined,e.results[0]?.[0]?.transcript||"");
     try{r.abort();}catch{}
    };
-   r.onerror=e=>complete(new Error(["not-allowed","service-not-allowed"].includes(e.error)?"Permita o microfone no navegador.":"Não consegui reconhecer a fala. Tente novamente ou digite."));
+   r.onerror=e=>{
+    complete(new Error(["not-allowed","service-not-allowed"].includes(e.error)?"Permita o microfone no navegador.":"Não consegui reconhecer a fala. Tente novamente ou digite."));
+    try{r.abort();}catch{}
+   };
    r.onend=()=>complete(new Error("Nenhuma pergunta reconhecida."));
    try{r.start();}catch{complete(new Error("Não foi possível iniciar o microfone."));}
   });
@@ -46,8 +49,8 @@ export function createVoice(){
   if(Capacitor.isNativePlatform())return afterNativeStop(async token=>{
    let remaining=text.trim();
    while(remaining&&token===generation){
-    const boundary=remaining.length<=3500?remaining.length:remaining.lastIndexOf(" ",3500);
-    const end=boundary>0?boundary:3500;
+    const boundary=remaining.length<=650?remaining.length:remaining.lastIndexOf(" ",650);
+    const end=boundary>0?boundary:650;
     await native.speak({text:remaining.slice(0,end),rate,volume});
     remaining=remaining.slice(end).trimStart();
    }
