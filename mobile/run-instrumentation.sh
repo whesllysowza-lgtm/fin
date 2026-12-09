@@ -7,6 +7,16 @@ adb install -r android/app/build/outputs/apk/androidTest/debug/app-debug-android
 instrumentation_status=0
 adb shell am instrument -w "$app.test/androidx.test.runner.AndroidJUnitRunner" |
   tee mobile/qa-output/instrumentation.txt || instrumentation_status=$?
-grep -Eq '^OK \([1-9][0-9]* tests?\)' mobile/qa-output/instrumentation.txt || instrumentation_status=1
-bash mobile/test-keyboard.sh
+if result=$(grep -Em1 '^OK \([1-9][0-9]* tests?\)' mobile/qa-output/instrumentation.txt); then
+  echo "::notice::Android instrumentation: $result"
+else
+  echo "::error::Android instrumentation did not complete successfully"
+  instrumentation_status=1
+fi
+if bash mobile/test-keyboard.sh; then
+  echo "::notice::Android keyboard smoke test passed"
+else
+  echo "::error::Android keyboard smoke test failed"
+  exit 1
+fi
 exit "$instrumentation_status"

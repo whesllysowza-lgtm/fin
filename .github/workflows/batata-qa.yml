@@ -73,6 +73,38 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
+      - name: Check availability of homologation inputs
+        id: homologation
+        env:
+          VITE_SUPABASE_URL: ${{ vars.FIN_HOMOLOG_SUPABASE_URL }}
+          VITE_SUPABASE_KEY: ${{ vars.FIN_HOMOLOG_SUPABASE_KEY }}
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in VITE_SUPABASE_URL VITE_SUPABASE_KEY KEYSTORE_B64 STORE_PASSWORD KEY_PASSWORD KEY_ALIAS; do
+            if [[ -z "${!name}" ]]; then missing+=("$name"); fi
+          done
+          if (( ${#missing[@]} )); then
+            echo "::notice::Homologation inputs unavailable: ${missing[*]}"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          node <<'NODE'
+          const endpoint = new URL(process.env.VITE_SUPABASE_URL);
+          const key = process.env.VITE_SUPABASE_KEY;
+          if (!/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.test(process.env.VITE_SUPABASE_URL) ||
+              endpoint.hostname === "wtljuwxyuamuhnhbfbgz.supabase.co") {
+            throw new Error("Configure a dedicated HTTPS Supabase homologation project.");
+          }
+          if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) {
+            throw new Error("Use a publishable key from the homologation project.");
+          }
+          NODE
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Build both test APKs and run Android unit tests
         working-directory: android
         run: bash gradlew :app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest --no-daemon
@@ -94,39 +126,7 @@ jobs:
         with:
           name: android-instrumentation-results
           path: mobile/qa-output/
-      - name: Check availability of homologation inputs
-        id: homologation
-        env:
-          VITE_SUPABASE_URL: ${{ vars.FIN_HOMOLOG_SUPABASE_URL }}
-          VITE_SUPABASE_KEY: ${{ vars.FIN_HOMOLOG_SUPABASE_KEY }}
-          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
-          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
-        run: |
-          set -euo pipefail
-          missing=()
-          for name in VITE_SUPABASE_URL VITE_SUPABASE_KEY KEYSTORE_B64 STORE_PASSWORD KEY_PASSWORD KEY_ALIAS; do
-            if [[ -z "${!name}" ]]; then missing+=("$name"); fi
-          done
-          if (( ${#missing[@]} )); then
-            echo "::notice::Homologation inputs unavailable: ${missing[*]}"
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          <<'NODE' node
-          const endpoint = new URL(process.env.VITE_SUPABASE_URL);
-          const key = process.env.VITE_SUPABASE_KEY;
-          if (!/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.test(process.env.VITE_SUPABASE_URL) ||
-              endpoint.hostname === "wtljuwxyuamuhnhbfbgz.supabase.co") {
-            throw new Error("Configure a dedicated HTTPS Supabase homologation project.");
-          }
-          if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) {
-            throw new Error("Use a publishable key from the homologation project.");
-          }
-          NODE
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-      - name: Build and verify privately signed homologation APK
+      - name: Build isolated homologation APK
         if: steps.homologation.outputs.ready == 'true'
         env:
           VITE_SUPABASE_URL: ${{ vars.FIN_HOMOLOG_SUPABASE_URL }}
