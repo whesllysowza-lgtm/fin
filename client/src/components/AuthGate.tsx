@@ -82,7 +82,7 @@ export default function AuthGate({ children }: AuthGateProps) {
     }
     const minLength = mode === "signup" ? newPasswordMin : 6;
     if (!email.trim() || password.length < minLength) { setBusy(false); setError(`Use um e-mail válido e uma senha com pelo menos ${minLength} caracteres.`); return; }
-    if(native){clearOfflineSession();setVaultUser("");}
+    if(native){await FinanceBiometric.lock();clearOfflineSession();setVaultUser("");}
     const result = mode === "login"
       ? await supabase.auth.signInWithPassword({ email: email.trim(), password })
       : await supabase.auth.signUp({ email: email.trim(), password });
