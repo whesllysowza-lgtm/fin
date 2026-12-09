@@ -36,7 +36,9 @@ final class FinanceUpdateCheck {
   }
   return best;
  }
+ static boolean supportsUpdates(Context c){return "com.whesllysowza.financaspremium".equals(c.getPackageName());}
  static Release lookup(Context c)throws Exception{
+  if(!supportsUpdates(c))return new Release(installedCode(c),"","");
   HttpURLConnection conn=(HttpURLConnection)new URL(API).openConnection();
   conn.setConnectTimeout(15000);conn.setReadTimeout(30000);conn.setRequestProperty("User-Agent","Financas-Premium-Android");conn.setRequestProperty("Accept","application/vnd.github+json");conn.setUseCaches(false);conn.setInstanceFollowRedirects(false);
   try(InputStream in=conn.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()){

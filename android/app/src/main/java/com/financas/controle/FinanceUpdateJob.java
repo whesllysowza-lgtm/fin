@@ -16,6 +16,7 @@ public class FinanceUpdateJob extends JobService {
  private final Map<Integer,Future<?>> tasks=new HashMap<>();
  private final Map<Integer,JobParameters> active=new HashMap<>();
  static void schedule(Context c){
+  if(!FinanceUpdateCheck.supportsUpdates(c))return;
   JobScheduler scheduler=c.getSystemService(JobScheduler.class);
   if(scheduler==null)return;
   try{
@@ -28,6 +29,7 @@ public class FinanceUpdateJob extends JobService {
   }catch(RuntimeException e){Log.w("FinanceUpdate","Periodic scheduling failed",e);}
  }
  static void scheduleSoon(Context c){
+  if(!FinanceUpdateCheck.supportsUpdates(c))return;
   schedule(c);
   JobScheduler scheduler=c.getSystemService(JobScheduler.class);
   if(scheduler==null)return;

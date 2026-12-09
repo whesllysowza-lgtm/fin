@@ -81,7 +81,12 @@ final class OfflineBatata {
   generation++;Result r=pending;pending=null;
   if(modelTimeout!=null){main.removeCallbacks(modelTimeout);modelTimeout=null;}
   if(recognitionTimeout!=null){main.removeCallbacks(recognitionTimeout);recognitionTimeout=null;}
-  if(service!=null){try{service.cancel();service.shutdown();}catch(RuntimeException ignored){}service=null;}
+  SpeechService activeService=service;
+  service=null;
+  if(activeService!=null){
+   try{activeService.cancel();}catch(RuntimeException ignored){}
+   try{activeService.shutdown();}catch(RuntimeException ignored){}
+  }
   if(recognizer!=null){recognizer.close();recognizer=null;}
   if(r!=null)r.done(null,"Escuta interrompida.");
  }

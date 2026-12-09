@@ -61,7 +61,9 @@ export default function AuthGate({ children }: AuthGateProps) {
     try {
     if (mode === "forgot") {
       if (!email.trim()) { setBusy(false); setError("Informe o e-mail cadastrado."); return; }
-      const redirectTo = native ? "https://fin-eight-gules.vercel.app/" : `${window.location.origin}/`;
+      const redirectTo = native
+        ? (import.meta.env.VITE_FIN_HOMOLOGATION === "true" ? undefined : "https://fin-eight-gules.vercel.app/")
+        : `${window.location.origin}/`;
       const result = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo });
       setBusy(false);
       if (result.error) setError(friendlyAuthError(result.error.message));

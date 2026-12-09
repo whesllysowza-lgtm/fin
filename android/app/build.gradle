@@ -1,5 +1,7 @@
 apply plugin: 'com.android.application'
 
+def homologation = providers.gradleProperty('financeHomologation').map { it == 'true' }.orElse(false).get()
+
 android {
     namespace = "com.financas.controle"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -7,6 +9,10 @@ android {
         applicationId "com.whesllysowza.financaspremium"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
+        if (homologation) {
+            applicationIdSuffix ".homolog"
+        }
+        manifestPlaceholders = [financeAppLabel: homologation ? "Finanças Premium Homologação" : "@string/app_name"]
         versionCode 70
         versionName "1.59"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
