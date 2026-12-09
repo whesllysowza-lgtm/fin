@@ -1376,7 +1376,7 @@ export default function Home() {
     if(Capacitor.isNativePlatform()){
       const uid=userIdRef.current,snapshot=latestSnapshotRef.current;
       try{
-        const status=await FinanceBiometric.status();
+        const status=await FinanceBiometric.status({userId:uid||""});
         if(uid && status.userId===uid && snapshot){
           // The existing biometric vault was already authenticated. Local locking must not require a network session.
           const conflict=pendingSyncConflictRef.current;
@@ -1444,7 +1444,8 @@ export default function Home() {
       }
     }
     if(Capacitor.isNativePlatform()){
-      try{setVaultUser("");await FinanceBiometric.disable();}catch{notify("Não foi possível sair com segurança.");return;}
+      // Native account switching is a local lock; do not revoke other biometric vaults.
+      clearOfflineSession();window.location.reload();return;
     }
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) { notify("Não foi possível sair. Tente novamente."); return; }
@@ -1471,7 +1472,7 @@ export default function Home() {
   const leaveLegacyRecovery = async () => {
     setLegacyRecoveryError("");
     if (Capacitor.isNativePlatform()) {
-      try { setVaultUser(""); await FinanceBiometric.disable(); } catch { setLegacyRecoveryError("Não foi possível desativar a digital. Tente novamente."); return; }
+      clearOfflineSession();window.location.reload();return;
     }
     const { error } = await supabase.auth.signOut();
     if (error) {
