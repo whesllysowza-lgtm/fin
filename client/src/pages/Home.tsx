@@ -1,3 +1,4 @@
+import {invoicePreferenceKey,invoiceMode,registrationMonth,invoiceMonthOptions,insertRegistration} from "@/lib/invoiceRegistration";
 import {greetingName} from "@/lib/batataWake";
 import Batata from "@/components/Batata";
 import {dashboardFinance,registrationConfirmation,originValidation,closingReport} from "@/lib/batataFinance";
@@ -21,7 +22,7 @@ type Entry = { id: number; person: string; origin: string; expense: string; valu
 type InvoiceEntry = Entry & { sourceMonth: string };
 type InvoiceCycleGroup = { month: string; entries: InvoiceEntry[] };
 type HistoryRowEntry = Entry & { sourceMonth?: string };
-type ExpenseForm = { person: string; origin: string; expense: string; value: string; purchaseDate: string };
+type ExpenseForm = { person: string; origin: string; expense: string; value: string; purchaseDate: string; invoiceMonth?: string };
 type PendingSyncConflict = { localPayload: Record<string, unknown>; remotePayload: Record<string, unknown> | null; remoteUpdatedAt: string | null };
 type MonthlySummary = { salary: number; expenses: number; card: number };
 type IndicatorKey = "salary" | "expenses" | "leftover" | "card";
@@ -73,12 +74,12 @@ function saveLocalJsonBackup(userId: string, snapshot: AppSnapshot) {
   }
 }
 
-async function saveMonthlySnapshotRow(row: Record<string, unknown>): Promise<{ written: boolean; error: Error | null }> {
+async function saveMonthlySnapshotRow(row: Record<string, unknown>, initial?: {payload:unknown;source_updated_at:string|null} | null): Promise<{ written: boolean; error: Error | null }> {
   const userId = String(row.user_id);
   const month = String(row.month);
   const sourceUpdatedAt = String(row.source_updated_at);
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const { data: current, error: readError } = await supabase.from("finance_month_snapshots")
+    const { data: current, error: readError } = attempt===0&&initial!==undefined?{data:initial,error:null}:await supabase.from("finance_month_snapshots")
       .select("payload, source_updated_at")
       .eq("user_id", userId)
       .eq("month", month)
@@ -140,7 +141,10 @@ async function saveMonthlySnapshots(userId: string, snapshot: AppSnapshot, sourc
     source_updated_at: sourceUpdatedAt,
   }));
   if (!rows.length) return null;
-  const results = await Promise.all(rows.map((row) => saveMonthlySnapshotRow(row)));
+  const {data:existing,error:readError}=await supabase.from("finance_month_snapshots").select("month,payload,source_updated_at").eq("user_id",userId).in("month",months);
+  if(readError)return new Error(readError.message);
+  const byMonth=new Map((existing||[]).map(row=>[row.month,row]));
+  const results = await Promise.all(rows.map((row) => saveMonthlySnapshotRow(row,byMonth.get(row.month)||null)));
   const failedResult = results.find((result) => result.error);
   if (failedResult?.error) return failedResult.error;
   const historyRows = rows.filter((_, index) => results[index].written).map(({ updated_at: _updatedAt, ...row }) => row);
@@ -555,6 +559,7 @@ export default function Home() {
   const summaries = useMemo(() => reconcileDerivedSummaries({entries, archivedData, currentMonth, summaries: storedSummaries}).summaries, [entries, archivedData, currentMonth, storedSummaries]);
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<ExpenseForm>(emptyRegistrationForm);
+  const [useInvoiceMonth,setUseInvoiceMonth]=useState(false);
   const lastSubmittedFormRef = useRef<ExpenseForm | null>(null);
   const [message, setMessage] = useState("");
   const [showNewMonthConfirm, setShowNewMonthConfirm] = useState(false);
@@ -583,6 +588,9 @@ export default function Home() {
   const [canUndo, setCanUndo] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const writeInFlightRef = useRef(false);
+  const queuedSyncRef = useRef(false);
+  const [backupPending,setBackupPending]=useState(false);
+  const [autoSyncing,setAutoSyncing]=useState(false);
   const lastSnapshotRef = useRef<AppSnapshot | null>(null);
   const undoSnapshotRef = useRef<AppSnapshot | null>(null);
   const skipHistoryRef = useRef(false);
@@ -642,6 +650,7 @@ export default function Home() {
         return;
       }
       userIdRef.current = user.id;
+      try{setUseInvoiceMonth(invoiceMode(localStorage,user.id));}catch{setUseInvoiceMonth(false);}
       const metadata = user.user_metadata as { full_name?: string; name?: string } | undefined;
       setAccountLabel(metadata?.full_name?.trim() || metadata?.name?.trim() || user.email || "usuário");
       const { data, error } = localIdentity ? {data:null,error:new Error("Offline")} : await supabase.from("finance_state").select("user_id, payload, updated_at").eq("user_id", user.id).maybeSingle();
@@ -806,8 +815,9 @@ export default function Home() {
     if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current);
     persistTimerRef.current = window.setTimeout(() => {
       persistTimerRef.current = null;
-      if(writeInFlightRef.current) return;
+      if(writeInFlightRef.current){queuedSyncRef.current=true;return;}
       writeInFlightRef.current=true;
+      setAutoSyncing(true);
       void (async () => { try {
       await restoreOnline(supabase.auth);
       const { data: { user } } = await supabase.auth.getUser();
@@ -845,12 +855,14 @@ export default function Home() {
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
       try { localStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
       writeVerified(localStorage,offlineCacheKey(user.id),payload);writeVerified(localStorage,offlineBaseKey(user.id),saveResult.updatedAt);
+      setBackupPending(true);
       const monthlyError = await saveMonthlySnapshots(user.id, payload, saveResult.updatedAt);
       if (monthlyError) {
         console.warn("[Supabase] Estado principal salvo, mas o snapshot mensal falhou:", monthlyError.message);
         notify("Dados principais salvos; não foi possível criar a cópia mensal.");
         return;
       }
+      setBackupPending(false);
       if (sameSnapshot(latestSnapshotRef.current, payload)) {
         localDirtyRef.current = false;
         localStorage.removeItem(localDraftKey);
@@ -864,7 +876,7 @@ export default function Home() {
       }
       if(!localDirtyRef.current)setPendingLocal(false);
       notify("Alteração salva no Supabase.");
-      } catch { notify("Sincronização interrompida. O rascunho local foi preservado."); } finally { writeInFlightRef.current=false; }
+      } catch { notify("Sincronização interrompida. O rascunho local foi preservado."); } finally { writeInFlightRef.current=false;setAutoSyncing(false);drainQueuedSync(userId); }
       })();
     }, 350);
     return () => { if (persistTimerRef.current !== null) { window.clearTimeout(persistTimerRef.current); persistTimerRef.current = null; } };
@@ -1048,6 +1060,9 @@ export default function Home() {
       notify("Painel atualizado em tempo real.");
     };
 
+    const checkRemote=()=>{if(!active||!navigator.onLine||writeInFlightRef.current||localDirtyRef.current||pendingSyncConflictRef.current)return;void supabase.from("finance_state").select("user_id, payload, updated_at").eq("user_id",userId).maybeSingle().then(({data,error})=>{if(!error&&data)applyRemoteRow(data as unknown as Record<string,unknown>);});};
+    const onResume=()=>{if(document.visibilityState==="visible")checkRemote();};
+    window.addEventListener("online",checkRemote);document.addEventListener("visibilitychange",onResume);
     const channel = supabase
       .channel(`finance-state-sync:${userId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "finance_state", filter: `user_id=eq.${userId}` }, (change) => {
@@ -1072,14 +1087,22 @@ export default function Home() {
 
     return () => {
       active = false;
+      window.removeEventListener("online",checkRemote);document.removeEventListener("visibilitychange",onResume);
       void supabase.removeChannel(channel);
     };
   }, [cloudLoaded, cloudLoadError]);
 
+  const drainQueuedSync=(uid:string)=>{
+    if(!queuedSyncRef.current)return;
+    queuedSyncRef.current=false;
+    if(userIdRef.current!==uid||!localDirtyRef.current||pendingSyncConflictRef.current||!navigator.onLine||persistTimerRef.current)return;
+    window.setTimeout(()=>{if(userIdRef.current===uid&&localDirtyRef.current&&!pendingSyncConflictRef.current&&!writeInFlightRef.current&&!persistTimerRef.current&&navigator.onLine)void syncNow();},0);
+  };
   const syncNow = async () => {
     const userId = userIdRef.current;
     const payload = latestSnapshotRef.current;
-    if (!userId || !payload || isSyncing || writeInFlightRef.current || !navigator.onLine) return;
+    if (!userId || !payload || !navigator.onLine) return;
+    if(writeInFlightRef.current){if(localDirtyRef.current)queuedSyncRef.current=true;return;}
     if (pendingSyncConflictRef.current) {
       notify("Escolha qual versão manter antes de sincronizar.");
       return;
@@ -1119,8 +1142,10 @@ export default function Home() {
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
       try { localStorage.setItem(localBackupResolvedKey(userId), stableStringify(payload)); } catch {}
       writeVerified(localStorage,offlineCacheKey(userId),payload);writeVerified(localStorage,offlineBaseKey(userId),saveResult.updatedAt);
+      setBackupPending(true);
       const monthlyError = await saveMonthlySnapshots(userId, payload, saveResult.updatedAt);
       if (monthlyError) throw monthlyError;
+      setBackupPending(false);
       if (sameSnapshot(latestSnapshotRef.current, payload)) {
         localDirtyRef.current = false;
         localStorage.removeItem(localDraftKey);
@@ -1141,6 +1166,7 @@ export default function Home() {
     } finally {
       writeInFlightRef.current = false;
       setIsSyncing(false);
+      drainQueuedSync(userId);
     }
   };
   useEffect(() => {
@@ -1149,7 +1175,7 @@ export default function Home() {
     window.addEventListener("online",retry);
     const resume=()=>{if(document.visibilityState==="visible")retry();};
     document.addEventListener("visibilitychange",resume);
-    const timer=window.setInterval(retry,30000);
+    const timer=window.setInterval(retry,10000);
     return ()=>{window.removeEventListener("online",retry);document.removeEventListener("visibilitychange",resume);window.clearInterval(timer);};
   },[cloudLoaded,cloudLoadError,isSyncing,syncConflict]);
   useEffect(()=>{
@@ -1321,6 +1347,7 @@ export default function Home() {
   const resetAppState = () => {
     setTab("PAINEL");
     setAccountLabel("usuário");
+    setUseInvoiceMonth(false);
     setPeople([]);
     setOrigins([]);
     setExpenses([]);
@@ -1613,26 +1640,28 @@ export default function Home() {
     const invalidOrigin=originValidation(origin,expense);
     if(invalidOrigin){rejectRegistration(invalidOrigin);return;}
     const usesBillingCycle = isWeslyFaturaEntry(person, origin, expense);
+    const separateInvoice = useInvoiceMonth && isCardOrigin(origin) && isInvoiceExpense(expense);
     const purchaseDate = form.purchaseDate.trim();
-    if (usesBillingCycle && !validPurchaseDate(purchaseDate)) {
+    if (usesBillingCycle && !separateInvoice && !validPurchaseDate(purchaseDate)) {
       rejectRegistration("Informe uma data de compra válida.");
       return;
     }
-    const entryMonth = currentMonth;
+    let entryMonth:string;
+    try{entryMonth=registrationMonth(useInvoiceMonth,origin,expense,form.invoiceMonth||"",currentMonth,new Date());}catch{rejectRegistration("Escolha um mês de fatura válido.");return;}
     const snapshot=latestSnapshotRef.current,uid=userIdRef.current;
     if(!snapshot||!uid||snapshot.currentMonth!==currentMonth){rejectRegistration("Não foi possível confirmar a conta e o mês selecionado. Tente novamente.");return;}
-    const newEntry: Entry = bindInvoiceOwner({ id: Date.now()*4096+crypto.getRandomValues(new Uint16Array(1))[0]%4096, person, origin, expense, value, ...(usesBillingCycle ? { purchaseDate } : {}) },uid);
+    const newEntry: Entry = bindInvoiceOwner({ id: Date.now()*4096+crypto.getRandomValues(new Uint16Array(1))[0]%4096, person, origin, expense, value, ...(usesBillingCycle && !separateInvoice ? { purchaseDate } : {}) },uid);
     if(!Number.isSafeInteger(newEntry.id) || [snapshot.entries,...Object.values(snapshot.archivedData)].some(rows=>rows.some(row=>row.id===newEntry.id))){rejectRegistration("Identificador em conflito. Tente registrar novamente.");return;}
-    const nextMonthRows = [newEntry, ...snapshot.entries];
+    const nextMonthRows = insertRegistration(snapshot.entries,snapshot.archivedData,currentMonth,entryMonth,newEntry);
     const draft:AppSnapshot={...snapshot,entries:entryMonth===currentMonth?nextMonthRows:snapshot.entries,archivedData:entryMonth===currentMonth?snapshot.archivedData:{...snapshot.archivedData,[entryMonth]:nextMonthRows},archivedMonths:entryMonth===currentMonth?snapshot.archivedMonths:Array.from(new Set([entryMonth,...snapshot.archivedMonths])),summaries:recalculateMonth(entryMonth,nextMonthRows,snapshot.summaries)};
-    if(usesBillingCycle){draft.selectedPerson=person;const k=paidExpenseKey(entryMonth,"FATURA");if(typeof draft.paidExpenses[k]!=="boolean")draft.paidExpenses={...draft.paidExpenses,[k]:false};}
+    if(usesBillingCycle||separateInvoice){draft.selectedPerson=person;const k=paidExpenseKey(entryMonth,"FATURA");if(typeof draft.paidExpenses[k]!=="boolean")draft.paidExpenses={...draft.paidExpenses,[k]:false};}
     try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Falha ao confirmar a gravação local. Confira o rascunho antes de tentar novamente.");batataAlert("Atenção. O sistema não conseguiu confirmar a gravação no aparelho. Confira o registro e a sincronização antes de repetir a operação.");return;}
     if (entryMonth === currentMonth) setEntries(nextMonthRows);
     else {
       setArchivedData((current) => ({ ...current, [entryMonth]: nextMonthRows }));
       setArchivedMonths((current) => current.includes(entryMonth) ? current : [entryMonth, ...current]);
     }
-    if (usesBillingCycle) {
+    if (usesBillingCycle||separateInvoice) {
       setSelectedPerson(person);
       setPaidExpenses((current) => {
         const key = paidExpenseKey(entryMonth, "FATURA");
@@ -1642,7 +1671,7 @@ export default function Home() {
     setSummaries((current) => recalculateMonth(entryMonth, nextMonthRows, current));
     setForm(emptyRegistrationForm());
     if(Capacitor.isNativePlatform())void NativeReminder.event({kind:"register"}).catch(()=>{});
-    notify(usesBillingCycle ? `Fatura de Wesly registrada em ${entryMonth}.` : "Registro adicionado. Salvando...");
+    notify(usesBillingCycle||separateInvoice ? `Fatura de ${person} registrada em ${entryMonth}.` : "Registro adicionado. Salvando...");
     confirmBatataRegistration(uid,newEntry,entryMonth);
     setTab("HISTÓRICO");
   };
@@ -1675,7 +1704,7 @@ export default function Home() {
   return (
       <div className={`sheet-app aurora-app ${tab === "PAINEL" ? "premium-home" : ""} ${boldText ? "strong-mode" : ""}`} style={{ "--aurora-account-accent": dangerMode ? "#f07488" : palette.primary.toLowerCase() === defaultPalette.primary ? "#35d69f" : palette.primary, "--theme-primary": activePalette.primary, "--theme-background": activePalette.background, "--theme-card": activePalette.card, "--theme-text": activePalette.text, "--theme-gradient-accent": gradientAccent } as React.CSSProperties}>
       <header className="sheet-topbar"><button type="button" className="premium-menu-trigger" aria-label="Abrir menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><Menu size={21}/></button><button className="sheet-brand account-button" type="button" onClick={() => setShowIconPicker(true)} aria-label="Escolher ícone do aplicativo" title="Escolher ícone"><span className="sheet-logo"><img src={Capacitor.isNativePlatform() ? "/icons/premium-mobile.jpg" : `/icons/${appIcon}.svg`} alt="" /></span><span><strong>{selectedPerson || "Wesly"}</strong><small>{currentMonth}</small></span></button><div className="top-actions">{userIdRef.current && <Batata key={userIdRef.current} name={greetingName(accountLabel,salaryPerson)} data={batataData} checkClosing={async()=>{const hour=new Date().getHours();const report=(state:Parameters<typeof closingReport>[0])=>closingReport(state,hour);const uid=userIdRef.current,snapshot=latestSnapshotRef.current;if(!uid||!snapshot||!cloudLoaded||cloudLoadError)return report("unverified");if(pendingSyncConflictRef.current)return report("conflict");if(auditPeriodIntegrity(snapshot.entries,snapshot.archivedData,snapshot.currentMonth,snapshot.summaries).length)return report("integrity");try{const draft=readDraft<AppSnapshot>(localStorage,`finance-state-draft:${uid}`),cache=readDraft<AppSnapshot>(localStorage,offlineCacheKey(uid));if(!sameSnapshot(draft,snapshot)&&!sameSnapshot(cache,snapshot))return report("unverified");if(!navigator.onLine||localDirtyRef.current||writeInFlightRef.current||persistTimerRef.current)return report("local");const {data:{user},error}=await supabase.auth.getUser();if(error||user?.id!==uid)return report("local");const {data:remote,error:readError}=await supabase.from("finance_state").select("payload,updated_at").eq("user_id",uid).maybeSingle();if(userIdRef.current!==uid||!sameSnapshot(latestSnapshotRef.current,snapshot))return report("unverified");if(pendingSyncConflictRef.current)return report("conflict");if(readError||!remote?.payload||!sameSnapshot(remote.payload,snapshot)||remote.updated_at!==lastCloudUpdatedAtRef.current||localDirtyRef.current||writeInFlightRef.current||persistTimerRef.current)return report("local");return report("verified");}catch{return report("unverified");}}} checkFreshness={async()=>{if(syncConflict)return "Há conflito de sincronização; estes são os dados carregados na tela, não um valor confirmado no servidor.";if(!navigator.onLine||localDirtyRef.current)return "Dados locais, com sincronização não confirmada.";try{const uid=userIdRef.current;const {data:{user},error}=await supabase.auth.getUser();if(error||!uid||user?.id!==uid)return "Não foi possível confirmar a sessão online.";const {data,error:readError}=await supabase.from("finance_state").select("user_id,updated_at").eq("user_id",uid).maybeSingle();if(readError||data?.user_id!==uid||data?.updated_at!==lastCloudUpdatedAtRef.current)return "A revisão online não foi confirmada; confira a sincronização antes de decidir.";return "Dados da revisão sincronizada conferidos.";}catch{return "Não consegui conferir a revisão online; estes são os dados carregados.";} }} />}<AuroraThemeButton /><button className="top-icon" type="button" onClick={(event) => { event.preventDefault(); setShowSettings(true); }} aria-label="Configurações"><Settings2 size={18} /></button></div></header>
-      <button type="button" onClick={()=>{if(networkOnline)void syncNow();}} style={{margin:"4px 12px",padding:"8px",border:"1px solid var(--aurora-border)",borderRadius:10,background:"var(--aurora-surface)",color:"var(--aurora-ink)",fontSize:12}} aria-live="polite">{!networkOnline ? (pendingLocal?"Offline · alterações pendentes no aparelho":"Offline · dados locais") : syncConflict?"Conflito · cópias preservadas":pendingLocal||isSyncing?"Alterações pendentes · tocar para sincronizar":"Conectado · tocar para sincronizar"}</button>
+      <button type="button" onClick={()=>{if(networkOnline)void syncNow();}} style={{margin:"4px 12px",padding:"8px",border:"1px solid var(--aurora-border)",borderRadius:10,background:"var(--aurora-surface)",color:"var(--aurora-ink)",fontSize:12}} aria-live="polite">{!networkOnline ? (pendingLocal?"Offline · alterações pendentes no aparelho":"Offline · dados locais") : syncConflict?"Conflito · cópias preservadas":backupPending?(isSyncing||autoSyncing?"Sincronizando · conferindo backup mensal":"Backup mensal pendente · tocar para sincronizar"):isSyncing||autoSyncing?"Sincronizando…":pendingLocal?"Salvo no aparelho · aguardando sincronização":"Conectado · tocar para sincronizar"}</button>
       {menuOpen && <div className="premium-menu-overlay" onClick={()=>setMenuOpen(false)}><aside className="premium-menu" aria-label="Menu de navegação" onClick={e=>e.stopPropagation()}><div className="premium-menu-heading"><strong>FINANÇAS</strong><button type="button" aria-label="Fechar menu" onClick={()=>setMenuOpen(false)}><X size={20}/></button></div><nav>{[["PAINEL",HomeIcon],["REGISTRO",ClipboardList],["HISTÓRICO",History],["CATEGORIAS",BarChart3],["LISTA",ClipboardList],["GRÁFICOS",BarChart3]].map(([name,Icon])=><button key={name as string} className={tab===name?"selected":""} type="button" onClick={()=>{setTab(name as string);setMenuOpen(false)}}><Icon size={19}/><span>{String(name).toLocaleLowerCase("pt-BR").replace(/^./, c => c.toLocaleUpperCase("pt-BR"))}</span></button>)}<button type="button" onClick={()=>{setMenuOpen(false);setShowSettings(true)}}><Settings2 size={19}/>Configurações</button></nav><div className="premium-menu-tools"><button type="button" className={`sync-now-button ${isSyncing ? "is-syncing" : ""}`} onClick={() => { void syncNow(); }} disabled={isSyncing} aria-label="Sincronizar agora" title={isSyncing ? "Sincronizando..." : "Sincronizar agora"}><RefreshCw size={15} /> <span>{isSyncing ? "Salvando" : "Sincronizar"}</span></button><button type="button" className={`bold-toggle ${boldText ? "active" : ""}`} onClick={toggleBoldText} aria-label="Alternar texto em negrito" title="Alternar negrito"><Bold size={15} /><span>Negrito</span></button><button className="undo-button" type="button" onClick={(event) => { event.preventDefault(); undoLastAction(); }} disabled={!canUndo} aria-label="Desfazer última ação" title="Desfazer última ação (Ctrl+Z)"><Undo2 size={16} /><span>Desfazer</span></button><button className="top-icon sign-out-button" type="button" onClick={() => { void handleSignOut(); }} aria-label="Sair da conta" title="Sair"><LogOut size={18} /><span>Sair</span></button></div></aside></div>}
       {showIconPicker && <div className="icon-picker-backdrop" role="presentation" onClick={() => setShowIconPicker(false)}><div className="icon-picker-modal" role="dialog" aria-modal="true" aria-labelledby="icon-picker-title" onClick={(event) => event.stopPropagation()}><div className="icon-picker-heading"><strong id="icon-picker-title">Escolher ícone</strong><button type="button" onClick={() => setShowIconPicker(false)} aria-label="Fechar escolha de ícone"><X size={16} /></button></div><div className="icon-picker-options">{appIconOptions.map((option) => <button type="button" className={appIcon === option.id ? "selected" : ""} key={option.id} onClick={() => chooseAppIcon(option.id)}><img src={`/icons/${option.id}.svg`} alt="" /><span>{option.label}</span></button>)}</div><small>Salvo automaticamente nesta conta.</small></div></div>}
       <main className="sheet-main">
@@ -1685,8 +1714,8 @@ export default function Home() {
         {integrityIssues.length > 0 && <div className="sheet-message" role="alert">Inconsistência financeira detectada ({integrityIssues.length}). Nenhum registro foi corrigido automaticamente. {integrityIssues[0].month}: {integrityIssues[0].kind}.</div>}
       {tab === "PAINEL" && <Dashboard insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} dashboardExpenses={dashboardExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
         {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={selectedEntries}/></section>}
-        {tab === "REGISTRO" && <Register month={currentMonth} form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
-        {tab === "HISTÓRICO" && <HistoryView entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={currentMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
+        {tab === "REGISTRO" && <Register month={currentMonth} invoiceModeEnabled={useInvoiceMonth} onInvoiceModeChange={enabled=>{const uid=userIdRef.current;if(!uid)return;try{localStorage.setItem(invoicePreferenceKey(uid),String(enabled));setUseInvoiceMonth(enabled);setForm(f=>({...f,invoiceMonth:undefined}));}catch{notify("Não foi possível salvar a preferência.");}}} form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
+        {tab === "HISTÓRICO" && <HistoryView invoiceModeEnabled={useInvoiceMonth} entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={currentMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
         {tab === "CATEGORIAS" && <CategoriesView people={people} origins={origins} expenses={expenses} hiddenExpenses={hiddenExpensesByMonth[currentMonth] || []} onRename={updateCategory} onAdd={addCategory} onRemove={removeCategory} />}
       {tab === "LISTA" && <ExpenseListView month={currentMonth} salary={isSalaryPerson ? summary.salary : 0} entries={selectedEntries} invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={currentMonth} selectedPerson={selectedPerson} expenses={visibleExpenses} paidExpenses={paidExpenses} onTogglePaid={togglePaidExpense} onToggleInvoicePaid={toggleInvoicePaid} />}
       </main>
@@ -1739,19 +1768,24 @@ function PalettePicker({ label, value, onChange }: { label: string; value: strin
   };
   return <div className="palette-picker"><div className="palette-picker-label"><span>{label}</span><code>{value.toUpperCase()}</code></div><div className="palette-gradient-square" style={{ backgroundColor: `hsl(${h} ${Math.round(s * 100)}% ${Math.round(l * 100)}%)` }} onPointerDown={pickGradientColor} onPointerMove={pickGradientColor} role="slider" aria-label={`${label}: saturação e luminosidade`} aria-valuetext={value}><span className="palette-picker-marker" style={{ left: `${s * 100}%`, top: `${(1 - l) * 100}%` }} /></div><input className="palette-hue-slider" type="range" min="0" max="360" value={h} onChange={(event) => onChange(hslToHex(Number(event.target.value), s || 1, l))} aria-label={`${label}: matiz`} /><label className="palette-color-input"><span>Escolher cor</span><input type="color" value={value} onChange={(event) => onChange(event.target.value)} aria-label={label} /></label></div>;
 }
-function Register({ month, form, setForm, onSubmit, people, origins, expenses }: { month: string; people: string[]; origins: string[]; expenses: string[]; form: ExpenseForm; setForm: React.Dispatch<React.SetStateAction<ExpenseForm>>; onSubmit: (event: FormEvent) => void }) {
-  const choose = (field: "person" | "origin" | "expense", value: string) => setForm((current) => ({ ...current, [field]: value }));
+function Register({ month, form, setForm, onSubmit, people, origins, expenses,invoiceModeEnabled,onInvoiceModeChange }: { invoiceModeEnabled:boolean;onInvoiceModeChange:(enabled:boolean)=>void;month: string; people: string[]; origins: string[]; expenses: string[]; form: ExpenseForm; setForm: React.Dispatch<React.SetStateAction<ExpenseForm>>; onSubmit: (event: FormEvent) => void }) {
+  const choose = (field: "person" | "origin" | "expense", value: string) => setForm((current) => ({ ...current, [field]: value,invoiceMonth:undefined }));
   const hasWeslyFatura = isWeslyFaturaEntry(form.person, form.origin, form.expense);
   const dateValid = validPurchaseDate(form.purchaseDate);
+  const separateInvoice=invoiceModeEnabled&&isCardOrigin(form.origin)&&isInvoiceExpense(form.expense);
+  const now=new Date();
+  const destination=registrationMonth(invoiceModeEnabled,form.origin,form.expense,form.invoiceMonth||"",month,now);
   return (
     <section className="register-view">
       <div className="section-title"><span>REGISTRO</span><h1>Adicionar despesa</h1><p>Cartão combina com FATURA/FUTURA; outras despesas usam conta simples. Cada lançamento permanece no mês selecionado.</p></div>
+      <label className="field-label" style={{display:"flex",flexDirection:"row",alignItems:"center",gap:8}}><input type="checkbox" checked={invoiceModeEnabled} onChange={e=>onInvoiceModeChange(e.target.checked)}/> Usar mês da fatura nesta conta</label>
       <form className="register-card" onSubmit={onSubmit}>
         <Field label="PESSOA"><Select value={form.person} placeholder="Selecionar" label="Pessoa" options={people} onChange={(value) => choose("person", value)} /></Field>
         <Field label="ORIGEM"><Select value={form.origin} placeholder="Selecionar" label="Origem" options={origins} onChange={(value) => choose("origin", value)} /></Field>
         <Field label="DESPESA"><Select value={form.expense} placeholder="Selecionar" label="Despesa" options={expenses} onChange={(value) => choose("expense", value)} /></Field>
-        {hasWeslyFatura && <Field label="DATA DA COMPRA"><input className="sheet-input" type="date" required value={form.purchaseDate} onChange={(event) => setForm((current) => ({ ...current, purchaseDate: event.target.value }))} /></Field>}
-        {hasWeslyFatura && <p className="card-cycle-note">{dateValid ? <>Esta compra entra na fatura de <strong>{month}</strong> (sem transferência automática).</> : "Informe uma data de compra válida."}</p>}
+        {separateInvoice && <Field label="MÊS DA FATURA"><Select value={destination} placeholder="Selecionar mês" label="Mês da fatura" options={invoiceMonthOptions(now,month,destination)} onChange={value=>setForm(f=>({...f,invoiceMonth:value}))}/></Field>}
+        {!separateInvoice && hasWeslyFatura && <Field label="DATA DA COMPRA"><input className="sheet-input" type="date" required value={form.purchaseDate} onChange={(event) => setForm((current) => ({ ...current, purchaseDate: event.target.value }))} /></Field>}
+        {!separateInvoice && hasWeslyFatura && <p className="card-cycle-note">{dateValid ? <>Esta compra entra na fatura de <strong>{month}</strong> (sem transferência automática).</> : "Informe uma data de compra válida."}</p>}
         <label className="field-label">VALOR<input className="sheet-input" inputMode="decimal" placeholder="R$ 0,00" value={form.value} onChange={(event) => setForm((current) => ({ ...current, value: event.target.value }))} /></label>
         <button className="register-button" type="submit">Registrar</button>
       </form>
@@ -1763,7 +1797,7 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Select({ value, placeholder, label, options, onChange }: { value: string; placeholder: string; label?: string; options: string[]; onChange: (value: string) => void }) { return <div className="select-wrap"><EmeraldSelect className="sheet-input" value={value} onChange={onChange} options={options} placeholder={placeholder} label={label ?? placeholder} /><ChevronDown size={15} /></div>; }
 function QuickChoices({ options, value, onChoose }: { options: string[]; value: string; onChoose: (value: string) => void }) { return options.length > 0 ? <div className="quick-choices" aria-label="Itens usados recentemente">{options.slice(0, 8).map((option) => <button type="button" className={option === value ? "selected" : ""} key={option} onClick={() => onChoose(option)}>{option}</button>)}</div> : <small className="quick-choices-empty">Adicione itens em Categorias</small>; }
 
-function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries, search, setSearch, month, archivedMonths, archivedData, summaries, person, onEdit, onDelete, onMonthChange }: { entries: Entry[]; allEntries: Entry[]; invoiceMonth: string; generalInvoiceEntries: InvoiceEntry[]; search: string; setSearch: (value: string) => void; month: string; archivedMonths: string[]; archivedData: Record<string, Entry[]>; summaries: Record<string, MonthlySummary>; person: string; onEdit: (month: string, entry: Entry, requestedMonth?: string) => boolean; onDelete: (month: string, id: number) => void; onMonthChange: (month: string) => void }) {
+function HistoryView({ invoiceModeEnabled,entries, allEntries, invoiceMonth, generalInvoiceEntries, search, setSearch, month, archivedMonths, archivedData, summaries, person, onEdit, onDelete, onMonthChange }: { invoiceModeEnabled:boolean;entries: Entry[]; allEntries: Entry[]; invoiceMonth: string; generalInvoiceEntries: InvoiceEntry[]; search: string; setSearch: (value: string) => void; month: string; archivedMonths: string[]; archivedData: Record<string, Entry[]>; summaries: Record<string, MonthlySummary>; person: string; onEdit: (month: string, entry: Entry, requestedMonth?: string) => boolean; onDelete: (month: string, id: number) => void; onMonthChange: (month: string) => void }) {
   const [historyTab,setHistoryTab]=useState("Lançamentos");const [historyPage,setHistoryPage]=useState(0);
   const [exportMonth, setExportMonth] = useState(month);
   const [exportMessage, setExportMessage] = useState("");
@@ -1801,7 +1835,7 @@ function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries,
   const rows = (items: HistoryRowEntry[], rowMonth: string, readOnly = false, onPersonClick?: (name: string) => void) => items.map((entry, index) => {
     const sourceMonth = entry.sourceMonth || rowMonth;
     const personCell = onPersonClick ? <button type="button" className="invoice-person-filter-button" aria-pressed={normalizedLabel(invoicePersonFilter) === normalizedLabel(entry.person)} aria-label={`Filtrar fatura por ${entry.person}`} onClick={() => onPersonClick(entry.person)}>{entry.person}</button> : entry.person;
-    return <div className="table-row history-row" key={`${rowMonth}-${entry.id}-${index}`}><span>{personCell}</span><span>{entry.origin}</span><span className="history-expense-cell">{entry.expense}{entry.purchaseDate ? <small>Compra em {formatPurchaseDate(entry.purchaseDate)}</small> : isWeslyFaturaEntry(entry.person,entry.origin,entry.expense) ? <small>Sem data · mês registrado: {sourceMonth}</small> : null}</span><strong>{brl.format(entry.value)}</strong><div className="row-actions">{!readOnly && <><button type="button" onClick={() => startEdit(sourceMonth, entry)} aria-label="Editar lançamento"><Pencil size={14} /></button><button type="button" onClick={() => onDelete(sourceMonth, entry.id)} aria-label="Apagar lançamento"><Trash2 size={14} /></button></>}</div></div>;
+    return <div className="table-row history-row" key={`${rowMonth}-${entry.id}-${index}`}><span>{personCell}</span><span>{entry.origin}</span><span className="history-expense-cell">{entry.expense}{invoiceModeEnabled && isCardOrigin(entry.origin)&&isInvoiceExpense(entry.expense) ? <small>Fatura: {sourceMonth}</small> : entry.purchaseDate ? <small>Compra em {formatPurchaseDate(entry.purchaseDate)}</small> : isWeslyFaturaEntry(entry.person,entry.origin,entry.expense) ? <small>Sem data · mês registrado: {sourceMonth}</small> : null}</span><strong>{brl.format(entry.value)}</strong><div className="row-actions">{!readOnly && <><button type="button" onClick={() => startEdit(sourceMonth, entry)} aria-label="Editar lançamento"><Pencil size={14} /></button><button type="button" onClick={() => onDelete(sourceMonth, entry.id)} aria-label="Apagar lançamento"><Trash2 size={14} /></button></>}</div></div>;
   });
   const isWeslySelected = normalizedLabel(person) === "WESLY";
   const query = search.trim().toLocaleLowerCase("pt-BR");
@@ -1865,7 +1899,7 @@ function HistoryView({ entries, allEntries, invoiceMonth, generalInvoiceEntries,
       {exportMessage && <div className="export-message" role="status">{exportMessage}</div>}
       <div className="history-toolbar"><div className="sheet-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar pessoa, origem ou despesa" />{search && <button type="button" onClick={(event) => { event.preventDefault(); setSearch(""); }} aria-label="Limpar pesquisa"><X size={15} /></button>}</div></div>
       {historyTab==="Lançamentos" && <div className="history-table"><div className="table-head"><span>PESSOA</span><span>ORIGEM</span><span>DESPESA</span><span>VALOR</span><span>AÇÃO</span></div>{rows(visibleMonthEntries.slice(hp*4,hp*4+4), month)}{visibleMonthEntries.length === 0 && <div className="no-results">Nenhum registro registrado em {month}.</div>}</div>}{historyTab!=="Exportar" && <PremiumPager page={hp} count={activeHistoryCount} size={4} onChange={setHistoryPage}/>}
-      {editing && draft && <div className="edit-entry-backdrop" role="presentation" onClick={closeEdit}><div className="edit-entry-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}><span className="modal-kicker">EDITAR LANÇAMENTO</span><h2>{editing.month}</h2>{<label className="field-label">MÊS DO LANÇAMENTO<select value={editMonth} onChange={e=>setEditMonth(e.target.value)}>{Array.from(new Set([editing.month,previousMonth(editing.month),nextMonth(editing.month),...monthOptions])).map(m=><option key={m} value={m}>{m}</option>)}</select><small>Confira o mês correto antes de salvar. Nenhum valor será apagado.</small></label>}<input value={draft.person} onChange={(event) => { setDraft({ ...draft, person: event.target.value }); setEditError(""); }} aria-label="Pessoa" /><input value={draft.origin} onChange={(event) => { setDraft({ ...draft, origin: event.target.value }); setEditError(""); }} aria-label="Origem" /><input value={draft.expense} onChange={(event) => { setDraft({ ...draft, expense: event.target.value }); setEditError(""); }} aria-label="Despesa" />{(draft.purchaseDate || isWeslyFaturaEntry(draft.person, draft.origin, draft.expense)) && <><input type="date" value={draft.purchaseDate || ""} onChange={(event) => { setDraft({ ...draft, purchaseDate: event.target.value }); setEditError(""); }} aria-label="Data da compra" />{isWeslyFaturaEntry(draft.person, draft.origin, draft.expense) && validPurchaseDate(draft.purchaseDate || "") && <small className="card-cycle-note">Esta compra permanece no mês escolhido: {editMonth}.</small>}</>}{editError && <p role="alert">{editError}</p>}<input inputMode="decimal" value={valueDraft} onChange={(event) => setValueDraft(event.target.value)} onBlur={() => { const parsed = parseAmount(valueDraft); if (Number.isFinite(parsed)) setValueDraft(parsed.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); }} aria-label="Valor" /><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={closeEdit}>Cancelar</button><button type="button" className="modal-confirm" onClick={saveEdit}>Salvar</button></div></div></div>}
+      {editing && draft && <div className="edit-entry-backdrop" role="presentation" onClick={closeEdit}><div className="edit-entry-modal" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}><span className="modal-kicker">EDITAR LANÇAMENTO</span><h2>{editing.month}</h2>{<label className="field-label">MÊS DO LANÇAMENTO<select value={editMonth} onChange={e=>setEditMonth(e.target.value)}>{Array.from(new Set([editing.month,previousMonth(editing.month),nextMonth(editing.month),...monthOptions])).map(m=><option key={m} value={m}>{m}</option>)}</select><small>Confira o mês correto antes de salvar. Nenhum valor será apagado.</small></label>}<input value={draft.person} onChange={(event) => { setDraft({ ...draft, person: event.target.value }); setEditError(""); }} aria-label="Pessoa" /><input value={draft.origin} onChange={(event) => { setDraft({ ...draft, origin: event.target.value }); setEditError(""); }} aria-label="Origem" /><input value={draft.expense} onChange={(event) => { setDraft({ ...draft, expense: event.target.value }); setEditError(""); }} aria-label="Despesa" />{!(invoiceModeEnabled&&isCardOrigin(draft.origin)&&isInvoiceExpense(draft.expense))&&(draft.purchaseDate || isWeslyFaturaEntry(draft.person, draft.origin, draft.expense)) && <><input type="date" value={draft.purchaseDate || ""} onChange={(event) => { setDraft({ ...draft, purchaseDate: event.target.value }); setEditError(""); }} aria-label="Data da compra" />{isWeslyFaturaEntry(draft.person, draft.origin, draft.expense) && validPurchaseDate(draft.purchaseDate || "") && <small className="card-cycle-note">Esta compra permanece no mês escolhido: {editMonth}.</small>}</>}{editError && <p role="alert">{editError}</p>}<input inputMode="decimal" value={valueDraft} onChange={(event) => setValueDraft(event.target.value)} onBlur={() => { const parsed = parseAmount(valueDraft); if (Number.isFinite(parsed)) setValueDraft(parsed.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); }} aria-label="Valor" /><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={closeEdit}>Cancelar</button><button type="button" className="modal-confirm" onClick={saveEdit}>Salvar</button></div></div></div>}
     </section>
   );
 }
