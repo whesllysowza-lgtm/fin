@@ -85,7 +85,7 @@ export default function AuthGate({ children }: AuthGateProps) {
       : await supabase.auth.signUp({ email: email.trim(), password });
     setBusy(false);
     if (result.error) { setError(friendlyAuthError(result.error.message)); return; }
-    if(native && result.data.session){try{await FinanceBiometric.disable();}catch{setMessage("Entre novamente para reconfigurar a digital.");}}
+    // Password login must not erase the enrolled biometric vault.
     if (mode === "signup" && !result.data.session) setMessage("Cadastro criado. Confirme o e-mail recebido e depois entre na sua conta.");
     else {setNativeLocked(false);setMessage("Conta pronta. Carregando sua planilha...");}
     } catch {
