@@ -46,3 +46,15 @@ FIN_CHROMIUM_PATH=/usr/bin/chromium python tests/browser-stability.py
 4. **APK.** Em uma distribuição interna autorizada, instalar uma revisão de código superior com a chave oficial por cima da versão estável e conferir notificação, validação da assinatura e preservação dos dados. A versão desta auditoria permanece 1.59, código 70.
 
 Nenhum APK foi publicado. Não houve merge na branch `mobile-android` nem alteração no banco de produção.
+
+## Segunda rodada da auditoria
+
+A revisão encontrou um risco no encerramento do Vosk se o cancelamento lançasse uma exceção. O cancelamento e a liberação do serviço agora têm tratamento independente. O teste instrumentado do contexto Android também foi corrigido para reconhecer o identificador real do app. O executor roda a instrumentação e o teste de teclado separadamente, para que uma falha na instrumentação não esconda o resultado do teclado.
+
+Os 58 alertas iniciais do pnpm incluíam 1 crítico e 38 de severidade alta. As versões vulneráveis foram atualizadas nos dois lockfiles. As novas auditorias do pnpm e do npm encerraram com código zero e nenhum alerta retornado pelo registro consultado. Um `npm ci` limpo, os 72 testes Node.js, o teste unitário Android, o Chromium com Supabase simulado, a checagem TypeScript e os builds passaram novamente.
+
+O APK de homologação é uma instalação separada, identificada como `com.whesllysowza.financaspremium.homolog`. O empacotamento release local foi conferido pelo manifesto, incluindo o nome “Finanças Premium Homologação” e a ausência do atributo de depuração. A separação protege o armazenamento do app oficial e permite testar com uma conta e um projeto Supabase de homologação. O instalador interno de atualizações oficiais fica desativado nesse pacote. O fluxo do GitHub assina o candidato com a chave oficial já usada pelo projeto e confere o certificado antes de disponibilizá-lo como artefato temporário.
+
+Na [rodada final do GitHub Actions](https://github.com/whesllysowza-lgtm/fin/actions/runs/48199830595), os dois jobs passaram. O emulador Android API 35 registrou **OK (2 tests)**, incluindo o carregamento do modelo Vosk e a aceitação de áudio de teste, e o smoke test do teclado passou. Os cenários de microfone real, Bluetooth, modo avião e interrupções continuam reservados ao aparelho físico.
+
+O runner confirmou a presença dos quatro segredos de assinatura oficial e pulou a geração do APK instalável porque faltam `FIN_HOMOLOG_SUPABASE_URL` e `FIN_HOMOLOG_SUPABASE_KEY`. Configure essas variáveis em **Settings → Secrets and variables → Actions → Variables**, com a URL e a chave `publishable` do projeto de homologação. Em seguida, execute novamente o workflow aprovado da branch de auditoria. O APK assinado deverá aparecer como artefato `Financas-Premium-Homologacao`. O build local foi usado apenas para verificar o empacotamento, com backend sintético e sem assinatura oficial.
