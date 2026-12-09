@@ -30,9 +30,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (process.env.GITHUB_ACTIONS === "true") process.stdout.write(`::add-mask::${connection}\n`);
   const migration = spawnSync("supabase", ["db", "push", "--db-url", connection, "--yes"], {stdio:"inherit"});
   if (migration.status !== 0) process.exit(migration.status || 1);
-  const check = spawnSync("psql", ["-X", "-v", "ON_ERROR_STOP=1", "-f", "supabase/tests/finance_isolation.sql"], {
-    env:{...process.env, PGDATABASE:connection}, stdio:"inherit",
-  });
+  const check = spawnSync("psql", ["-X", "--dbname", connection, "-v", "ON_ERROR_STOP=1", "-f", "supabase/tests/finance_isolation.sql"], {stdio:"inherit"});
   if (check.status !== 0) process.exit(check.status || 1);
   console.log("::notice::Homologation migrations applied and synthetic isolation tests passed.");
 }
