@@ -19,7 +19,7 @@ export function registrationMonth(enabled:boolean,origin:string,expense:string,s
 export function invoiceMonthOptions(now:Date,financialMonth:string,selected:string){
  let month=openInvoiceMonth(now);const options=[financialMonth,selected].filter(isValidMonth);
  for(let i=0;i<24;i++){options.push(month);month=nextMonthSafe(month);}
- return [...new Set(options)];
+ return Array.from(new Set(options));
 }
 export function insertRegistration<T extends {id:number}>(active:T[],archive:Record<string,T[]>,current:string,destination:string,entry:T){
  if(!isValidMonth(destination)||!isValidMonth(current))throw Error("Mês inválido");
