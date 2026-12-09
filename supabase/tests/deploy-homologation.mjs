@@ -28,9 +28,11 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const connection = homologationDatabaseUrl(process.env.FIN_HOMOLOG_DATABASE_URL);
   // GitHub's mask covers the original secret. Mask the normalized URI as well.
   if (process.env.GITHUB_ACTIONS === "true") process.stdout.write(`::add-mask::${connection}\n`);
-  const migration = spawnSync("supabase", ["db", "push", "--db-url", connection, "--yes"], {stdio:"inherit"});
+  // The CLI rebuilds the PostgreSQL URI before connecting and may drop TLS query parameters.
+  const env = {...process.env, PGSSLMODE:"verify-full", PGSSLROOTCERT:"/etc/ssl/certs/ca-certificates.crt"};
+  const migration = spawnSync("supabase", ["db", "push", "--db-url", connection, "--yes"], {env, stdio:"inherit"});
   if (migration.status !== 0) process.exit(migration.status || 1);
-  const check = spawnSync("psql", ["-X", "--dbname", connection, "-v", "ON_ERROR_STOP=1", "-f", "supabase/tests/finance_isolation.sql"], {stdio:"inherit"});
+  const check = spawnSync("psql", ["-X", "--dbname", connection, "-v", "ON_ERROR_STOP=1", "-f", "supabase/tests/finance_isolation.sql"], {env, stdio:"inherit"});
   if (check.status !== 0) process.exit(check.status || 1);
   console.log("::notice::Homologation migrations applied and synthetic isolation tests passed.");
 }
