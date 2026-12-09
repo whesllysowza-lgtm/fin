@@ -5,4 +5,10 @@ create unique index if not exists finance_state_user_id_unique
 
 -- A função de compatibilidade não é usada pelo frontend e não deve ficar
 -- exposta via RPC para usuários anônimos ou autenticados.
-revoke execute on function public.claim_legacy_finance_state() from anon, authenticated;
+do $$
+begin
+  if to_regprocedure('public.claim_legacy_finance_state()') is not null then
+    revoke execute on function public.claim_legacy_finance_state() from public, anon, authenticated;
+  end if;
+end
+$$;

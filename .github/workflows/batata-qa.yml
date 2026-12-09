@@ -97,12 +97,18 @@ jobs:
           const endpoint = new URL(process.env.VITE_SUPABASE_URL);
           const key = process.env.VITE_SUPABASE_KEY;
           if (!/^https:\/\/[a-z0-9]+\.supabase\.co\/?$/.test(process.env.VITE_SUPABASE_URL) ||
-              endpoint.hostname === "wtljuwxyuamuhnhbfbgz.supabase.co") {
+              endpoint.hostname !== "mpjkmdxqpqqnulxeplfw.supabase.co") {
             throw new Error("Configure a dedicated HTTPS Supabase homologation project.");
           }
           if (!/^sb_publishable_[A-Za-z0-9_-]+$/.test(key)) {
             throw new Error("Use a publishable key from the homologation project.");
           }
+          fetch(new URL("/auth/v1/settings", endpoint), {
+            headers: {apikey: key}, signal: AbortSignal.timeout(15000),
+          }).then(response => {
+            if (!response.ok) throw new Error(`Homologation API rejected the publishable key (HTTP ${response.status}).`);
+            console.log("::notice::Homologation project and publishable key validated (HTTP 200).");
+          }).catch(error => { console.error(error.message); process.exitCode = 1; });
           NODE
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: Build both test APKs and run Android unit tests

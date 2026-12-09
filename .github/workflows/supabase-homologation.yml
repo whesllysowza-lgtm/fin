@@ -1,0 +1,62 @@
+name: Supabase homologation validation
+on:
+  push:
+    branches: [audit/stability-batata]
+    paths: ['supabase/**', 'tests/homologation-target.test.mjs', '.github/workflows/supabase-homologation.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fin-supabase-homologation
+  cancel-in-progress: false
+jobs:
+  database:
+    if: github.ref == 'refs/heads/audit/stability-batata'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test fresh migrations and RLS locally
+        run: node --test tests/homologation-target.test.mjs && bash supabase/tests/run-local.sh
+      - name: Check remote deployment access
+        id: access
+        env:
+          FIN_HOMOLOG_DATABASE_URL: ${{ secrets.FIN_HOMOLOG_DATABASE_URL }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.FIN_HOMOLOG_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [[ -n "$FIN_HOMOLOG_DATABASE_URL" ]]; then
+            echo 'database=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::FIN_HOMOLOG_DATABASE_URL is missing; remote migrations were not run.'
+          fi
+          if [[ -n "$SUPABASE_ACCESS_TOKEN" ]]; then
+            echo 'functions=true' >> "$GITHUB_OUTPUT"
+          else
+            echo '::notice::FIN_HOMOLOG_SUPABASE_ACCESS_TOKEN is missing; Edge Functions were not deployed.'
+          fi
+      - uses: supabase/setup-cli@v1
+        if: steps.access.outputs.database == 'true' || steps.access.outputs.functions == 'true'
+        with:
+          version: 2.84.2
+      - name: Apply migrations and verify rollback-only fixtures
+        if: steps.access.outputs.database == 'true'
+        env:
+          FIN_HOMOLOG_DATABASE_URL: ${{ secrets.FIN_HOMOLOG_DATABASE_URL }}
+        run: |
+          command -v psql >/dev/null || { sudo apt-get update && sudo apt-get install -y postgresql-client; }
+          node supabase/tests/deploy-homologation.mjs
+      - name: Deploy optional functions with external services disabled
+        if: steps.access.outputs.functions == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.FIN_HOMOLOG_SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          project=mpjkmdxqpqqnulxeplfw
+          supabase secrets set "BATATA_AI_ENABLED=false" "FINANCE_EMAIL_ENABLED=false" --project-ref "$project"
+          supabase functions deploy batata-intent --project-ref "$project" --use-api
+          supabase functions deploy send-salary-alert --project-ref "$project" --use-api

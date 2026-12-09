@@ -7,6 +7,9 @@ const corsHeaders = {
 
 serve(async (request) => {
   if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (Deno.env.get("FINANCE_EMAIL_ENABLED") === "false") {
+    return new Response(JSON.stringify({ error: "Alertas de e-mail desativados." }), { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  }
   try {
     const { to, month, salary } = await request.json();
     if (typeof to !== "string" || !to.includes("@") || typeof month !== "string" || typeof salary !== "number" || salary > 0) {
