@@ -1376,7 +1376,7 @@ export default function Home() {
     if(Capacitor.isNativePlatform()){
       const uid=userIdRef.current,snapshot=latestSnapshotRef.current;
       try{
-        const status=await FinanceBiometric.status();
+        const status=await FinanceBiometric.status({userId:uid||""});
         if(uid && status.userId===uid && snapshot){
           // The existing biometric vault was already authenticated. Local locking must not require a network session.
           const conflict=pendingSyncConflictRef.current;
@@ -1384,7 +1384,7 @@ export default function Home() {
           else if(localDirtyRef.current || persistTimerRef.current || writeInFlightRef.current)writeVerified(localStorage,`finance-state-draft:${uid}`,snapshot);
           else writeVerified(localStorage,offlineCacheKey(uid),snapshot);
           if(persistTimerRef.current){window.clearTimeout(persistTimerRef.current);persistTimerRef.current=null;}
-          setVaultUser("");
+          await FinanceBiometric.lock();clearOfflineSession();
           window.location.reload();
           return;
         }
@@ -1444,7 +1444,8 @@ export default function Home() {
       }
     }
     if(Capacitor.isNativePlatform()){
-      try{setVaultUser("");await FinanceBiometric.disable();}catch{notify("Não foi possível sair com segurança.");return;}
+      // Native account switching is a local lock; do not revoke other biometric vaults.
+      try{await FinanceBiometric.lock();}catch{notify("Não foi possível bloquear a sessão. Tente novamente.");return;}clearOfflineSession();window.location.reload();return;
     }
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) { notify("Não foi possível sair. Tente novamente."); return; }
@@ -1471,7 +1472,7 @@ export default function Home() {
   const leaveLegacyRecovery = async () => {
     setLegacyRecoveryError("");
     if (Capacitor.isNativePlatform()) {
-      try { setVaultUser(""); await FinanceBiometric.disable(); } catch { setLegacyRecoveryError("Não foi possível desativar a digital. Tente novamente."); return; }
+      try{await FinanceBiometric.lock();}catch{notify("Não foi possível bloquear a sessão. Tente novamente.");return;}clearOfflineSession();window.location.reload();return;
     }
     const { error } = await supabase.auth.signOut();
     if (error) {
