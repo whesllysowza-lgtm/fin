@@ -77,3 +77,14 @@ test("manual conversation resumes only in the visible unlocked dialog and stops 
  assert.match(s,/lockedRef.current=true;setManualConversation\(false\)/);
  assert.match(s,/if\(farewellRequested\(q\)\)\{setManualConversation\(false\)/);
 });
+
+
+test("offline voice fallback accepts manual questions and bounds model loading",()=>{
+ const p=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");
+ const o=read(base+"java/com/financas/controle/OfflineBatata.java");
+ assert.ok(p.includes('offline.listen(!Boolean.TRUE.equals(call.getBoolean("handsFree",false))'));
+ assert.ok(p.includes('if(!automatic&&(text==null||text.trim().isEmpty()))'));
+ assert.ok(o.includes('45000'));
+ assert.ok(o.includes('batata|babata|ba tata|ba ta ta'));
+ assert.ok(o.includes('onFinalResult(String json){main.post'));
+});
