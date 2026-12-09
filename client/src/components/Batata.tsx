@@ -100,7 +100,7 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
  }
  async function mic(automatic=false){
   if(statusRef.current==="listening"){if(!automatic){setManualConversation(false);stop();}return;}
-  if(!automatic){manualFailures.current=0;setManualConversation(true);}
+  if(!automatic){manualFailures.current=0;setManualConversation(!armed);}
   stop();const token=++seq.current;setNotice("");setStatus("listening");
   try{const t=(await voice.current.listen()).trim();if(token!==seq.current)return;setStatus("idle");if(!t){manualFailures.current++;setNotice("Não entendi. Tentando ouvir novamente.");return;}manualFailures.current=0;if(wakeCommand(t)===""){const answer="Estou ouvindo. Qual é sua pergunta?";append("assistant",answer);await say(answer,token);if(token!==seq.current)return;setStatus("listening");const next=(await voice.current.listen()).trim();if(token!==seq.current)return;if(next){void ask(wakeCommand(next)||next);return;}manualFailures.current++;setStatus("idle");setNotice("Não ouvi a pergunta. Tentando novamente.");return;}setDraft(t);void ask(wakeCommand(t)||t);}
   catch(e){if(token===seq.current){manualFailures.current++;const reason=e instanceof Error?e.message:"Não foi possível usar o microfone.";if(/permiss|permita/i.test(reason))setManualConversation(false);setStatus("idle");setNotice(reason);}}
