@@ -70,3 +70,19 @@ A execução de [validação Supabase](https://github.com/whesllysowza-lgtm/fin/
 O GitHub Actions disponibilizou um [APK de homologação com o certificado oficial verificado](https://github.com/whesllysowza-lgtm/fin/actions/runs/48202022708/artifacts/16235639261), empacotado em ZIP. O pacote `com.whesllysowza.financaspremium.homolog` mantém o app oficial instalado e usa armazenamento próprio. Os testes de instalação e abertura podem começar. A sincronização financeira integrada depende do esquema remoto.
 
 A [execução Android desta rodada](https://github.com/whesllysowza-lgtm/fin/actions/runs/48202022708) também passou no teste unitário Android, em dois testes instrumentados e no teste de teclado. O novo artefato expira em 16 de dezembro de 2026.
+
+## Rodada dedicada à Batata
+
+No commit `8111001`, a solicitação de microfone do Android passou a esperar a volta ao primeiro plano quando a concessão da permissão interrompe a atividade. A síntese passou a distinguir falha de início de reprodução de falha durante a fala. O reconhecedor local pode ser usado mesmo quando o serviço geral do Android está indisponível. A conversa manual usa o mesmo agendamento para voltar a escutar depois da resposta, inclusive após falhas de síntese.
+
+“Bom dia”, “boa tarde” e “boa noite” são tratados como saudações explícitas. A verificação de encerramento continua disponível com pedidos como “posso fechar?” ou “está tudo salvo?”. Consultas nominais usam o perfil cadastrado na conta, incluindo perguntas subsequentes, sem mudar o perfil selecionado na tela. Os cálculos continuam usando as regras existentes.
+
+Confirmações de novos lançamentos e edições conferem o conteúdo no armazenamento local antes de anunciar sucesso. A confirmação informa que a sincronização online ainda não foi confirmada. O ícone e o layout geral mantiveram o estilo existente.
+
+Passaram 76 testes Node.js, TypeScript, build web, compilação Android e teste unitário Android. No Chromium, serviços de voz simulados verificaram vários turnos consecutivos, as três saudações, ausência de sobreposição entre captura e fala, falhas de reconhecimento e de síntese, consulta de outro perfil, parada explícita e erro de armazenamento sem confirmação falsa.
+
+No GitHub Actions, o job de instrumentação passou em dois testes Android e no teste de teclado. O APK separado de homologação foi compilado e assinado, com conferência do certificado oficial. O arquivo ZIP está disponível até 16 de dezembro de 2026. [APK desta rodada](https://github.com/whesllysowza-lgtm/fin/actions/runs/48203494662/artifacts/16237503734)
+
+A validação em aparelho físico continua necessária. Teste a primeira permissão do microfone, a recusa e a nova concessão, pelo menos cinco turnos consecutivos, o modo avião com Vosk e a retomada após alternar de aplicativo. A síntese e o reconhecimento do navegador foram simulados. O emulador verificou o ambiente Android e o modelo Vosk, sem validar o microfone de um celular real.
+
+O job paralelo de compilação Android falhou na primeira tentativa. A reexecução do mesmo commit passou, assim como o job de instrumentação e assinatura. [Execução final](https://github.com/whesllysowza-lgtm/fin/actions/runs/48203494662)
