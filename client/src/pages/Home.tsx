@@ -908,6 +908,20 @@ export default function Home() {
   }, [selectedEntries, search]);
 
   const batataAlert = (text:string) => {const accountId=userIdRef.current;if(accountId)window.dispatchEvent(new CustomEvent("finance-batata-alert",{detail:{accountId,text}}));};
+  const confirmBatataRegistration = (uid: string, entry: Entry, month: string, edited = false) => {
+    // Allow the profile change to settle before delivering its receipt.
+    window.setTimeout(() => {
+      if (userIdRef.current !== uid) return;
+      const stored = readDraft<AppSnapshot>(localStorage, `finance-state-draft:${uid}`) ??
+        readDraft<AppSnapshot>(localStorage, offlineCacheKey(uid));
+      const entries = stored ? recordedEntriesForMonth(stored.entries, stored.archivedData ?? {}, stored.currentMonth, month) : [];
+      if (Array.isArray(entries) && entries.some(saved => saved?.id === entry.id && sameSnapshot(saved, entry))) {
+        batataAlert(registrationConfirmation(entry, month, edited));
+      } else {
+        batataAlert("Não consegui verificar esse lançamento no armazenamento do aparelho. Confira o histórico e a sincronização.");
+      }
+    }, 300);
+  };
   const rejectRegistration = (reason:string) => {notify(reason);batataAlert("Atenção. O sistema identificou um erro. Não foi possível concluir o registro. "+reason);};
   const notify = (text: string) => {
     if(Capacitor.isNativePlatform() && /sincronização interrompida|não foi possível sincronizar|não foi possível salvar esta alteração|falha no armazenamento local|cópia mensal pendente/i.test(text))void NativeReminder.event({kind:"error"}).catch(()=>{});
@@ -1572,7 +1586,7 @@ export default function Home() {
       setArchivedMonths(next.archivedMonths);
       setSummaries(next.summaries);
       notify(updated ? "Lançamento atualizado. Salvando..." : "Lançamento apagado. Salvando...");
-       if(updated)batataAlert(registrationConfirmation(updated,destination,true));
+       if(attributed)confirmBatataRegistration(uid,attributed,destination,true);
       return true;
     } catch (error) { rejectRegistration(error instanceof Error ? error.message : "Não foi possível salvar a alteração."); return false; }
   };
@@ -1628,7 +1642,7 @@ export default function Home() {
     setForm(emptyRegistrationForm());
     if(Capacitor.isNativePlatform())void NativeReminder.event({kind:"register"}).catch(()=>{});
     notify(usesBillingCycle ? `Fatura de Wesly registrada em ${entryMonth}.` : "Registro adicionado. Salvando...");
-    window.setTimeout(()=>{if(userIdRef.current===uid)batataAlert(registrationConfirmation(newEntry,entryMonth));},300);
+    confirmBatataRegistration(uid,newEntry,entryMonth);
     setTab("HISTÓRICO");
   };
 

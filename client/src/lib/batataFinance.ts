@@ -1,7 +1,7 @@
 import {financialPeriod, weslySimpleExpenseTotal, sumMoney, months, isValidMonth, auditPeriodIntegrity, expenseGroups, isRecordedCard, isRecordedInvoice, type RecordedEntry} from "./financeSafety.ts";
 export const topics=["overview","expenses","card","invoice","personalInvoice","balance","salary","payments","categories","compare","annual","annualCompare","saving","commitment","future","missing","help","unknown","readonly"] as const;
 export type Topic=typeof topics[number];
-export type Plan={topic:Topic;period:string;profile?:string};
+export type Plan={topic:Topic;period:string;profile?:string;profileChoices?:string[]};
 export type FinanceData={people?:string[];accountId:string;person:string;salaryPerson:string;currentMonth:string;entries:RecordedEntry[];archivedData:Record<string,RecordedEntry[]>;summaries:Record<string,{salary:number;expenses:number;card:number}>;paidExpenses:Record<string,boolean>};
 const brl=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
 const money=(n:number)=>brl.format(n);
@@ -48,7 +48,7 @@ export function localPlan(question:string,selected:string,previous?:Plan,people:
  else if(/compar|melhorou|piorou|evolucao|aumentou|diminuiu|mes anterior.*mes atual/.test(q))topic="compare";
  else if(/anual|ano passado|este ano|neste ano|no ano|proximo ano|ano que vem/.test(q)||year&&!named)topic="annual";
  else if(/fatura|conta do cartao|cartao/.test(q)&&/cada|todos|todas|individual|separad|por pessoa|por perfil|de todo mundo/.test(q)&&!/\b(so|somente|apenas)\b.*\b(minha|meu|mim)\b/.test(q))return {topic:"invoice",period};
- else if(/fatura/.test(q)&&/\b(so|somente|apenas)\b/.test(q)&&/minha|meu|mim|pessoal/.test(q)&&!/total|todos|cada/.test(q))topic="personalInvoice";
+ else if(/fatura|conta do cartao/.test(q)&&/\b(minha|meu|mim|pessoal)\b/.test(q))topic="personalInvoice";
  else if(/fatura|conta do cartao|total do cartao|quanto.*cartao.*pagar/.test(q))topic="invoice";
  else if(/cartao/.test(q))topic="card";
  else if(/paga[sd]?\b|pendente|pagament|falta pagar/.test(q))topic="payments";
@@ -64,16 +64,31 @@ export function localPlan(question:string,selected:string,previous?:Plan,people:
  else if(previous&&/^(e\b|explique|por que|mais detalhes|quanto|agora|no mes|em\b)/.test(q))topic=previous.topic;
  else if(previous&&named)topic=previous.topic;
  if(topic==="invoice"&&/cada|todos|todas|separad|por pessoa|por perfil|todo mundo/.test(q))return {topic:"invoice",period};
- const candidates=people.filter(p=>norm(p).length>=3&&(" "+q+" ").includes(" "+norm(p)+" "));
- const profile=candidates.length===1?candidates[0]:undefined;
- if(profile&&(topic==="invoice"||topic==="personalInvoice"||(topic==="unknown"&&previous?.topic==="invoice")))return {topic:"invoice",period,profile};
- return {topic,period};
+ const normalizeName=(value:string)=>norm(value).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+ const candidates=people.filter(person=>{
+  const name=normalizeName(person);
+  if(name.length>=3)return (" "+q+" ").includes(" "+name+" ");
+  return name.length>0&&new RegExp("\\b(?:de|do|da|perfil) "+name+"\\b").test(q);
+ });
+ const distinct=candidates.filter(person=>!candidates.some(other=>normalizeName(other)!==normalizeName(person)
+  &&(" "+normalizeName(other)+" ").includes(" "+normalizeName(person)+" ")));
+ const followup=/^(e\b|explique|por que|mais detalhes|agora|no mes|em\b)/.test(q)||Boolean(named&&topic===previous?.topic);
+ if(topic==="unknown"&&distinct.length&&previous)topic=previous.topic;
+ if(["readonly","missing","help","unknown"].includes(topic))return {topic,period};
+ if(distinct.length>1)return {topic,period,profileChoices:distinct};
+ const profile=distinct[0]??(followup&&!/\b(minha|minhas|meu|meus|mim|todos|todas)\b/.test(q)?previous?.profile:undefined);
+ return {topic:topic==="personalInvoice"&&profile?"invoice":topic,period,...(profile?{profile}:{})};
 }
 export function answerFinance(plan:Plan,d:FinanceData):string{
  if(plan.topic==="readonly")return "Posso consultar e explicar apenas os dados financeiros desta conta. Não realizo pagamentos, alterações, exclusões nem acesso outras contas.";
  if(plan.topic==="help"||plan.topic==="unknown")return "Sou a Batata. Posso analisar seu saldo, despesas, faturas, categorias, contas marcadas como pagas, renda e períodos registrados. Qual desses assuntos você quer consultar?";
  if(plan.topic==="missing")return "O sistema ainda não registra de forma completa limites por cartão, parcelas automáticas, recorrências, saldo acumulado ou datas individuais de vencimento. Não consigo confirmar esses valores nem afirmar que uma conta está atrasada. Posso consultar os lançamentos e pagamentos registrados.";
  if(!d.accountId||!d.person)return "Selecione um perfil em sua conta para eu consultar os dados.";
+ if(plan.profileChoices?.length)return "Encontrei mais de um perfil: "+plan.profileChoices.join(", ")+". Qual deles você quer consultar?";
+ if(plan.profile){
+  if(![...(d.people||[]),d.person,d.salaryPerson].includes(plan.profile))return "Não encontrei esse perfil na conta aberta.";
+  d={...d,person:plan.profile};
+ }
  const periods=knownMonths(d);
  const year=Number(plan.period.split(" ")[1]);
  const relevant=plan.topic==="annualCompare"?periods.filter(m=>m.endsWith(" "+year)||m.endsWith(" "+(year-1))):plan.topic==="annual"?periods.filter(m=>m.endsWith(" "+year)):plan.topic==="compare"?[plan.period,shiftMonth(plan.period,-1)]:[plan.period];
@@ -105,7 +120,9 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
   case "invoice":{
    if(plan.profile){const registered=new Set([...(d.people||[]),d.salaryPerson,d.person,...m.invoices.map(e=>e.person)]);if(!registered.has(plan.profile))return "Não encontrei esse perfil na conta aberta.";return "A fatura registrada de "+plan.profile+" em "+plan.period+" é "+money(sumMoney(m.invoices.filter(e=>e.person===plan.profile).map(e=>e.value)))+". São valores registrados, não confirmação de pagamento.";} 
    const people=Array.from(new Set([...(d.people||[]),d.salaryPerson,d.person,...m.invoices.map(e=>e.person)].filter(Boolean)));
-   const parts=people.map(person=>person+": "+money(sumMoney(m.invoices.filter(e=>e.person===person).map(e=>e.value))));
+   const centsByPerson=new Map<string,number>();
+   for(const entry of m.invoices)centsByPerson.set(entry.person,(centsByPerson.get(entry.person)||0)+Math.round(entry.value*100));
+   const parts=people.map(person=>person+": "+money((centsByPerson.get(person)||0)/100));
    return "Em "+plan.period+", a fatura registrada por perfil desta conta é: "+parts.join(". ")+". Valor total da fatura: "+money(m.generalInvoiceTotal)+". São valores registrados, não uma confirmação de pagamento.";
   }
   case "personalInvoice":return prefix+"somente a sua parte da fatura é "+money(invoice)+".";
@@ -201,7 +218,9 @@ export function socialReply(question:string,lastAnswer:string,variant:number):st
  const q=norm(question).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
  if(/^(repete|repita|pode repetir|fala de novo|nao ouvi|nao entendi)( por favor)?$/.test(q))return lastAnswer||"Ainda não tenho uma resposta anterior para repetir. Pode fazer sua pergunta.";
  if(/^(obrigad[oa]|valeu|muito obrigad[oa]|brigad[oa]|beleza|entendi|ok|certo)( batata)?$/.test(q))return ["Por nada! Estou por aqui.","Sempre às ordens!","Conte comigo para cuidar das suas contas."][Math.abs(variant)%3];
- if(/^(oi|ola|bom dia|boa tarde|boa noite|tudo bem|como vai)( batata)?$/.test(q))return "Oi! Tudo certo por aqui. O que gostaria de saber sobre suas finanças?";
+ const greetingText=q.match(/^(?:batata )?(bom dia|boa tarde|boa noite)(?: batata)?$/)?.[1];
+ if(greetingText)return greetingText[0].toUpperCase()+greetingText.slice(1)+"! Como posso ajudar com suas finanças?";
+ if(/^(?:batata )?(oi|ola|tudo bem|como vai)( batata)?$/.test(q))return "Oi! Tudo certo por aqui. O que gostaria de saber sobre suas finanças?";
  return null;
 }
 
@@ -214,5 +233,5 @@ export function originValidation(origin:string,expense:string):string|null{
  if(!card&&!["conta simples","despesas simples"].includes(norm(origin)))return "Origem incorreta. Para despesas comuns, escolha CONTA SIMPLES ou DESPESAS SIMPLES.";
  return null;
 }
-export function farewellRequested(question:string):boolean{const q=norm(question).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();return /^(?:(?:boa noite|boa tarde|bom dia) )?(?:batata )?(?:boa noite|ate logo|ate amanha|tchau|vou sair|vou fechar|posso fechar|posso sair|esta tudo salvo|tudo salvo|meus dados estao salvos)(?: batata)?$/.test(q)||/\b(?:vou|posso) (?:sair|fechar) (?:do |o )?(?:app|aplicativo|site)\b/.test(q);}
+export function farewellRequested(question:string):boolean{const q=norm(question).replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();return /^(?:(?:boa noite|boa tarde|bom dia) )?(?:batata )?(?:ate logo|ate amanha|tchau|vou sair|vou fechar|posso fechar|posso sair|esta tudo salvo|tudo salvo|meus dados estao salvos)(?: batata)?$/.test(q)||/\b(?:vou|posso) (?:sair|fechar) (?:do |o )?(?:app|aplicativo|site)\b/.test(q);}
 export function closingReport(state:"verified"|"local"|"unverified"|"conflict"|"integrity",hour:number):string{const hello=hour<12?"Bom dia":hour<18?"Boa tarde":"Boa noite";const messages={verified:"Conferi a cópia local e os dados atuais no servidor. Os dois correspondem e não há pendências de sincronização ou inconsistências detectadas. Você pode fechar o aplicativo. Até a próxima!",local:"Confirmei a gravação dos dados neste aparelho, mas a sincronização online ainda não foi confirmada. Não limpe os dados nem desinstale. Recomendo conferir a sincronização antes de fechar.",unverified:"Não consegui confirmar a gravação dos dados atuais. Não feche o aplicativo agora; confira o armazenamento e a sincronização.",conflict:"Há conflito entre as versões local e online. Resolva o conflito antes de fechar. Não vou afirmar que tudo está sincronizado.",integrity:"Encontrei inconsistências financeiras. Confira o aviso de auditoria antes de fechar. Não posso confirmar que está tudo correto."};return hello+"! "+messages[state];}

@@ -20,25 +20,25 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
  const [armed,setArmed]=useState(false),[wakeBusy,setWakeBusy]=useState(false),[wakeEpoch,setWakeEpoch]=useState(0),[visible,setVisible]=useState(document.visibilityState==="visible");
  const followUntil=useRef(0), wakeErrors=useRef(0), silentCycles=useRef(0);
  const [manualConversation,setManualConversation]=useState(false);
- const manualFailures=useRef(0);
+ const manualFailures=useRef(0),handsFreeRequested=useRef(prefs.handsFree),latestPrefs=useRef(prefs);
  const moods=useRef(new Map<string,BalanceMood>()),variant=useRef(0),lockedRef=useRef(false);
  latest.current=data;
  useEffect(()=>{if(!diagnostic||!open||!visible)return;let active=true;let dispose:(()=>void)|undefined;void voice.current.watchDiagnostic(e=>{if(!active)return;const labels:Record<string,string>={"engine-android-local":"Motor Android local","engine-android-service":"Serviço de voz Android","engine-vosk":"Motor Vosk offline","model-loading":"Carregando modelo","listening":"Microfone ativo","partial":"Transcrição parcial","recognized":"Transcrição final","audio-start":"Áudio iniciado","audio-end":"Áudio finalizado","audio-error":"Erro de áudio"};traceStep(labels[e.stage]||e.stage,e.text||"OK");}).then(fn=>{if(active)dispose=fn;else fn();}).catch(e=>{if(active)traceStep("Falha",String(e));});return()=>{active=false;dispose?.();};},[diagnostic,open,visible]);
  const stop=()=>{seq.current++;controller.current?.abort();controller.current=null;voice.current.stop();followUntil.current=0;setStatus("idle");setWakeEpoch(n=>n+1);};
  const append=(role:Message["role"],text:string,mode?:string)=>setMessages(v=>[...v.slice(-78),{id:++turn.current,role,text,mode}]);
- function save(next:Pref){setPrefs(next);try{localStorage.setItem("batata-settings:"+data.accountId,JSON.stringify(next));}catch{}if(next.mute){setManualConversation(false);stop();}}
- async function say(text:string,token:number,settings=prefs){
-  lastSpeech.current=text;if(token!==seq.current)return;if(settings.mute||settings.volume===0){if(diagnostic)traceStep("Reprodução","Som silenciado ou volume zero");setStatus("idle");return;}if(diagnostic)traceStep("Reprodução","Solicitando síntese de voz");
+ function save(next:Pref){handsFreeRequested.current=next.handsFree;latestPrefs.current=next;setPrefs(next);try{localStorage.setItem("batata-settings:"+data.accountId,JSON.stringify(next));}catch{}if(next.mute&&!prefs.mute&&statusRef.current==="speaking")stop();}
+ async function say(text:string,token:number,settings=latestPrefs.current){
+  lastSpeech.current=text;if(token!==seq.current||lockedRef.current||document.visibilityState!=="visible")return;if(settings.mute||settings.volume===0){if(diagnostic)traceStep("Reprodução","Som silenciado ou volume zero");setStatus("idle");return;}if(diagnostic)traceStep("Reprodução","Solicitando síntese de voz");
   setStatus("speaking");
   try{await voice.current.speak(text,settings.rate,settings.volume);if(token===seq.current&&diagnostic)traceStep("Reprodução","Síntese concluída");}catch(e){if(token===seq.current){const error=e instanceof Error?e.message:"Voz indisponível.";setNotice(error);if(diagnostic)traceStep("Reprodução",error);}}
   finally{if(token===seq.current)setStatus("idle");}
  }
  useEffect(()=>{
-  if(greeted.current)return;greeted.current=true;
+  if(greeted.current||!visible||lockedRef.current)return;greeted.current=true;
   const text=greeting(name,new Date().getHours(),Math.floor(Math.random()*3));append("assistant",text);
-  if(prefs.greet&&!prefs.mute){const token=++seq.current;void say(text,token);}
- },[]);
- useEffect(()=>{const hidden=()=>{const shown=document.visibilityState==="visible";setVisible(shown);if(!shown){setManualConversation(false);setDiagnostic(false);setTrace({});stop();}};const locked=()=>{lockedRef.current=true;setManualConversation(false);setArmed(false);setDiagnostic(false);setTrace({});stop();};const unlocked=()=>{lockedRef.current=false;const p=loadPrefs(latest.current.accountId);if(p.handsFree&&wakeSupported())void voice.current.prepareWake(false).then(()=>{if(!lockedRef.current){wakeErrors.current=0;setArmed(true);setWakeEpoch(n=>n+1);}}).catch(()=>setNotice("Confira a permissão do microfone."));setWakeEpoch(n=>n+1);};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",locked);window.addEventListener("finance-idle-unlocked",unlocked);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",locked);window.removeEventListener("finance-idle-unlocked",unlocked);};},[]);
+  if(prefs.greet&&!prefs.mute&&document.visibilityState==="visible"&&!lockedRef.current){const token=++seq.current;void say(text,token);}
+ },[visible]);
+ useEffect(()=>{const hidden=()=>{const shown=document.visibilityState==="visible";setVisible(shown);if(!shown){setManualConversation(false);setDiagnostic(false);setTrace({});stop();}};const locked=()=>{lockedRef.current=true;setManualConversation(false);setArmed(false);setDiagnostic(false);setTrace({});stop();};const unlocked=()=>{lockedRef.current=false;const p=loadPrefs(latest.current.accountId);if(p.handsFree&&wakeSupported())void voice.current.prepareWake(false).then(()=>{if(!lockedRef.current&&handsFreeRequested.current){wakeErrors.current=0;setArmed(true);setWakeEpoch(n=>n+1);}}).catch(()=>setNotice("Confira a permissão do microfone."));setWakeEpoch(n=>n+1);};document.addEventListener("visibilitychange",hidden);window.addEventListener("finance-idle-locked",locked);window.addEventListener("finance-idle-unlocked",unlocked);return()=>{seq.current++;controller.current?.abort();voice.current.stop();document.removeEventListener("visibilitychange",hidden);window.removeEventListener("finance-idle-locked",locked);window.removeEventListener("finance-idle-unlocked",unlocked);};},[]);
  useEffect(()=>{if(previousPerson.current===data.person)return;previousPerson.current=data.person;setManualConversation(false);setDiagnostic(false);setTrace({});lastPlan.current=null;stop();setMessages([]);setDraft("");lastSpeech.current="";},[data.person]);
  useEffect(()=>{list.current?.scrollTo({top:list.current.scrollHeight,behavior:"smooth"});},[messages,status]);
  // Alerts are produced only by the actual form validation or integrity checker.
@@ -46,7 +46,7 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
   const receive=(event:Event)=>{
    const detail=(event as CustomEvent<{accountId:string;text:string}>).detail;
    if(lockedRef.current||!detail||detail.accountId!==data.accountId||typeof detail.text!=="string"||document.visibilityState!=="visible")return;
-   if(statusRef.current!=="idle"){append("assistant",detail.text,"Aviso do sistema");return;}
+   if(statusRef.current!=="idle"||manualConversation){append("assistant",detail.text,"Aviso do sistema");return;}
    stop();const token=++seq.current;
    append("assistant",detail.text,"Aviso do sistema");
    setNotice(detail.text);
@@ -54,14 +54,14 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
   };
   window.addEventListener("finance-batata-alert",receive);
   return()=>window.removeEventListener("finance-batata-alert",receive);
- },[data.accountId,prefs]);
+ },[data.accountId,prefs,manualConversation]);
 
  // Keep financial status separate from the conversational style. Alerts use
  // the salary owner's actual balance, not a selected non-salary profile.
  const mood=balanceMood(data);
  const ownerBalance=mood?dashboardFinance({...data,person:data.salaryPerson},data.currentMonth).balance:0;
  useEffect(()=>{
-  if(!visible||lockedRef.current||!mood||status!=="idle"||statusRef.current!=="idle"||Date.now()<followUntil.current)return;
+  if(!visible||manualConversation||lockedRef.current||!mood||status!=="idle"||statusRef.current!=="idle"||Date.now()<followUntil.current)return;
   const key=data.accountId+":"+data.salaryPerson+":"+data.currentMonth;
   const previous=moods.current.get(key);
   const next=balanceTransition(previous,mood);
@@ -71,18 +71,18 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
   stop();const token=++seq.current;
   append("assistant",text,"Aviso de saldo");setNotice(text);
   void say(text,token);
- },[mood,ownerBalance,data.accountId,data.salaryPerson,data.currentMonth,name,visible,status,wakeEpoch,prefs]);
+ },[mood,ownerBalance,data.accountId,data.salaryPerson,data.currentMonth,name,visible,manualConversation,status,wakeEpoch,prefs]);
  async function ask(input:string){
   const q=input.trim().slice(0,1000);if(!q)return;if(diagnostic)traceStep("Pergunta recebida",q);
   stop();const token=++seq.current;const current=latest.current;
   setDraft("");setNotice("");append("user",q);setStatus("thinking");
-  if(farewellRequested(q)){setManualConversation(false);const result=await Promise.race([checkClosing(),new Promise<string>(resolve=>window.setTimeout(()=>resolve("Não consegui confirmar a gravação e a sincronização. Confira o estado dos dados antes de fechar."),8000))]).catch(()=>"Não consegui confirmar a gravação. Não feche antes de conferir.");if(token!==seq.current)return;append("assistant",result,"Verificação de gravação");await say(result,token);if(token===seq.current)setStatus("idle");return;}
+  if(farewellRequested(q)){setManualConversation(false);const result=await Promise.race([checkClosing(),new Promise<string>(resolve=>window.setTimeout(()=>resolve("Não consegui confirmar a gravação e a sincronização. Confira o estado dos dados antes de fechar."),8000))]).catch(()=>"Não consegui confirmar a gravação. Não feche antes de conferir.");if(token!==seq.current)return;append("assistant",result,"Verificação de gravação");await say(result,token);if(token===seq.current){followUntil.current=0;setStatus("idle");setWakeEpoch(n=>n+1);}return;}
   const social=socialReply(q,lastSpeech.current,variant.current++);
   if(social){append("assistant",social,"Conversa local");await say(social,token);if(token===seq.current){followUntil.current=Date.now()+20000;setWakeEpoch(n=>n+1);}return;}
   const local=localPlan(q,current.currentMonth,lastPlan.current||undefined,Array.from(new Set([...(current.people||[]),current.person,current.salaryPerson])));
   let plan=local,mode="Análise local";if(diagnostic)traceStep("Interpretação",local.topic+" · "+local.period);
   const ac=new AbortController();controller.current=ac;const wait=prefs.cloud&&cloudAIConfigured?11000:2500;const timeout=window.setTimeout(()=>ac.abort(),wait);
-  try{if(local.topic==="unknown"||(prefs.cloud&&cloudAIConfigured&&!local.profile&&!["readonly","missing","personalInvoice","invoice"].includes(local.topic))){const result=await Promise.race([askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal),new Promise<null>(resolve=>window.setTimeout(()=>resolve(null),wait))]);if(result){if(token!==seq.current)return;if(result.plan.topic==="unknown"&&local.topic==="unknown"&&result.reply){append("assistant",result.reply,result.mode);await say(result.reply,token);if(token===seq.current){followUntil.current=Date.now()+20000;setStatus("idle");setWakeEpoch(n=>n+1);}return;}if(result.plan.topic!=="unknown"){plan=result.plan.topic==="personalInvoice"?{topic:"invoice",period:result.plan.period}:result.plan;mode=result.mode;}}}}
+  try{if(local.topic==="unknown"||(prefs.cloud&&cloudAIConfigured&&!local.profile&&!local.profileChoices&&!["readonly","missing","personalInvoice","invoice"].includes(local.topic))){const result=await Promise.race([askModel(q,current.currentMonth,lastPlan.current,prefs.cloud,ac.signal),new Promise<null>(resolve=>window.setTimeout(()=>resolve(null),wait))]);if(result){if(token!==seq.current)return;if(result.plan.topic==="unknown"&&local.topic==="unknown"&&result.reply){append("assistant",result.reply,result.mode);await say(result.reply,token);if(token===seq.current){followUntil.current=Date.now()+20000;setStatus("idle");setWakeEpoch(n=>n+1);}return;}if(result.plan.topic!=="unknown"){plan=result.plan.topic==="personalInvoice"?{topic:"invoice",period:result.plan.period}:result.plan;mode=result.mode;}}}}
   catch{if(token===seq.current)setNotice("IA indisponível. Usei a análise local sem alterar seus dados.");}
   finally{window.clearTimeout(timeout);}
   if(token!==seq.current)return;
@@ -96,18 +96,34 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
    if(diagnostic)traceStep("Resposta","Gerada com dados da conta");append("assistant",answer,mode);await say(answer,token);
    if(token===seq.current){followUntil.current=Date.now()+20000;setWakeEpoch(n=>n+1);}
   }catch{if(token===seq.current){const answer="Não consegui conferir os dados financeiros. Tente novamente após sincronizar o aplicativo. Nenhum registro foi alterado.";append("assistant",answer);await say(answer,token);}}
-  finally{if(token===seq.current){controller.current=null;setStatus("idle");}}
+  finally{if(token===seq.current){controller.current=null;followUntil.current=Date.now()+20000;setStatus("idle");setWakeEpoch(n=>n+1);}}
  }
  async function mic(automatic=false){
+  if(lockedRef.current||document.visibilityState!=="visible"||wakeBusy)return;
   if(statusRef.current==="listening"){if(!automatic){setManualConversation(false);stop();}return;}
   if(!automatic){manualFailures.current=0;setManualConversation(true);}
   stop();const token=++seq.current;setNotice("");setStatus("listening");
-  try{const t=(await voice.current.listen()).trim();if(token!==seq.current)return;setStatus("idle");if(!t){manualFailures.current++;setNotice("Não entendi. Tentando ouvir novamente.");return;}manualFailures.current=0;if(wakeCommand(t)===""){const answer="Estou ouvindo. Qual é sua pergunta?";append("assistant",answer);await say(answer,token);if(token!==seq.current)return;setStatus("listening");const next=(await voice.current.listen()).trim();if(token!==seq.current)return;if(next){void ask(wakeCommand(next)||next);return;}manualFailures.current++;setStatus("idle");setNotice("Não ouvi a pergunta. Tentando novamente.");return;}setDraft(t);void ask(wakeCommand(t)||t);}
+  try{
+   const heard=(await voice.current.listen()).trim();
+   if(token!==seq.current)return;
+   if(!heard){manualFailures.current++;setStatus("idle");setNotice("Não entendi. Tentando ouvir novamente.");return;}
+   const command=wakeCommand(heard);
+   const salutation=socialReply(heard,"",0);
+   if(command===""&&!salutation){
+    manualFailures.current++;
+    const answer="Estou ouvindo. Qual é sua pergunta?";
+    append("assistant",answer);
+    await say(answer,token);
+    return;
+   }
+   manualFailures.current=0;
+   void ask(salutation?heard:command||heard);
+  }
   catch(e){if(token===seq.current){manualFailures.current++;const reason=e instanceof Error?e.message:"Não foi possível usar o microfone.";if(/permiss|permita/i.test(reason))setManualConversation(false);setStatus("idle");setNotice(reason);}}
  }
  // A manual microphone tap authorizes a foreground conversation until stopped.
  useEffect(()=>{
-  if(!manualConversation||!open||!visible||lockedRef.current||armed||wakeBusy||status!=="idle")return;
+  if(!manualConversation||!open||!visible||lockedRef.current||wakeBusy||status!=="idle")return;
   if(manualFailures.current>=3){setManualConversation(false);setNotice("Escuta pausada após três tentativas. Toque no microfone para continuar.");return;}
   const timer=window.setTimeout(()=>{if(statusRef.current==="idle"&&!lockedRef.current&&document.visibilityState==="visible")void mic(true);},manualFailures.current?800:250);
   return()=>window.clearTimeout(timer);
@@ -126,11 +142,11 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
  useEffect(()=>{
   if(!prefs.handsFree||!wakeSupported())return;
   let active=true;
-  void voice.current.prepareWake(false).then(()=>{if(active&&!lockedRef.current)setArmed(true);}).catch(()=>{if(active)setNotice("Chamada por voz indisponível. Confira a permissão de microfone nas configurações da Batata.");});
+  void voice.current.prepareWake(false).then(()=>{if(active&&!lockedRef.current&&handsFreeRequested.current)setArmed(true);}).catch(()=>{if(active)setNotice("Chamada por voz indisponível. Confira a permissão de microfone nas configurações da Batata.");});
   return()=>{active=false;};
  },[]);
  useEffect(()=>{
-  if(!armed||!visible||lockedRef.current||status!=="idle"||statusRef.current!=="idle"||wakeBusy)return;
+  if(!armed||manualConversation||!visible||lockedRef.current||status!=="idle"||statusRef.current!=="idle"||wakeBusy)return;
   let active=true,waiting=false,timer=0;
   const token=seq.current;
   async function cycle(){
@@ -147,7 +163,7 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
     const follow=followAtStart;
     if(heard&&(command!==null||follow)){
      followUntil.current=0;setNotice("");
-     if(command===""&&farewellRequested(heard)){void ask(heard);return;}
+     if(command===""&&socialReply(heard,"",0)){void ask(heard);return;}
      if(command===""){
       const answer="Oi! Estou ouvindo. Qual é sua pergunta?";
       append("assistant",answer);
@@ -161,13 +177,13 @@ export default function Batata({data,name,checkFreshness,checkClosing}:{data:Fin
     }
    }catch(e){
     waiting=false;if(!active||token!==seq.current)return;
-    if(diagnostic)traceStep("Falha de escuta",e instanceof Error?e.message:String(e));setAutoStage("retry");const reason=e instanceof Error?e.message:String(e);if(/permiss[aã]o|permita o microfone/i.test(reason)){setArmed(false);setNotice(reason);return;}wakeErrors.current=Math.min(8,wakeErrors.current+1);setNotice("Reconectando o microfone automaticamente…");
+    if(diagnostic)traceStep("Falha de escuta",e instanceof Error?e.message:String(e));setAutoStage("retry");const reason=e instanceof Error?e.message:String(e);if(/permiss[aã]o|permita o microfone/i.test(reason)){setArmed(false);setNotice(reason);return;}wakeErrors.current=Math.min(8,wakeErrors.current+1);setNotice("Reconectando o microfone automaticamente… "+reason);
    }
    if(active&&token===seq.current)timer=window.setTimeout(()=>void cycle(),wakeErrors.current?Math.min(12000,1500*wakeErrors.current):Date.now()<followUntil.current?250:heardDelay(silentCycles.current));
   }
   timer=window.setTimeout(()=>void cycle(),Date.now()<followUntil.current?350:900);
   return()=>{active=false;window.clearTimeout(timer);if(waiting&&seq.current===token)voice.current.stop();};
- },[armed,visible,status,wakeBusy,wakeEpoch,prefs.androidAutomatic]);
+ },[armed,manualConversation,visible,status,wakeBusy,wakeEpoch,prefs.androidAutomatic]);
  function close(){if(manualConversation){setManualConversation(false);stop();}setDiagnostic(false);setTrace({});setShowPrefs(false);setOpen(false);}
  return <>
   <button type="button" className="top-icon batata-launch" aria-label={armed?"Abrir Batata — escuta por voz ativa":"Abrir assistente Batata"} title={status==="speaking"?"Batata está falando":status==="thinking"?"Batata está analisando":armed?(notice||"Batata — escuta ativa"):notice||"Batata"} onClick={()=>{setOpen(true);}}><Bot size={20}/>{(status==="speaking"||status==="thinking")?<i className="batata-dot" aria-hidden="true"/>:armed?<i className="batata-listening-dot" aria-hidden="true"/>:prefs.handsFree?<i className="batata-warning-dot" aria-hidden="true"/>:null}</button>
