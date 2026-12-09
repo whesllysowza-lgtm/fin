@@ -167,3 +167,15 @@ test("balance ring uses a single scalable SVG for arc, percentage and label",()=
  // The original financial formula remains unchanged.
  assert.ok(ring.includes("Math.max(0, Math.min(100, leftover / salary * 100))"));
 });
+
+test("sync queue drains after automatic and manual writes and retains conflict guards",()=>{
+ const home=readFileSync(new URL("../client/src/pages/Home.tsx",import.meta.url),"utf8");
+ assert.ok(home.includes("if(writeInFlightRef.current){queuedSyncRef.current=true;return;}"));
+ assert.ok(home.includes("drainQueuedSync(userId)"));
+ assert.equal(home.split("drainQueuedSync(userId)").length-1,2);
+ assert.ok(home.includes("userIdRef.current===uid&&localDirtyRef.current&&!pendingSyncConflictRef.current&&!writeInFlightRef.current&&!persistTimerRef.current&&navigator.onLine"));
+ assert.ok(home.includes("window.setInterval(retry,10000)"));
+ assert.ok(home.includes('.eq("user_id",userId).in("month",months)'));
+ assert.ok(home.includes('updateQuery.eq("source_updated_at", currentVersion)'));
+ assert.ok(home.includes("Backup mensal pendente"));
+});
