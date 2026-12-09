@@ -1384,7 +1384,7 @@ export default function Home() {
           else if(localDirtyRef.current || persistTimerRef.current || writeInFlightRef.current)writeVerified(localStorage,`finance-state-draft:${uid}`,snapshot);
           else writeVerified(localStorage,offlineCacheKey(uid),snapshot);
           if(persistTimerRef.current){window.clearTimeout(persistTimerRef.current);persistTimerRef.current=null;}
-          setVaultUser("");
+          await FinanceBiometric.lock();clearOfflineSession();
           window.location.reload();
           return;
         }
@@ -1445,7 +1445,7 @@ export default function Home() {
     }
     if(Capacitor.isNativePlatform()){
       // Native account switching is a local lock; do not revoke other biometric vaults.
-      clearOfflineSession();window.location.reload();return;
+      try{await FinanceBiometric.lock();}catch{notify("Não foi possível bloquear a sessão. Tente novamente.");return;}clearOfflineSession();window.location.reload();return;
     }
     const { error: signOutError } = await supabase.auth.signOut();
     if (signOutError) { notify("Não foi possível sair. Tente novamente."); return; }
@@ -1472,7 +1472,7 @@ export default function Home() {
   const leaveLegacyRecovery = async () => {
     setLegacyRecoveryError("");
     if (Capacitor.isNativePlatform()) {
-      clearOfflineSession();window.location.reload();return;
+      try{await FinanceBiometric.lock();}catch{notify("Não foi possível bloquear a sessão. Tente novamente.");return;}clearOfflineSession();window.location.reload();return;
     }
     const { error } = await supabase.auth.signOut();
     if (error) {
