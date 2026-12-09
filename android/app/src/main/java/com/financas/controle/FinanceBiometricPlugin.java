@@ -21,14 +21,14 @@ import org.json.JSONObject;
 public class FinanceBiometricPlugin extends Plugin {
  private static final String LEGACY_ALIAS="finance_session_v2";
  private static final String PREFIX="finance_session_v3_";
- private boolean pending=false;
- private String unlockedUser="";
+ private volatile boolean pending=false;
+ private volatile String unlockedUser="";
  private SharedPreferences legacy(){return getContext().getSharedPreferences("finance_vault_v2",Context.MODE_PRIVATE);}
  private SharedPreferences index(){return getContext().getSharedPreferences("finance_vault_index_v3",Context.MODE_PRIVATE);}
  private boolean validUser(String user){return user!=null&&user.matches("[a-fA-F0-9]{8}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{4}-[a-fA-F0-9]{12}");}
  private SharedPreferences own(String user){if(!validUser(user))throw new IllegalArgumentException("invalid user");return getContext().getSharedPreferences("finance_vault_v3_"+user,Context.MODE_PRIVATE);}
  private SharedPreferences prefs(String user){if(own(user).contains("data"))return own(user);return user.equals(legacy().getString("user",""))?legacy():own(user);}
- private String alias(String user){return prefs(user)==legacy()?LEGACY_ALIAS:prefs(user).getString("alias","");}
+ private String alias(String user){return own(user).contains("data")?own(user).getString("alias",""):(user.equals(legacy().getString("user",""))?LEGACY_ALIAS:"");}
  private boolean enrolled(String user){return validUser(user)&&prefs(user).contains("data")&&user.equals(prefs(user).getString("user",""));}
  private java.util.Set<String> users(){java.util.Set<String> ids=new java.util.TreeSet<>(index().getAll().keySet());String old=legacy().getString("user","");if(validUser(old))ids.add(old);ids.removeIf(u->!enrolled(u));return ids;}
  private KeyStore store() throws Exception {KeyStore k=KeyStore.getInstance("AndroidKeyStore");k.load(null);return k;}
@@ -65,6 +65,7 @@ public class FinanceBiometricPlugin extends Plugin {
    r.put("accounts",accounts);
    r.put("userId",requested.isEmpty()?(users().size()==1?users().iterator().next():""):(enrolled(requested)?requested:""));call.resolve(r);
  }
+ @PluginMethod public synchronized void lock(PluginCall call){if(pending){call.reject("Autenticação em andamento.");return;}unlockedUser="";call.resolve();}
  @PluginMethod public synchronized void disable(PluginCall call){
    String user=call.getString("userId","");
    try{if(pending||!validUser(user)||!user.equals(unlockedUser))throw new Exception();String keyAlias=alias(user);unlockedUser="";
@@ -74,7 +75,7 @@ public class FinanceBiometricPlugin extends Plugin {
    }catch(Exception e){call.reject("Autentique a digital desta conta antes de desativá-la.");}
  }
  @PluginMethod public synchronized void save(PluginCall call){
-   String user=call.getString("userId","");try{if(user.isEmpty()||!user.equals(unlockedUser))throw new Exception();saveSession(user,call.getString("session",""),alias(user),prefs(user));call.resolve();}catch(Exception e){call.reject("Sessão protegida não atualizada.");}
+   String user=call.getString("userId","");try{if(pending||!enrolled(user)||!user.equals(unlockedUser))throw new Exception();saveSession(user,call.getString("session",""),alias(user),prefs(user));call.resolve();}catch(Exception e){call.reject("Sessão protegida não atualizada.");}
  }
  @PluginMethod public void authenticate(PluginCall call){
    boolean enroll=Boolean.TRUE.equals(call.getBoolean("enroll",false));
