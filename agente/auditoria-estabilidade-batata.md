@@ -58,3 +58,15 @@ O APK de homologação é uma instalação separada, identificada como `com.whes
 Na [rodada final do GitHub Actions](https://github.com/whesllysowza-lgtm/fin/actions/runs/48199830595), os dois jobs passaram. O emulador Android API 35 registrou **OK (2 tests)**, incluindo o carregamento do modelo Vosk e a aceitação de áudio de teste, e o smoke test do teclado passou. Os cenários de microfone real, Bluetooth, modo avião e interrupções continuam reservados ao aparelho físico.
 
 O runner confirmou a presença dos quatro segredos de assinatura oficial e pulou a geração do APK instalável porque faltam `FIN_HOMOLOG_SUPABASE_URL` e `FIN_HOMOLOG_SUPABASE_KEY`. Configure essas variáveis em **Settings → Secrets and variables → Actions → Variables**, com a URL e a chave `publishable` do projeto de homologação. Em seguida, execute novamente o workflow aprovado da branch de auditoria. O APK assinado deverá aparecer como artefato `Financas-Premium-Homologacao`. O build local foi usado apenas para verificar o empacotamento, com backend sintético e sem assinatura oficial.
+
+## Homologação Supabase e APK assinado
+
+O alvo autorizado é o projeto `mpjkmdxqpqqnulxeplfw`. O workflow verificou o host e a chave pública contra a API de autenticação, que retornou HTTP 200. A implantação do banco aceita apenas conexões administrativas desse projeto e exige TLS com verificação do servidor.
+
+As nove migrações passaram em PostgreSQL 17 isolado, tanto pela suíte SQL quanto pelo Supabase CLI 2.84.2. Uma segunda execução do CLI confirmou que não havia migração pendente. A suíte verificou privilégios anônimos, gravação pelo titular, histórico, revisão mensal, isolamento entre duas contas fictícias e reversão dos dados. O teste web com voz e Supabase simulados, os 73 testes Node.js, TypeScript e o build web também passaram.
+
+A execução de [validação Supabase](https://github.com/whesllysowza-lgtm/fin/actions/runs/48202432368) confirmou a falta dos segredos administrativos `FIN_HOMOLOG_DATABASE_URL` e `FIN_HOMOLOG_SUPABASE_ACCESS_TOKEN`. As migrações e as Edge Functions ainda precisam ser aplicadas ao projeto remoto. O token de gerenciamento é necessário para as Edge Functions. O workflow configura Gemini e envio de e-mail como desativados na homologação.
+
+O GitHub Actions disponibilizou um [APK de homologação com o certificado oficial verificado](https://github.com/whesllysowza-lgtm/fin/actions/runs/48202022708/artifacts/16235639261), empacotado em ZIP. O pacote `com.whesllysowza.financaspremium.homolog` mantém o app oficial instalado e usa armazenamento próprio. Os testes de instalação e abertura podem começar. A sincronização financeira integrada depende do esquema remoto.
+
+A [execução Android desta rodada](https://github.com/whesllysowza-lgtm/fin/actions/runs/48202022708) também passou no teste unitário Android, em dois testes instrumentados e no teste de teclado. O novo artefato expira em 16 de dezembro de 2026.
