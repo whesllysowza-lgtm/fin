@@ -1,9 +1,9 @@
 import { registerPlugin } from "@capacitor/core";
 export const FinanceBiometric = registerPlugin<{
- status():Promise<{available:boolean;userId:string}>;
+ status(options?:{userId?:string}):Promise<{available:boolean;userId:string;accounts:{userId:string;email:string}[]}>;
  authenticate(options:{userId?:string;enroll:boolean;session?:string}):Promise<{session?:string}>;
  save(options:{userId:string;session:string}):Promise<void>;
- disable():Promise<void>;
+ disable(options:{userId:string}):Promise<void>;
 }>("FinanceBiometric");
 let enabledUser="";
 export function setVaultUser(user:string){enabledUser=user;}
@@ -15,12 +15,12 @@ export const nativeSessionStorage={
   if(key.endsWith("-auth-token")&&enabledUser){
    const s=JSON.parse(value);
    if(s.user?.id===enabledUser)await FinanceBiometric.save({userId:enabledUser,session:value});
-   else {enabledUser="";await FinanceBiometric.disable();}
+   else {enabledUser="";}
   }
  },
  async removeItem(key:string){
   memory.delete(key);
-  // SDK session cleanup may occur on a failed restore; only explicit account logout disables the vault.
+  // SDK session cleanup may occur on a failed restore; only explicit biometric removal disables a vault.
   if(key.endsWith("-auth-token"))enabledUser="";
  }
 };
@@ -35,6 +35,6 @@ export async function restoreOnline(auth:{setSession:(tokens:{access_token:strin
  const session=offlineSession;
  setVaultUser(session.user.id);
  const result=await auth.setSession({access_token:session.access_token,refresh_token:session.refresh_token});
- if(result.error||!result.data.session)throw new Error("Entre com sua senha quando houver conexão; seus registros locais foram preservados.");
+ if(result.error||!result.data.session||(result.data.session as {user?:{id?:string}}).user?.id!==session.user.id){setVaultUser("");throw new Error("Entre com sua senha quando houver conexão; seus registros locais foram preservados.");}
  offlineSession=null;
 }
