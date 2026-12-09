@@ -27,6 +27,7 @@ public class FinanceVoicePlugin extends Plugin {
  private final Runnable speechTimeout=()->stopSpeech("Tempo de reprodução encerrado.");
  @Override public void load(){
   main.post(()->{tts=new TextToSpeech(getContext(),status->main.post(()->{
+   if(tts==null)return;
    ready=status==TextToSpeech.SUCCESS;failed=!ready;
    if(ready){
     tts.setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build());
@@ -61,19 +62,28 @@ public class FinanceVoicePlugin extends Plugin {
    // The user explicitly opted into Android recognition for automatic mode; use the same engine as manual mode.
    recognizer=local?SpeechRecognizer.createOnDeviceSpeechRecognizer(getContext()):SpeechRecognizer.createSpeechRecognizer(getContext());
    listening=call;partial="";voiceProgress(local?"engine-android-local":"engine-android-service","");
+   final SpeechRecognizer activeRecognizer=recognizer;
    recognizer.setRecognitionListener(new RecognitionListener(){
-    public void onReadyForSpeech(Bundle b){main.post(()->{if(listening==call)voiceProgress("listening","");});} public void onBeginningOfSpeech(){} public void onRmsChanged(float f){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){} public void onPartialResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> words=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(words!=null&&!words.isEmpty()&&!words.get(0).trim().isEmpty()){partial=words.get(0);voiceProgress("partial",partial);}});} public void onEvent(int t,Bundle b){}
-    public void onError(int e){main.post(()->{if(listening==call){if(e!=SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS&&((!automatic&&partial.isEmpty())||(automatic&&e!=SpeechRecognizer.ERROR_NO_MATCH&&e!=SpeechRecognizer.ERROR_SPEECH_TIMEOUT))){finishListenForFallback();startOffline(call);return;}finishListen((e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT)?(!partial.isEmpty()?partial:handsFree?"":null):null,"Falha no reconhecimento de voz (Android "+e+"). "+(e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS?"Permita o microfone.":"Confira o reconhecimento de português no aparelho."));}}); }
-    public void onResults(Bundle b){main.post(()->{if(listening!=call)return;ArrayList<String> results=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);String text=results!=null&&!results.isEmpty()?results.get(0):partial.isEmpty()?(automatic?"":null):partial;if(!automatic&&(text==null||text.trim().isEmpty())){finishListenForFallback();startOffline(call);return;}if(text!=null&&!text.isEmpty())voiceProgress("recognized",text);finishListen(text,"Nenhuma pergunta reconhecida.");});}
+    public void onReadyForSpeech(Bundle b){main.post(()->{if(listening==call&&recognizer==activeRecognizer)voiceProgress("listening","");});} public void onBeginningOfSpeech(){} public void onRmsChanged(float f){} public void onBufferReceived(byte[] b){} public void onEndOfSpeech(){main.post(()->{
+     if(listening!=call||recognizer!=activeRecognizer)return;
+     main.removeCallbacks(timeout);
+     main.postDelayed(timeout,3500);
+    });} public void onPartialResults(Bundle b){main.post(()->{if(listening!=call||recognizer!=activeRecognizer)return;ArrayList<String> words=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);if(words!=null&&!words.isEmpty()&&!words.get(0).trim().isEmpty()){partial=words.get(0);voiceProgress("partial",partial);}});} public void onEvent(int t,Bundle b){}
+    public void onError(int e){main.post(()->{if(listening==call&&recognizer==activeRecognizer){if(e!=SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS&&((!automatic&&partial.isEmpty())||(automatic&&e!=SpeechRecognizer.ERROR_NO_MATCH&&e!=SpeechRecognizer.ERROR_SPEECH_TIMEOUT))){finishListenForFallback();startOffline(call);return;}finishListen((e==SpeechRecognizer.ERROR_NO_MATCH||e==SpeechRecognizer.ERROR_SPEECH_TIMEOUT)?(!partial.isEmpty()?partial:handsFree?"":null):null,"Falha no reconhecimento de voz (Android "+e+"). "+(e==SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS?"Permita o microfone.":"Confira o reconhecimento de português no aparelho."));}}); }
+    public void onResults(Bundle b){main.post(()->{if(listening!=call||recognizer!=activeRecognizer)return;ArrayList<String> results=b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);String text=results!=null&&!results.isEmpty()?results.get(0):partial.isEmpty()?(automatic?"":null):partial;if((text==null||text.trim().isEmpty())&&!partial.isEmpty())text=partial;if(!automatic&&(text==null||text.trim().isEmpty())){finishListenForFallback();startOffline(call);return;}if(text!=null&&!text.isEmpty())voiceProgress("recognized",text);finishListen(text,"Nenhuma pergunta reconhecida.");});}
    });
    Intent i=new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL,RecognizerIntent.LANGUAGE_MODEL_FREE_FORM).putExtra(RecognizerIntent.EXTRA_LANGUAGE,"pt-BR").putExtra(RecognizerIntent.EXTRA_MAX_RESULTS,1).putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS,true).putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
    main.postDelayed(timeout,25000);recognizer.startListening(i);
   }catch(Exception e){finishListenForFallback();startOffline(call);}
  });}
- private void finishListenForFallback(){main.removeCallbacks(timeout);listening=null;SpeechRecognizer r=recognizer;recognizer=null;if(r!=null){try{r.cancel();r.destroy();}catch(Exception ignored){}}}
+ private void releaseRecognizer(SpeechRecognizer r){
+  try{r.cancel();}catch(RuntimeException ignored){}
+  try{r.destroy();}catch(RuntimeException ignored){}
+ }
+ private void finishListenForFallback(){main.removeCallbacks(timeout);listening=null;SpeechRecognizer r=recognizer;recognizer=null;if(r!=null){releaseRecognizer(r);}}
  private void startOffline(PluginCall call){if(offline==null)offline=new OfflineBatata(getContext(),this::voiceProgress);listening=call;voiceProgress("engine-vosk","");offline.listen(!Boolean.TRUE.equals(call.getBoolean("handsFree",false))||Boolean.TRUE.equals(call.getBoolean("follow",false)),(text,error)->{if(listening==call)finishListen(text,error==null?"Nenhuma pergunta reconhecida.":error);});}
  private void finishListen(String text,String error){
-  main.removeCallbacks(timeout);PluginCall c=listening;listening=null;if(offline!=null)offline.stop();SpeechRecognizer r=recognizer;recognizer=null;if(r!=null){try{r.cancel();r.destroy();}catch(Exception ignored){}}
+  main.removeCallbacks(timeout);PluginCall c=listening;listening=null;if(offline!=null)offline.stop();SpeechRecognizer r=recognizer;recognizer=null;if(r!=null){releaseRecognizer(r);}
   if(c!=null){if(text!=null&&(!text.trim().isEmpty()||Boolean.TRUE.equals(c.getBoolean("handsFree",false)))){JSObject out=new JSObject();out.put("text",text);c.resolve(out);}else c.reject(error);}
  }
  @PluginMethod public void speak(PluginCall call){main.post(()->{

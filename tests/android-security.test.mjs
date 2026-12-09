@@ -64,14 +64,16 @@ test("voice diagnostics are opt-in, transient and report native recognition and 
 
 test("Android automatic recognition requires distinct consent and preserves offline default",()=>{const p=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");const s=read("client/src/components/Batata.tsx");assert.match(p,/getBoolean\("androidAutomatic",false\)/);assert.match(s,/androidAutomatic:p.androidAutomatic===true/);assert.match(s,/poderá enviar áudio/);assert.match(s,/listen\(true,followAtStart,prefs.androidAutomatic\)/);});
 
-test("automatic recognition retries transient failures and isolates conversation from alerts",()=>{const s=read("client/src/components/Batata.tsx");assert.match(s,/statusRef.current!=="idle"\)\{append/);assert.match(s,/const follow=followAtStart;/);assert.match(s,/Reconectando o microfone automaticamente/);assert.doesNotMatch(s,/\+\+wakeErrors.current>=3/);});
+test("automatic recognition retries transient failures and isolates conversation from alerts",()=>{const s=read("client/src/components/Batata.tsx");assert.match(s,/statusRef.current!=="idle"\|\|manualConversation\)\{append/);assert.match(s,/const follow=followAtStart;/);assert.match(s,/Reconectando o microfone automaticamente/);assert.doesNotMatch(s,/\+\+wakeErrors.current>=3/);});
 
 
 test("manual conversation resumes only in the visible unlocked dialog and stops explicitly",()=>{
  const s=read("client/src/components/Batata.tsx");
- assert.match(s,/if\(!manualConversation\|\|!open\|\|!visible\|\|lockedRef.current\|\|armed\|\|wakeBusy\|\|status!=="idle"\)return/);
+ assert.match(s,/if\(!manualConversation\|\|!open\|\|!visible\|\|lockedRef.current\|\|wakeBusy\|\|status!=="idle"\)return/);
  assert.match(s,/statusRef.current==="idle"&&!lockedRef.current&&document.visibilityState==="visible"\)void mic\(true\)/);
  assert.match(s,/manualFailures.current\?800:250/);
+ assert.match(s,/if\(!automatic\)\{manualFailures.current=0;setManualConversation\(true\)/);
+ assert.match(s,/if\(!armed\|\|manualConversation\|\|!visible/);
  assert.match(s,/manualFailures.current>=3\)\{setManualConversation\(false\)/);
  assert.match(s,/if\(!shown\)\{setManualConversation\(false\)/);
  assert.match(s,/lockedRef.current=true;setManualConversation\(false\)/);
@@ -87,4 +89,16 @@ test("offline voice fallback accepts manual questions and bounds model loading",
  assert.ok(o.includes('45000'));
  assert.ok(o.includes('batata|babata|ba tata|ba ta ta'));
  assert.ok(o.includes('onFinalResult(String json){main.post'));
+});
+
+test("a late Android callback cannot interrupt Vosk fallback for the same request",()=>{
+ const plugin=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");
+ assert.match(plugin,/final SpeechRecognizer activeRecognizer=recognizer/);
+ assert.match(plugin,/onError\(int e\).*listening==call&&recognizer==activeRecognizer/);
+ assert.match(plugin,/onResults\(Bundle b\).*listening!=call\|\|recognizer!=activeRecognizer/);
+});
+
+test("Android bounds the wait for a final transcript after speech ends",()=>{
+ const plugin=read(base+"java/com/financas/controle/FinanceVoicePlugin.java");
+ assert.match(plugin,/onEndOfSpeech\(\)\{[\s\S]*?recognizer!=activeRecognizer[\s\S]*?main\.postDelayed\(timeout,3500\)/);
 });

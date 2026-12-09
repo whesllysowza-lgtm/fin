@@ -25,20 +25,34 @@ final class OfflineBatata {
  private int generation=0;
  private boolean destroyed=false;
  private Result pending;
+ private boolean loadingModel,pendingFollow;
+ private Runnable modelTimeout,recognitionTimeout;
  OfflineBatata(Context context,Progress progress){this.context=context.getApplicationContext();this.progress=progress;}
  void listen(boolean follow,Result result){
   stop();if(destroyed){result.done(null,"Motor offline encerrado.");return;}
-  final int token=++generation;pending=result;
+  final int token=++generation;pending=result;pendingFollow=follow;
   if(model!=null){start(token,follow);return;}
   progress.update("model-loading","");
-  main.postDelayed(()->{if(token==generation&&model==null)finish(token,null,"Tempo de carregamento do modelo offline excedido.");},45000);
-  StorageService.unpack(context,"model-pt","batata-model-pt-v1",loaded->main.post(()->{
-   if(destroyed||token!=generation){loaded.close();return;}
-   model=loaded;start(token,follow);
-  }),error->main.post(()->finish(token,null,"Não foi possível carregar o modelo offline de português.")));
+  modelTimeout=()->finish(token,null,"Tempo de carregamento do modelo offline excedido.");
+  main.postDelayed(modelTimeout,45000);
+  if(loadingModel)return;
+  loadingModel=true;
+  try {
+   StorageService.unpack(context,"model-pt","batata-model-pt-v1",loaded->main.post(()->{
+    loadingModel=false;
+    if(destroyed){loaded.close();return;}
+    model=loaded;
+    if(pending!=null)start(generation,pendingFollow);
+   }),error->main.post(this::modelLoadFailed));
+  }catch(RuntimeException|LinkageError e){modelLoadFailed();}
+ }
+ private void modelLoadFailed(){
+  loadingModel=false;
+  finish(generation,null,"Não foi possível carregar o modelo offline de português.");
  }
  private void start(int token,boolean follow){
   if(token!=generation||destroyed)return;
+  if(modelTimeout!=null){main.removeCallbacks(modelTimeout);modelTimeout=null;}
   try{
    recognizer=new Recognizer(model,16000.0f);
    service=new SpeechService(recognizer,16000.0f);
@@ -51,12 +65,13 @@ final class OfflineBatata {
      if(!text.isEmpty()&&(follow||wakeMatches(text)))finish(token,text,null);
     });}
     public void onFinalResult(String json){main.post(()->{if(token!=generation)return;String text=parse(json);if(!text.isEmpty()&&(follow||wakeMatches(text)))finish(token,text,null);});}
-    public void onError(Exception e){main.post(()->finish(token,null,"Falha no microfone offline. Verifique a permissão."));}
+    public void onError(Exception e){main.post(()->finish(token,null,"Falha ao capturar áudio no microfone offline."));}
     public void onTimeout(){main.post(()->finish(token,"",null));}
    });
    if(!started){finish(token,null,"Não foi possível iniciar a escuta offline.");return;}
    progress.update("listening","");
-   if(follow)main.postDelayed(()->finish(token,"",null),30000);
+   recognitionTimeout=()->finish(token,"",null);
+   main.postDelayed(recognitionTimeout,follow?30000:60000);
   }catch(Exception|LinkageError e){finish(token,null,"Motor offline incompatível ou indisponível neste aparelho.");}
  }
  private static boolean wakeMatches(String text){return text.trim().matches("(?iu)^(?:(?:oi|ei|olá|ola|hey|ok|bom dia|boa tarde|boa noite)[\\s,!.:-]+)*(?:batata|babata|ba tata|ba ta ta)(?:$|[\\s,!.?:;…-][\\s\\S]*)");}
@@ -64,6 +79,8 @@ final class OfflineBatata {
  private void finish(int token,String text,String error){if(token!=generation)return;Result r=pending;pending=null;stop();if(r!=null)r.done(text,error);}
  void stop(){
   generation++;Result r=pending;pending=null;
+  if(modelTimeout!=null){main.removeCallbacks(modelTimeout);modelTimeout=null;}
+  if(recognitionTimeout!=null){main.removeCallbacks(recognitionTimeout);recognitionTimeout=null;}
   if(service!=null){try{service.cancel();service.shutdown();}catch(RuntimeException ignored){}service=null;}
   if(recognizer!=null){recognizer.close();recognizer=null;}
   if(r!=null)r.done(null,"Escuta interrompida.");

@@ -34,7 +34,7 @@ test("greeting prefers account name and falls back to salary profile instead of 
 
 test("invoice report lists every configured profile, including zero, then exact total",()=>{
  const data={...d,people:["Wesly","Cristiane","Vanessa","Perfil B"]};
- const answer=answerFinance(localPlan("como está minha fatura?",data.currentMonth),data);
+ const answer=answerFinance(localPlan("como está a fatura de todos?",data.currentMonth),data);
  assert.match(answer,/Wesly:.*582,03/);assert.match(answer,/Cristiane:.*0,00/);assert.match(answer,/Vanessa:.*0,00/);assert.match(answer,/Perfil B:.*886,82/);
  assert.match(answer,/Valor total da fatura:.*1\.468,85/);
  assert.ok(answer.indexOf("Vanessa:")<answer.indexOf("Valor total da fatura:"));
@@ -42,8 +42,10 @@ test("invoice report lists every configured profile, including zero, then exact 
  assert.match(next,/Valor total da fatura:.*0,00/);assert.doesNotMatch(next,/582,03/);
 });
 test("explicit personal-only query remains scoped to selected profile",()=>{
- const answer=answerFinance(localPlan("somente minha fatura",d.currentMonth),d);
- assert.match(answer,/582,03/);assert.doesNotMatch(answer,/886,82|1\.468,85/);
+ for (const question of ["somente minha fatura", "como está minha fatura?", "qual é o total da minha fatura?"]) {
+  const answer=answerFinance(localPlan(question,d.currentMonth),d);
+  assert.match(answer,/582,03/);assert.doesNotMatch(answer,/886,82|1\.468,85/);
+ }
 });
 
 test("balance mood uses salary owner regardless of selected profile, and handles zero, deficit and no salary",()=>{

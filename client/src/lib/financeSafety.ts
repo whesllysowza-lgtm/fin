@@ -5,12 +5,17 @@ export function nextMonthSafe(label: string): string {
   if(index < 0 || !Number.isInteger(year) || year < 1900 || year > 9998) throw new Error("Mês inválido");
   return `${months[(index+1)%12]} ${year+(index===11?1:0)}`;
 }
+function assertActiveMonthConsistent(state:{currentMonth:string;entries:unknown[];archivedData:Record<string,unknown[]>}):void {
+ const duplicateActive=state.archivedData[state.currentMonth];
+ if(duplicateActive && JSON.stringify(duplicateActive)!==JSON.stringify(state.entries)){
+  throw new Error("Mês ativo possui cópia arquivada divergente. Preserve o backup e resolva o conflito.");
+ }
+}
 export function moveMonth<T extends {id:number}, S extends {currentMonth:string;entries:T[];archivedMonths:string[];archivedData:Record<string,T[]>}>(state:S,target:string):S {
   if (!isValidMonth(target)) throw new Error("Mês inválido");
   if (target===state.currentMonth) return state;
-  const duplicateActive=state.archivedData[state.currentMonth];
-  if(duplicateActive && JSON.stringify(duplicateActive)!==JSON.stringify(state.entries))throw new Error("Mês ativo possui cópia arquivada divergente. Preserve o backup e resolva o conflito.");
-  const archivedData={...state.archivedData,[state.currentMonth]:state.entries.slice()};
+  assertActiveMonthConsistent(state);
+ const archivedData={...state.archivedData,[state.currentMonth]:state.entries.slice()};
   const entries=(archivedData[target]||[]).slice();
   delete archivedData[target];
   return {...state,currentMonth:target,entries,archivedData,archivedMonths:Array.from(new Set([state.currentMonth,...state.archivedMonths,...Object.keys(archivedData)])).filter(m=>m!==target)};
@@ -47,6 +52,7 @@ export function parseMoney(input:string):number {
 export function sumMoney(values:readonly number[]):number {return values.reduce((cents,value)=>cents+Math.round(value*100),0)/100;}
 export function changeRecordedEntry<T extends {id:number},S extends {currentMonth:string;entries:T[];archivedMonths:string[];archivedData:Record<string,T[]>}>(state:S,source:string,id:number,updated:T|null,destination=source):S {
  if(!isValidMonth(source)||!isValidMonth(destination)||!Number.isSafeInteger(id)||(updated&&updated.id!==id))throw new Error("Lançamento ou mês inválido.");
+ assertActiveMonthConsistent(state);
  const rows=(month:string)=>month===state.currentMonth?state.entries:(state.archivedData[month]||[]);
  const original=rows(source);if(original.filter(x=>x.id===id).length!==1)throw new Error("Lançamento não encontrado ou duplicado.");
  if(updated&&source!==destination&&rows(destination).some(x=>x.id===id))throw new Error("Lançamento já existe no mês de destino.");

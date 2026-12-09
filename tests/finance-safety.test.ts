@@ -111,3 +111,11 @@ test("dashboard simple expenses update on edits and deletion without monthly car
  s=changeRecordedEntry(s,"Novembro 2026",1,buy(1,900,"Wesly","CONTA SIMPLES","CASA"));assert.equal(calc(),900);
  s=changeRecordedEntry(s,"Novembro 2026",1,null);assert.equal(calc(),0);assert.equal(financialPeriod(s.entries,s.archivedData,s.currentMonth,s.currentMonth,"Wesly").card,582.03);
 });
+
+test("entry edits preserve a divergent archived copy of the active month",()=>{
+ const month="Novembro 2026";
+ const state={currentMonth:month,entries:[{id:1,value:15}],archivedMonths:[],archivedData:{[month]:[{id:2,value:20}]}};
+ assert.throws(()=>changeRecordedEntry(state,month,1,{id:1,value:25}),/cópia arquivada divergente/);
+ assert.throws(()=>changeRecordedEntry(state,month,1,null),/cópia arquivada divergente/);
+ assert.equal(state.archivedData[month][0].value,20);
+});

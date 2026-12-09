@@ -2,8 +2,11 @@ name: Android APK Distribuição
 on:
   push:
     branches: [mobile-android]
-    paths: ['.github/workflows/android-release.yml', 'android/**', 'client/**', 'tests/**', 'mobile/**', 'package.json', 'pnpm-lock.yaml']
+    paths: ['.github/workflows/android-release.yml', 'android/**', 'client/**', 'tests/**', 'mobile/**', 'scripts/check-android-version.mjs', 'package.json', 'pnpm-lock.yaml']
   workflow_dispatch:
+concurrency:
+  group: android-stable-release
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
@@ -24,7 +27,7 @@ jobs:
       - run: corepack enable && pnpm install --frozen-lockfile
       - run: pnpm run test:finance
       - run: node --experimental-strip-types --test tests/batata-finance.test.ts
-      - run: node --test tests/android-security.test.mjs
+      - run: node --test tests/*.test.mjs
       - run: pnpm run check
       - name: Build original Financas Premium interface
         env:
@@ -151,9 +154,18 @@ jobs:
           name: Android-QA-diagnostics
           path: mobile/qa-output/
           if-no-files-found: warn
+      - name: Validate APK and next release version
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=android/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" > "$RUNNER_TEMP/final-badging.txt"
+          gh api --paginate "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/android-v" --jq '.[].ref' > "$RUNNER_TEMP/android-tags.txt"
+          node scripts/check-android-version.mjs android/app/build.gradle "$RUNNER_TEMP/final-badging.txt" "$RUNNER_TEMP/android-tags.txt" >> "$GITHUB_ENV"
       - uses: actions/upload-artifact@v4
         with:
-          name: Financas-Premium-1.57-signed
+          name: Financas-Premium-${{ env.ANDROID_VERSION_NAME }}-signed
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
       - name: Publish signed update
@@ -163,7 +175,4 @@ jobs:
           set -euo pipefail
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           cp "$apk" "$RUNNER_TEMP/Financas-Premium.apk"
-          code=$(sed -nE 's/^[[:space:]]*versionCode ([0-9]+).*/\1/p' android/app/build.gradle)
-          version=$(sed -nE 's/^[[:space:]]*versionName "([^"]+)".*/\1/p' android/app/build.gradle)
-          test -n "$code" && test -n "$version"
-          gh release create "android-v$code" "$RUNNER_TEMP/Financas-Premium.apk" --target "$GITHUB_SHA" --title "Finanças Premium $version" --notes "APK assinado para atualização interna. Teste de teclado aprovado."
+          gh release create "android-v$ANDROID_VERSION_CODE" "$RUNNER_TEMP/Financas-Premium.apk" --target "$GITHUB_SHA" --title "Finanças Premium $ANDROID_VERSION_NAME" --notes "APK assinado para atualização interna. Teste de teclado aprovado."

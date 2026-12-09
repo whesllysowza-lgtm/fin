@@ -1,8 +1,8 @@
 name: Batata assistant validation
 on:
   push:
-    branches: ['feature/batata-web','feature/batata-android','main','mobile-android']
-    paths: ['client/**','tests/**','android/**','package.json','pnpm-lock.yaml','.github/workflows/batata-qa.yml']
+    branches: ['feature/batata-web','feature/batata-android','main','mobile-android','audit/stability-batata']
+    paths: ['client/**','tests/**','android/**','scripts/**','package.json','pnpm-lock.yaml','.github/workflows/batata-qa.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -19,6 +19,7 @@ jobs:
       - run: corepack enable && pnpm install --frozen-lockfile
       - run: pnpm run test:finance
       - run: node --experimental-strip-types --test tests/batata-finance.test.ts
+      - run: node --test tests/*.test.mjs
       - run: pnpm run check
       - name: Build isolated interface
         env:
@@ -26,17 +27,17 @@ jobs:
           VITE_SUPABASE_KEY: sb_publishable_test_only
         run: pnpm run build
       - uses: actions/setup-java@v4
-        if: github.ref == 'refs/heads/feature/batata-android'
+        if: github.ref == 'refs/heads/feature/batata-android' || github.ref == 'refs/heads/audit/stability-batata'
         with:
           distribution: temurin
           java-version: '21'
-      - if: github.ref == 'refs/heads/feature/batata-android'
+      - if: github.ref == 'refs/heads/feature/batata-android' || github.ref == 'refs/heads/audit/stability-batata'
         run: pnpm exec cap sync android
       - uses: android-actions/setup-android@v3
-        if: github.ref == 'refs/heads/feature/batata-android'
+        if: github.ref == 'refs/heads/feature/batata-android' || github.ref == 'refs/heads/audit/stability-batata'
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
       - name: Compile Android voice plugin
-        if: github.ref == 'refs/heads/feature/batata-android'
+        if: github.ref == 'refs/heads/feature/batata-android' || github.ref == 'refs/heads/audit/stability-batata'
         working-directory: android
         run: bash gradlew :app:assembleDebug --no-daemon

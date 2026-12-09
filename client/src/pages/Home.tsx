@@ -55,6 +55,11 @@ const offlineCacheKey = (userId:string) => `finance-offline-cache:${userId}`;
 const offlineBaseKey = (userId:string) => `finance-offline-base:${userId}`;
 const localBackupResolvedKey = (userId: string) => `finance-json-backup-resolved:${userId}`;
 const localDraftSavedAtKey = (userId: string) => `finance-state-draft-saved-at:${userId}`;
+function recordDraftTime(userId: string) {
+  try { localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now())); }
+  catch { /* The verified draft remains the source for recovery. */ }
+}
+
 function saveLocalJsonBackup(userId: string, snapshot: AppSnapshot) {
   if (!isSnapshotComplete(snapshot as unknown as Record<string, unknown>)) return;
   try {
@@ -73,7 +78,7 @@ function saveLocalJsonBackup(userId: string, snapshot: AppSnapshot) {
   }
 }
 
-async function saveMonthlySnapshotRow(row: Record<string, unknown>): Promise<{ written: boolean; error: Error | null }> {
+async function saveMonthlySnapshotRow(row: Record<string, unknown>): Promise<{ currentRevision: boolean; error: Error | null }> {
   const userId = String(row.user_id);
   const month = String(row.month);
   const sourceUpdatedAt = String(row.source_updated_at);
@@ -83,19 +88,19 @@ async function saveMonthlySnapshotRow(row: Record<string, unknown>): Promise<{ w
       .eq("user_id", userId)
       .eq("month", month)
       .maybeSingle();
-    if (readError) return { written: false, error: new Error(readError.message) };
+    if (readError) return { currentRevision: false, error: new Error(readError.message) };
 
     if (!current) {
       const { error: insertError } = await supabase.from("finance_month_snapshots").insert(row);
-      if (!insertError) return { written: true, error: null };
+      if (!insertError) return { currentRevision: true, error: null };
       if (insertError.code === "23505") continue;
-      return { written: false, error: new Error(insertError.message) };
+      return { currentRevision: false, error: new Error(insertError.message) };
     }
 
     const currentVersion = typeof current.source_updated_at === "string" ? current.source_updated_at : null;
     const versionOrder = currentVersion ? compareTimestamps(currentVersion, sourceUpdatedAt) : -1;
-    if (versionOrder !== null && versionOrder > 0) return { written: false, error: null };
-    if (versionOrder === 0 && sameSnapshot(current.payload, row.payload)) return { written: false, error: null };
+    if (versionOrder !== null && versionOrder > 0) return { currentRevision: false, error: null };
+    if (versionOrder === 0 && sameSnapshot(current.payload, row.payload)) return { currentRevision: true, error: null };
 
     let updateQuery = supabase.from("finance_month_snapshots")
       .update({ payload: row.payload, source_updated_at: sourceUpdatedAt })
@@ -103,10 +108,10 @@ async function saveMonthlySnapshotRow(row: Record<string, unknown>): Promise<{ w
       .eq("month", month);
     updateQuery = currentVersion ? updateQuery.eq("source_updated_at", currentVersion) : updateQuery.is("source_updated_at", null);
     const { data: updated, error: updateError } = await updateQuery.select("source_updated_at").maybeSingle();
-    if (updateError) return { written: false, error: new Error(updateError.message) };
-    if (updated) return { written: true, error: null };
+    if (updateError) return { currentRevision: false, error: new Error(updateError.message) };
+    if (updated) return { currentRevision: true, error: null };
   }
-  return { written: false, error: new Error(`O snapshot de ${month} mudou repetidamente; tente sincronizar novamente.`) };
+  return { currentRevision: false, error: new Error(`O snapshot de ${month} mudou repetidamente; tente sincronizar novamente.`) };
 }
 
 async function saveMonthlySnapshots(userId: string, snapshot: AppSnapshot, sourceUpdatedAt: string) {
@@ -140,13 +145,29 @@ async function saveMonthlySnapshots(userId: string, snapshot: AppSnapshot, sourc
     source_updated_at: sourceUpdatedAt,
   }));
   if (!rows.length) return null;
-  const results = await Promise.all(rows.map((row) => saveMonthlySnapshotRow(row)));
-  const failedResult = results.find((result) => result.error);
-  if (failedResult?.error) return failedResult.error;
-  const historyRows = rows.filter((_, index) => results[index].written).map(({ updated_at: _updatedAt, ...row }) => row);
-  if (!historyRows.length) return null;
-  const { error: historyError } = await supabase.from("finance_month_snapshot_history").insert(historyRows);
-  return historyError ? new Error(historyError.message) : null;
+  let failure: Error | null = null;
+  for (let offset = 0; offset < rows.length; offset += 4) {
+    const batch = rows.slice(offset, offset + 4);
+    const results = await Promise.all(batch.map(saveMonthlySnapshotRow));
+    failure ??= results.find(result => result.error)?.error ?? null;
+    const completed = batch.filter((_, index) => results[index].currentRevision);
+    if (!completed.length) continue;
+    const {data: history, error: historyReadError} = await supabase.from("finance_month_snapshot_history")
+      .select("month")
+      .eq("user_id", userId)
+      .eq("source_updated_at", sourceUpdatedAt)
+      .in("month", completed.map(row => row.month));
+    if (historyReadError) {
+      failure ??= new Error(historyReadError.message);
+      continue;
+    }
+    const archived = new Set(history?.map(row => row.month));
+    const missing = completed.filter(row => !archived.has(row.month)).map(({updated_at, ...row}) => row);
+    if (!missing.length) continue;
+    const {error: historyError} = await supabase.from("finance_month_snapshot_history").insert(missing);
+    if (historyError) failure ??= new Error(historyError.message);
+  }
+  return failure;
 }
 
 const initialEntries: Entry[] = [
@@ -602,7 +623,7 @@ export default function Home() {
     const saveBeforeLeaving = () => {
       const userId = userIdRef.current;
       const snapshot = latestSnapshotRef.current;
-      if (userId && snapshot && localDirtyRef.current && !pendingSyncConflictRef.current) { try { writeVerified(localStorage,`finance-state-draft:${userId}`,snapshot); localStorage.setItem(localDraftSavedAtKey(userId),String(Date.now())); } catch { console.warn("Não foi possível persistir o rascunho ao fechar."); } saveLocalJsonBackup(userId,snapshot); }
+      if (userId && snapshot && localDirtyRef.current && !pendingSyncConflictRef.current) { try { writeVerified(localStorage,`finance-state-draft:${userId}`,snapshot); recordDraftTime(userId); } catch { console.warn("Não foi possível persistir o rascunho ao fechar."); } saveLocalJsonBackup(userId,snapshot); }
     };
     const onVisibilityChange = () => { if (document.visibilityState === "hidden") saveBeforeLeaving(); };
     window.addEventListener("pagehide", saveBeforeLeaving);
@@ -637,6 +658,7 @@ export default function Home() {
       if(localIdentity && navigator.onLine){const uid=localIdentity.id;const candidates=[readDraft<Record<string,unknown>>(localStorage,`finance-state-draft:${uid}`),readDraft<Record<string,unknown>>(localStorage,offlineCacheKey(uid)),readDraft<Record<string,unknown>>(localStorage,localBackupResolvedKey(uid)),readNewestLocalJsonBackup(uid)?.snapshot];if(!candidates.some(v=>v&&isSnapshotComplete(v))){try{await restoreOnline(supabase.auth);localIdentity=null;}catch{}}}
       const { data: userData, error: userError } = localIdentity ? {data:{user:null},error:null} : await supabase.auth.getUser();
       const user = localIdentity || userData.user;
+      if (!active) return;
       if (userError || !user) {
         setCloudLoadError("Não foi possível identificar sua conta. Volte ao acesso seguro e tente novamente.");setCloudLoaded(true);
         return;
@@ -665,7 +687,7 @@ export default function Home() {
         const pending=recovery.source==="draft"||recovery.source==="backup"||migration.changed;
         localDirtyRef.current=pending;setPendingLocal(pending);
         hydratingRef.current=true;skipNextPersistRef.current=false;
-        if(pending){try{writeVerified(localStorage,localDraftKey,payload);localStorage.setItem(localDraftSavedAtKey(user.id),String(Date.now()));}catch{setCloudLoadError("Falha ao proteger os registros locais. Não limpe os dados do aplicativo.");setCloudLoaded(true);return;}}
+        if(pending){try{writeVerified(localStorage,localDraftKey,payload);recordDraftTime(user.id);}catch{setCloudLoadError("Falha ao proteger os registros locais. Não limpe os dados do aplicativo.");setCloudLoaded(true);return;}}
         applyPayloadToState(payload);setCloudLoadError("");setCloudLoaded(true);
         notify("Painel carregado do aparelho.");
         return;
@@ -682,12 +704,6 @@ export default function Home() {
         : null;
       const localDraftNormalized = localDraft ? migrateLegacyWeslyFaturaEntries(localDraft).payload : null;
       const cloudStateNormalized = cloudState ? migrateLegacyWeslyFaturaEntries(cloudState).payload : null;
-      const localDraftMatchesCloud = Boolean(localDraft && cloudStateNormalized && sameSnapshot(localDraftNormalized, cloudStateNormalized));
-      if (localDraftMatchesCloud) {
-        localStorage.removeItem(localDraftKey);
-        localStorage.removeItem(localDraftSavedAtKey(user.id));
-        localDraft = null;
-      }
       let recoveredFromBackup = false;
       const backupResolutionMatchesCloud = Boolean(cloudStateNormalized && localStorage.getItem(localBackupResolvedKey(user.id)) === stableStringify(cloudStateNormalized));
       const localBackup = !backupResolutionMatchesCloud ? readNewestLocalJsonBackup(user.id) : null;
@@ -708,7 +724,7 @@ export default function Home() {
         localDraft = localBackup.snapshot;
         recoveredFromBackup = true;
         localStorage.setItem(localDraftKey, JSON.stringify(localDraft));
-        localStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
+        recordDraftTime(user.id);
       } else if (localBackup && localDraft && (!cloudState || backupDiffersFromCloud)) {
         const backupIsNewer = localBackup.savedAt > draftSavedAt;
         if (!isSnapshotComplete(localDraft)) {
@@ -716,13 +732,7 @@ export default function Home() {
           localDraft = isSnapshotComplete(localBackup.snapshot) && backupIsNewer ? localBackup.snapshot : mergeSnapshotWithFallback(localBackup.snapshot, localDraft);
           recoveredFromBackup = true;
           localStorage.setItem(localDraftKey, JSON.stringify(localDraft));
-          localStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
-        } else if (isSnapshotComplete(localBackup.snapshot) && backupIsNewer && !sameSnapshot(localBackup.snapshot, localDraft)) {
-          saveLocalJsonBackup(user.id, localDraft as unknown as AppSnapshot);
-          localDraft = localBackup.snapshot;
-          recoveredFromBackup = true;
-          localStorage.setItem(localDraftKey, JSON.stringify(localDraft));
-          localStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
+          recordDraftTime(user.id);
         }
       }
       if (!cloudState && !localDraft) {
@@ -733,13 +743,11 @@ export default function Home() {
           return;
         }
       }
-      if (localDraft && cloudStateNormalized && sameSnapshot(migrateLegacyWeslyFaturaEntries(localDraft).payload, cloudStateNormalized)) {
-        localStorage.removeItem(localDraftKey);
-        localStorage.removeItem(localDraftSavedAtKey(user.id));
-        localDraft = null;
-        recoveredFromBackup = false;
-      }
-      const baseMatches = Boolean(localDraft && loadedUpdatedAt && readDraft<string>(localStorage,offlineBaseKey(user.id))===loadedUpdatedAt);
+      // An identical draft can still have a pending monthly backup after an interrupted sync.
+      const baseMatches = Boolean(localDraft && loadedUpdatedAt && (
+        readDraft<string>(localStorage,offlineBaseKey(user.id))===loadedUpdatedAt ||
+        (cloudStateNormalized && sameSnapshot(migrateLegacyWeslyFaturaEntries(localDraft).payload, cloudStateNormalized))
+      ));
       const hasSyncConflict = Boolean(localDraft && cloudState && !baseMatches && !sameSnapshot(migrateLegacyWeslyFaturaEntries(localDraft).payload, cloudStateNormalized));
       if(cloudStateNormalized && !hasSyncConflict){try{writeVerified(localStorage,offlineCacheKey(user.id),cloudStateNormalized);writeVerified(localStorage,offlineBaseKey(user.id),loadedUpdatedAt);saveLocalJsonBackup(user.id,cloudStateNormalized as AppSnapshot);}catch{notify("Não foi possível preparar o armazenamento offline.");}}
       if(baseMatches){localDirtyRef.current=true;setPendingLocal(true);}
@@ -768,7 +776,7 @@ export default function Home() {
       setCloudLoaded(true);
     };
     void loadCloudState().catch(()=>{if(active){setCloudLoadError("Não foi possível abrir os dados protegidos. Tente novamente sem limpar o armazenamento.");setCloudLoaded(true);}});
-    return () => { active = false; };
+    return () => { active = false; userIdRef.current = null; };
   }, []);
 
   useEffect(() => {
@@ -798,7 +806,7 @@ export default function Home() {
     const localDraftKey = `finance-state-draft:${userId}`;
     // Grava imediatamente um rascunho e uma cópia versionada antes de tocar no Supabase.
     localDirtyRef.current = true;
-    try { writeVerified(localStorage,localDraftKey,payload); localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now())); } catch { notify("Falha no armazenamento local. Não feche o aplicativo; tente sincronizar."); return; }
+    try { writeVerified(localStorage,localDraftKey,payload); recordDraftTime(userId); } catch { notify("Falha no armazenamento local. Não feche o aplicativo; tente sincronizar."); return; }
     saveLocalJsonBackup(userId, payload);
     setPendingLocal(true);
     if(!navigator.onLine){notify("Salvo no aparelho. Aguardando internet.");return;}
@@ -806,66 +814,7 @@ export default function Home() {
     if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current);
     persistTimerRef.current = window.setTimeout(() => {
       persistTimerRef.current = null;
-      if(writeInFlightRef.current) return;
-      writeInFlightRef.current=true;
-      void (async () => { try {
-      await restoreOnline(supabase.auth);
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user || user.id!==userId) return;
-      const { data: remoteState, error: remoteReadError } = await supabase.from("finance_state").select("payload, updated_at").eq("user_id", user.id).maybeSingle();
-      if (remoteReadError) {
-        console.warn("[Supabase] Não foi possível validar o estado remoto antes de salvar:", remoteReadError.message);
-        notify("Não foi possível validar os dados antes de salvar. Tente novamente.");
-        return;
-      }
-      const remotePayload = remoteState?.payload as Record<string, unknown> | null;
-      if (hasAnyDetailedEntries(remotePayload) && !hasAnyDetailedEntries(payload)) {
-        console.error("[Supabase] Gravação bloqueada: o novo estado não possui lançamentos, mas o estado remoto possui dados.");
-        notify("Gravação bloqueada para proteger seus lançamentos. Atualize a página.");
-        return;
-      }
-      const expectedUpdatedAt = remoteState?.updated_at || null;
-      if (expectedUpdatedAt !== lastCloudUpdatedAtRef.current) {
-        if (remotePayload && sameSnapshot(reconcileDerivedSummaries(remotePayload), reconcileDerivedSummaries(payload))) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
-        else {
-          await refreshSyncConflict(user.id, payload as unknown as Record<string, unknown>);
-          return;
-        }
-      }
-      const saveResult = await compareAndSaveFinanceState(user.id, payload, expectedUpdatedAt);
-      if (saveResult.error) {
-        console.warn("[Supabase] Não foi possível salvar o estado online:", saveResult.error.message);
-        notify("Não foi possível salvar esta alteração. Tente novamente.");
-        return;
-      }
-      if (saveResult.conflict) {
-        await refreshSyncConflict(user.id, payload as unknown as Record<string, unknown>);
-        return;
-      }
-      lastCloudUpdatedAtRef.current = saveResult.updatedAt;
-      try { localStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
-      writeVerified(localStorage,offlineCacheKey(user.id),payload);writeVerified(localStorage,offlineBaseKey(user.id),saveResult.updatedAt);
-      const monthlyError = await saveMonthlySnapshots(user.id, payload, saveResult.updatedAt);
-      if (monthlyError) {
-        console.warn("[Supabase] Estado principal salvo, mas o snapshot mensal falhou:", monthlyError.message);
-        notify("Dados principais salvos; não foi possível criar a cópia mensal.");
-        return;
-      }
-      if (sameSnapshot(latestSnapshotRef.current, payload)) {
-        localDirtyRef.current = false;
-        localStorage.removeItem(localDraftKey);
-        localStorage.removeItem(localDraftSavedAtKey(userId));
-      } else {
-        localDirtyRef.current = true;
-      }
-      if (legacyImportPendingRef.current) {
-        legacyStorageKeys.forEach((key) => localStorage.removeItem(key));
-        legacyImportPendingRef.current = false;
-      }
-      if(!localDirtyRef.current)setPendingLocal(false);
-      notify("Alteração salva no Supabase.");
-      } catch { notify("Sincronização interrompida. O rascunho local foi preservado."); } finally { writeInFlightRef.current=false; }
-      })();
+      void syncNow();
     }, 350);
     return () => { if (persistTimerRef.current !== null) { window.clearTimeout(persistTimerRef.current); persistTimerRef.current = null; } };
   }, [cloudLoaded, cloudLoadError, boldText, appIcon, people, origins, expenses, hiddenExpensesByMonth, paidExpenses, entries, archivedMonths, archivedData, summaries, indicatorSettings, palette, currentMonth, alertEmail, selectedPerson, reminderEnabled, reminderTime, reminderDay, syncConflict]);
@@ -936,7 +885,7 @@ export default function Home() {
     const userId = userIdRef.current;
     if (userId) {
       localStorage.setItem(`finance-state-draft:${userId}`, JSON.stringify(localPayload));
-      localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
+      recordDraftTime(userId);
       saveLocalJsonBackup(userId, localPayload as unknown as AppSnapshot);
     }
     notify("Detectamos duas versões diferentes. Sua cópia local foi preservada; escolha qual manter.");
@@ -987,9 +936,12 @@ export default function Home() {
       const currentSnapshot = latestSnapshotRef.current;
       if (currentSnapshot && sameSnapshot(currentSnapshot, remoteState)) {
         lastCloudUpdatedAtRef.current = remoteUpdatedAt;
-        localDirtyRef.current = false;
-        localStorage.removeItem(localDraftKey);
-        localStorage.removeItem(localDraftSavedAtKey(userId));
+        // A matching live event can acknowledge the main row before its monthly history is complete.
+        if (!localDirtyRef.current) {
+          localStorage.removeItem(localDraftKey);
+          localStorage.removeItem(localDraftSavedAtKey(userId));
+          setPendingLocal(false);
+        }
         if (pendingSyncConflictRef.current) {
           pendingSyncConflictRef.current = null;
           setSyncConflict(null);
@@ -1065,7 +1017,7 @@ export default function Home() {
   const syncNow = async () => {
     const userId = userIdRef.current;
     const payload = latestSnapshotRef.current;
-    if (!userId || !payload || isSyncing || writeInFlightRef.current || !navigator.onLine) return;
+    if (!userId || !payload || writeInFlightRef.current || !navigator.onLine) return;
     if (pendingSyncConflictRef.current) {
       notify("Escolha qual versão manter antes de sincronizar.");
       return;
@@ -1076,12 +1028,14 @@ export default function Home() {
     localDirtyRef.current = true;
     try {
       writeVerified(localStorage,localDraftKey,payload);
-      localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
+      recordDraftTime(userId);
       notify("Sincronizando com o Supabase...");
       await restoreOnline(supabase.auth);
       const { data: { user }, error: authError } = await supabase.auth.getUser();
+      if (userIdRef.current !== userId) return;
       if (authError || !user || user.id !== userId) throw new Error("Sessão não autenticada.");
       const { data: remoteState, error: remoteReadError } = await supabase.from("finance_state").select("payload, updated_at").eq("user_id", userId).maybeSingle();
+      if (userIdRef.current !== userId) return;
       if (remoteReadError) throw remoteReadError;
       const remotePayload = remoteState?.payload as Record<string, unknown> | null;
       if (hasAnyDetailedEntries(remotePayload) && !hasAnyDetailedEntries(payload)) {
@@ -1089,23 +1043,25 @@ export default function Home() {
         return;
       }
       const expectedUpdatedAt = remoteState?.updated_at || null;
-      if (expectedUpdatedAt !== lastCloudUpdatedAtRef.current) {
-        if (remotePayload && sameSnapshot(reconcileDerivedSummaries(remotePayload), reconcileDerivedSummaries(payload))) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
-        else {
-          await refreshSyncConflict(userId, payload as unknown as Record<string, unknown>);
-          return;
-        }
+      const matchingRevision = expectedUpdatedAt && sameSnapshot(remotePayload, reconcileDerivedSummaries(payload)) ? expectedUpdatedAt : null;
+      if (expectedUpdatedAt !== lastCloudUpdatedAtRef.current && !matchingRevision) {
+        await refreshSyncConflict(userId, (latestSnapshotRef.current || payload) as unknown as Record<string, unknown>);
+        return;
       }
-      const saveResult = await compareAndSaveFinanceState(userId, payload, expectedUpdatedAt);
+      const saveResult = matchingRevision
+        ? {updatedAt: matchingRevision, conflict: false, error: null}
+        : await compareAndSaveFinanceState(userId, payload, expectedUpdatedAt);
+      if (userIdRef.current !== userId) return;
       if (saveResult.error) throw saveResult.error;
       if (saveResult.conflict) {
-        await refreshSyncConflict(userId, payload as unknown as Record<string, unknown>);
+        await refreshSyncConflict(userId, (latestSnapshotRef.current || payload) as unknown as Record<string, unknown>);
         return;
       }
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
       try { localStorage.setItem(localBackupResolvedKey(userId), stableStringify(payload)); } catch {}
       writeVerified(localStorage,offlineCacheKey(userId),payload);writeVerified(localStorage,offlineBaseKey(userId),saveResult.updatedAt);
       const monthlyError = await saveMonthlySnapshots(userId, payload, saveResult.updatedAt);
+      if (userIdRef.current !== userId) return;
       if (monthlyError) throw monthlyError;
       if (sameSnapshot(latestSnapshotRef.current, payload)) {
         localDirtyRef.current = false;
@@ -1127,6 +1083,13 @@ export default function Home() {
     } finally {
       writeInFlightRef.current = false;
       setIsSyncing(false);
+      if (userIdRef.current === userId && localDirtyRef.current && !pendingSyncConflictRef.current &&
+          !persistTimerRef.current && navigator.onLine && !sameSnapshot(latestSnapshotRef.current, payload)) {
+        persistTimerRef.current = window.setTimeout(() => {
+          persistTimerRef.current = null;
+          void syncNow();
+        }, 350);
+      }
     }
   };
   useEffect(() => {
@@ -1524,7 +1487,7 @@ export default function Home() {
       next.summaries = {...next.summaries,[targetMonth]:next.summaries[targetMonth] || emptyMonthlySummary()};
       writeVerified(localStorage,`finance-month-checkpoint:${userId}:${snapshot.currentMonth}`,snapshot);
       writeVerified(localStorage,`finance-state-draft:${userId}`,next);
-      localStorage.setItem(localDraftSavedAtKey(userId),String(Date.now()));
+      recordDraftTime(userId);
       localDirtyRef.current=true;
       setPendingLocal(true);
       latestSnapshotRef.current=next;
@@ -1554,7 +1517,11 @@ export default function Home() {
     const destination = requestedMonth || month;
     try {
       if (updated && (!Number.isFinite(updated.value) || updated.value <= 0 || !updated.person.trim() || !updated.origin.trim() || !updated.expense.trim())) throw new Error("Lançamento inválido.");
-      if(updated){const invalid=originValidation(updated.origin,updated.expense);if(invalid)throw new Error(invalid);}
+      if (updated) {
+        const invalid = originValidation(updated.origin, updated.expense);
+        if (invalid) throw new Error(invalid);
+        if (updated.purchaseDate && !validPurchaseDate(updated.purchaseDate)) throw new Error("Informe uma data de compra válida.");
+      }
        const original = (month === snapshot.currentMonth ? snapshot.entries : (snapshot.archivedData[month] || [])).find(entry => entry.id === id);
       const attributed = updated ? bindInvoiceOwner(updated, uid, original) : null;
       const next = changeRecordedEntry<Entry, AppSnapshot>(snapshot, month, id, attributed, destination);
@@ -1563,7 +1530,7 @@ export default function Home() {
       next.summaries = summaries;
       writeVerified(localStorage, `finance-edit-checkpoint:${uid}`, snapshot);
       writeVerified(localStorage, `finance-state-draft:${uid}`, next);
-      localStorage.setItem(localDraftSavedAtKey(uid), String(Date.now()));
+      recordDraftTime(uid);
       localDirtyRef.current = true;
       setPendingLocal(true);
       latestSnapshotRef.current = next;
@@ -1611,7 +1578,7 @@ export default function Home() {
     const nextMonthRows = [newEntry, ...snapshot.entries];
     const draft:AppSnapshot={...snapshot,entries:entryMonth===currentMonth?nextMonthRows:snapshot.entries,archivedData:entryMonth===currentMonth?snapshot.archivedData:{...snapshot.archivedData,[entryMonth]:nextMonthRows},archivedMonths:entryMonth===currentMonth?snapshot.archivedMonths:Array.from(new Set([entryMonth,...snapshot.archivedMonths])),summaries:recalculateMonth(entryMonth,nextMonthRows,snapshot.summaries)};
     if(usesBillingCycle){draft.selectedPerson=person;const k=paidExpenseKey(entryMonth,"FATURA");if(typeof draft.paidExpenses[k]!=="boolean")draft.paidExpenses={...draft.paidExpenses,[k]:false};}
-    try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Falha ao confirmar a gravação local. Confira o rascunho antes de tentar novamente.");batataAlert("Atenção. O sistema não conseguiu confirmar a gravação no aparelho. Confira o registro e a sincronização antes de repetir a operação.");return;}
+    try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);recordDraftTime(uid);localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Falha ao confirmar a gravação local. Confira o rascunho antes de tentar novamente.");batataAlert("Atenção. O sistema não conseguiu confirmar a gravação no aparelho. Confira o registro e a sincronização antes de repetir a operação.");return;}
     if (entryMonth === currentMonth) setEntries(nextMonthRows);
     else {
       setArchivedData((current) => ({ ...current, [entryMonth]: nextMonthRows }));

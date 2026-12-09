@@ -48,7 +48,7 @@ export function localPlan(question:string,selected:string,previous?:Plan,people:
  else if(/compar|melhorou|piorou|evolucao|aumentou|diminuiu|mes anterior.*mes atual/.test(q))topic="compare";
  else if(/anual|ano passado|este ano|neste ano|no ano|proximo ano|ano que vem/.test(q)||year&&!named)topic="annual";
  else if(/fatura|conta do cartao|cartao/.test(q)&&/cada|todos|todas|individual|separad|por pessoa|por perfil|de todo mundo/.test(q)&&!/\b(so|somente|apenas)\b.*\b(minha|meu|mim)\b/.test(q))return {topic:"invoice",period};
- else if(/fatura/.test(q)&&/\b(so|somente|apenas)\b/.test(q)&&/minha|meu|mim|pessoal/.test(q)&&!/total|todos|cada/.test(q))topic="personalInvoice";
+ else if(/fatura|conta do cartao/.test(q)&&/\b(minha|meu|mim|pessoal)\b/.test(q))topic="personalInvoice";
  else if(/fatura|conta do cartao|total do cartao|quanto.*cartao.*pagar/.test(q))topic="invoice";
  else if(/cartao/.test(q))topic="card";
  else if(/paga[sd]?\b|pendente|pagament|falta pagar/.test(q))topic="payments";
@@ -105,7 +105,9 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
   case "invoice":{
    if(plan.profile){const registered=new Set([...(d.people||[]),d.salaryPerson,d.person,...m.invoices.map(e=>e.person)]);if(!registered.has(plan.profile))return "Não encontrei esse perfil na conta aberta.";return "A fatura registrada de "+plan.profile+" em "+plan.period+" é "+money(sumMoney(m.invoices.filter(e=>e.person===plan.profile).map(e=>e.value)))+". São valores registrados, não confirmação de pagamento.";} 
    const people=Array.from(new Set([...(d.people||[]),d.salaryPerson,d.person,...m.invoices.map(e=>e.person)].filter(Boolean)));
-   const parts=people.map(person=>person+": "+money(sumMoney(m.invoices.filter(e=>e.person===person).map(e=>e.value))));
+   const centsByPerson=new Map<string,number>();
+   for(const entry of m.invoices)centsByPerson.set(entry.person,(centsByPerson.get(entry.person)||0)+Math.round(entry.value*100));
+   const parts=people.map(person=>person+": "+money((centsByPerson.get(person)||0)/100));
    return "Em "+plan.period+", a fatura registrada por perfil desta conta é: "+parts.join(". ")+". Valor total da fatura: "+money(m.generalInvoiceTotal)+". São valores registrados, não uma confirmação de pagamento.";
   }
   case "personalInvoice":return prefix+"somente a sua parte da fatura é "+money(invoice)+".";
