@@ -31,6 +31,7 @@ final class OfflineBatata {
   final int token=++generation;pending=result;
   if(model!=null){start(token,follow);return;}
   progress.update("model-loading","");
+  main.postDelayed(()->{if(token==generation&&model==null)finish(token,null,"Tempo de carregamento do modelo offline excedido.");},45000);
   StorageService.unpack(context,"model-pt","batata-model-pt-v1",loaded->main.post(()->{
    if(destroyed||token!=generation){loaded.close();return;}
    model=loaded;start(token,follow);
@@ -47,9 +48,9 @@ final class OfflineBatata {
      if(token!=generation)return;
      String text=parse(json);
      if(!text.isEmpty())progress.update("recognized",text);
-     if(!text.isEmpty()&&(follow||text.matches("(?i)^(?:(?:oi|ei|olá|ola|ok) +)?batata(?: +.*)?$")))finish(token,text,null);
+     if(!text.isEmpty()&&(follow||wakeMatches(text)))finish(token,text,null);
     });}
-    public void onFinalResult(String json){}
+    public void onFinalResult(String json){main.post(()->{if(token!=generation)return;String text=parse(json);if(!text.isEmpty()&&(follow||wakeMatches(text)))finish(token,text,null);});}
     public void onError(Exception e){main.post(()->finish(token,null,"Falha no microfone offline. Verifique a permissão."));}
     public void onTimeout(){main.post(()->finish(token,"",null));}
    });
@@ -58,6 +59,7 @@ final class OfflineBatata {
    if(follow)main.postDelayed(()->finish(token,"",null),30000);
   }catch(Exception|LinkageError e){finish(token,null,"Motor offline incompatível ou indisponível neste aparelho.");}
  }
+ private static boolean wakeMatches(String text){return text.trim().matches("(?iu)^(?:(?:oi|ei|olá|ola|hey|ok|bom dia|boa tarde|boa noite)[\\s,!.:-]+)*(?:batata|babata|ba tata|ba ta ta)(?:$|[\\s,!.?:;…-][\\s\\S]*)");}
  private static String parse(String json){try{return new JSONObject(json).optString("text","").trim();}catch(Exception e){return "";}}
  private void finish(int token,String text,String error){if(token!=generation)return;Result r=pending;pending=null;stop();if(r!=null)r.done(text,error);}
  void stop(){
