@@ -73,12 +73,12 @@ function saveLocalJsonBackup(userId: string, snapshot: AppSnapshot) {
   }
 }
 
-async function saveMonthlySnapshotRow(row: Record<string, unknown>): Promise<{ written: boolean; error: Error | null }> {
+async function saveMonthlySnapshotRow(row: Record<string, unknown>, initial?: {payload:unknown;source_updated_at:string|null} | null): Promise<{ written: boolean; error: Error | null }> {
   const userId = String(row.user_id);
   const month = String(row.month);
   const sourceUpdatedAt = String(row.source_updated_at);
   for (let attempt = 0; attempt < 5; attempt += 1) {
-    const { data: current, error: readError } = await supabase.from("finance_month_snapshots")
+    const { data: current, error: readError } = attempt===0&&initial!==undefined?{data:initial,error:null}:await supabase.from("finance_month_snapshots")
       .select("payload, source_updated_at")
       .eq("user_id", userId)
       .eq("month", month)
@@ -140,7 +140,10 @@ async function saveMonthlySnapshots(userId: string, snapshot: AppSnapshot, sourc
     source_updated_at: sourceUpdatedAt,
   }));
   if (!rows.length) return null;
-  const results = await Promise.all(rows.map((row) => saveMonthlySnapshotRow(row)));
+  const {data:existing,error:readError}=await supabase.from("finance_month_snapshots").select("month,payload,source_updated_at").eq("user_id",userId).in("month",months);
+  if(readError)return new Error(readError.message);
+  const byMonth=new Map((existing||[]).map(row=>[row.month,row]));
+  const results = await Promise.all(rows.map((row) => saveMonthlySnapshotRow(row,byMonth.get(row.month)||null)));
   const failedResult = results.find((result) => result.error);
   if (failedResult?.error) return failedResult.error;
   const historyRows = rows.filter((_, index) => results[index].written).map(({ updated_at: _updatedAt, ...row }) => row);
@@ -583,6 +586,9 @@ export default function Home() {
   const [canUndo, setCanUndo] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const writeInFlightRef = useRef(false);
+  const queuedSyncRef = useRef(false);
+  const [backupPending,setBackupPending]=useState(false);
+  const [autoSyncing,setAutoSyncing]=useState(false);
   const lastSnapshotRef = useRef<AppSnapshot | null>(null);
   const undoSnapshotRef = useRef<AppSnapshot | null>(null);
   const skipHistoryRef = useRef(false);
@@ -806,8 +812,9 @@ export default function Home() {
     if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current);
     persistTimerRef.current = window.setTimeout(() => {
       persistTimerRef.current = null;
-      if(writeInFlightRef.current) return;
+      if(writeInFlightRef.current){queuedSyncRef.current=true;return;}
       writeInFlightRef.current=true;
+      setAutoSyncing(true);
       void (async () => { try {
       await restoreOnline(supabase.auth);
       const { data: { user } } = await supabase.auth.getUser();
@@ -845,12 +852,14 @@ export default function Home() {
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
       try { localStorage.setItem(localBackupResolvedKey(userIdRef.current || user.id), stableStringify(payload)); } catch {}
       writeVerified(localStorage,offlineCacheKey(user.id),payload);writeVerified(localStorage,offlineBaseKey(user.id),saveResult.updatedAt);
+      setBackupPending(true);
       const monthlyError = await saveMonthlySnapshots(user.id, payload, saveResult.updatedAt);
       if (monthlyError) {
         console.warn("[Supabase] Estado principal salvo, mas o snapshot mensal falhou:", monthlyError.message);
         notify("Dados principais salvos; não foi possível criar a cópia mensal.");
         return;
       }
+      setBackupPending(false);
       if (sameSnapshot(latestSnapshotRef.current, payload)) {
         localDirtyRef.current = false;
         localStorage.removeItem(localDraftKey);
@@ -864,7 +873,7 @@ export default function Home() {
       }
       if(!localDirtyRef.current)setPendingLocal(false);
       notify("Alteração salva no Supabase.");
-      } catch { notify("Sincronização interrompida. O rascunho local foi preservado."); } finally { writeInFlightRef.current=false; }
+      } catch { notify("Sincronização interrompida. O rascunho local foi preservado."); } finally { writeInFlightRef.current=false;setAutoSyncing(false);drainQueuedSync(userId); }
       })();
     }, 350);
     return () => { if (persistTimerRef.current !== null) { window.clearTimeout(persistTimerRef.current); persistTimerRef.current = null; } };
@@ -1048,6 +1057,9 @@ export default function Home() {
       notify("Painel atualizado em tempo real.");
     };
 
+    const checkRemote=()=>{if(!active||!navigator.onLine||writeInFlightRef.current||localDirtyRef.current||pendingSyncConflictRef.current)return;void supabase.from("finance_state").select("user_id, payload, updated_at").eq("user_id",userId).maybeSingle().then(({data,error})=>{if(!error&&data)applyRemoteRow(data as unknown as Record<string,unknown>);});};
+    const onResume=()=>{if(document.visibilityState==="visible")checkRemote();};
+    window.addEventListener("online",checkRemote);document.addEventListener("visibilitychange",onResume);
     const channel = supabase
       .channel(`finance-state-sync:${userId}`)
       .on("postgres_changes", { event: "*", schema: "public", table: "finance_state", filter: `user_id=eq.${userId}` }, (change) => {
@@ -1072,14 +1084,22 @@ export default function Home() {
 
     return () => {
       active = false;
+      window.removeEventListener("online",checkRemote);document.removeEventListener("visibilitychange",onResume);
       void supabase.removeChannel(channel);
     };
   }, [cloudLoaded, cloudLoadError]);
 
+  const drainQueuedSync=(uid:string)=>{
+    if(!queuedSyncRef.current)return;
+    queuedSyncRef.current=false;
+    if(userIdRef.current!==uid||!localDirtyRef.current||pendingSyncConflictRef.current||!navigator.onLine||persistTimerRef.current)return;
+    window.setTimeout(()=>{if(userIdRef.current===uid&&localDirtyRef.current&&!pendingSyncConflictRef.current&&!writeInFlightRef.current&&!persistTimerRef.current&&navigator.onLine)void syncNow();},0);
+  };
   const syncNow = async () => {
     const userId = userIdRef.current;
     const payload = latestSnapshotRef.current;
-    if (!userId || !payload || isSyncing || writeInFlightRef.current || !navigator.onLine) return;
+    if (!userId || !payload || !navigator.onLine) return;
+    if(writeInFlightRef.current){if(localDirtyRef.current)queuedSyncRef.current=true;return;}
     if (pendingSyncConflictRef.current) {
       notify("Escolha qual versão manter antes de sincronizar.");
       return;
@@ -1119,8 +1139,10 @@ export default function Home() {
       lastCloudUpdatedAtRef.current = saveResult.updatedAt;
       try { localStorage.setItem(localBackupResolvedKey(userId), stableStringify(payload)); } catch {}
       writeVerified(localStorage,offlineCacheKey(userId),payload);writeVerified(localStorage,offlineBaseKey(userId),saveResult.updatedAt);
+      setBackupPending(true);
       const monthlyError = await saveMonthlySnapshots(userId, payload, saveResult.updatedAt);
       if (monthlyError) throw monthlyError;
+      setBackupPending(false);
       if (sameSnapshot(latestSnapshotRef.current, payload)) {
         localDirtyRef.current = false;
         localStorage.removeItem(localDraftKey);
@@ -1141,6 +1163,7 @@ export default function Home() {
     } finally {
       writeInFlightRef.current = false;
       setIsSyncing(false);
+      drainQueuedSync(userId);
     }
   };
   useEffect(() => {
@@ -1149,7 +1172,7 @@ export default function Home() {
     window.addEventListener("online",retry);
     const resume=()=>{if(document.visibilityState==="visible")retry();};
     document.addEventListener("visibilitychange",resume);
-    const timer=window.setInterval(retry,30000);
+    const timer=window.setInterval(retry,10000);
     return ()=>{window.removeEventListener("online",retry);document.removeEventListener("visibilitychange",resume);window.clearInterval(timer);};
   },[cloudLoaded,cloudLoadError,isSyncing,syncConflict]);
   useEffect(()=>{
@@ -1675,7 +1698,7 @@ export default function Home() {
   return (
       <div className={`sheet-app aurora-app ${tab === "PAINEL" ? "premium-home" : ""} ${boldText ? "strong-mode" : ""}`} style={{ "--aurora-account-accent": dangerMode ? "#f07488" : palette.primary.toLowerCase() === defaultPalette.primary ? "#35d69f" : palette.primary, "--theme-primary": activePalette.primary, "--theme-background": activePalette.background, "--theme-card": activePalette.card, "--theme-text": activePalette.text, "--theme-gradient-accent": gradientAccent } as React.CSSProperties}>
       <header className="sheet-topbar"><button type="button" className="premium-menu-trigger" aria-label="Abrir menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><Menu size={21}/></button><button className="sheet-brand account-button" type="button" onClick={() => setShowIconPicker(true)} aria-label="Escolher ícone do aplicativo" title="Escolher ícone"><span className="sheet-logo"><img src={Capacitor.isNativePlatform() ? "/icons/premium-mobile.jpg" : `/icons/${appIcon}.svg`} alt="" /></span><span><strong>{selectedPerson || "Wesly"}</strong><small>{currentMonth}</small></span></button><div className="top-actions">{userIdRef.current && <Batata key={userIdRef.current} name={greetingName(accountLabel,salaryPerson)} data={batataData} checkClosing={async()=>{const hour=new Date().getHours();const report=(state:Parameters<typeof closingReport>[0])=>closingReport(state,hour);const uid=userIdRef.current,snapshot=latestSnapshotRef.current;if(!uid||!snapshot||!cloudLoaded||cloudLoadError)return report("unverified");if(pendingSyncConflictRef.current)return report("conflict");if(auditPeriodIntegrity(snapshot.entries,snapshot.archivedData,snapshot.currentMonth,snapshot.summaries).length)return report("integrity");try{const draft=readDraft<AppSnapshot>(localStorage,`finance-state-draft:${uid}`),cache=readDraft<AppSnapshot>(localStorage,offlineCacheKey(uid));if(!sameSnapshot(draft,snapshot)&&!sameSnapshot(cache,snapshot))return report("unverified");if(!navigator.onLine||localDirtyRef.current||writeInFlightRef.current||persistTimerRef.current)return report("local");const {data:{user},error}=await supabase.auth.getUser();if(error||user?.id!==uid)return report("local");const {data:remote,error:readError}=await supabase.from("finance_state").select("payload,updated_at").eq("user_id",uid).maybeSingle();if(userIdRef.current!==uid||!sameSnapshot(latestSnapshotRef.current,snapshot))return report("unverified");if(pendingSyncConflictRef.current)return report("conflict");if(readError||!remote?.payload||!sameSnapshot(remote.payload,snapshot)||remote.updated_at!==lastCloudUpdatedAtRef.current||localDirtyRef.current||writeInFlightRef.current||persistTimerRef.current)return report("local");return report("verified");}catch{return report("unverified");}}} checkFreshness={async()=>{if(syncConflict)return "Há conflito de sincronização; estes são os dados carregados na tela, não um valor confirmado no servidor.";if(!navigator.onLine||localDirtyRef.current)return "Dados locais, com sincronização não confirmada.";try{const uid=userIdRef.current;const {data:{user},error}=await supabase.auth.getUser();if(error||!uid||user?.id!==uid)return "Não foi possível confirmar a sessão online.";const {data,error:readError}=await supabase.from("finance_state").select("user_id,updated_at").eq("user_id",uid).maybeSingle();if(readError||data?.user_id!==uid||data?.updated_at!==lastCloudUpdatedAtRef.current)return "A revisão online não foi confirmada; confira a sincronização antes de decidir.";return "Dados da revisão sincronizada conferidos.";}catch{return "Não consegui conferir a revisão online; estes são os dados carregados.";} }} />}<AuroraThemeButton /><button className="top-icon" type="button" onClick={(event) => { event.preventDefault(); setShowSettings(true); }} aria-label="Configurações"><Settings2 size={18} /></button></div></header>
-      <button type="button" onClick={()=>{if(networkOnline)void syncNow();}} style={{margin:"4px 12px",padding:"8px",border:"1px solid var(--aurora-border)",borderRadius:10,background:"var(--aurora-surface)",color:"var(--aurora-ink)",fontSize:12}} aria-live="polite">{!networkOnline ? (pendingLocal?"Offline · alterações pendentes no aparelho":"Offline · dados locais") : syncConflict?"Conflito · cópias preservadas":pendingLocal||isSyncing?"Alterações pendentes · tocar para sincronizar":"Conectado · tocar para sincronizar"}</button>
+      <button type="button" onClick={()=>{if(networkOnline)void syncNow();}} style={{margin:"4px 12px",padding:"8px",border:"1px solid var(--aurora-border)",borderRadius:10,background:"var(--aurora-surface)",color:"var(--aurora-ink)",fontSize:12}} aria-live="polite">{!networkOnline ? (pendingLocal?"Offline · alterações pendentes no aparelho":"Offline · dados locais") : syncConflict?"Conflito · cópias preservadas":backupPending?"Dados online · backup mensal em processamento ou pendente":isSyncing||autoSyncing?"Sincronizando…":pendingLocal?"Salvo no aparelho · aguardando sincronização":"Conectado · tocar para sincronizar"}</button>
       {menuOpen && <div className="premium-menu-overlay" onClick={()=>setMenuOpen(false)}><aside className="premium-menu" aria-label="Menu de navegação" onClick={e=>e.stopPropagation()}><div className="premium-menu-heading"><strong>FINANÇAS</strong><button type="button" aria-label="Fechar menu" onClick={()=>setMenuOpen(false)}><X size={20}/></button></div><nav>{[["PAINEL",HomeIcon],["REGISTRO",ClipboardList],["HISTÓRICO",History],["CATEGORIAS",BarChart3],["LISTA",ClipboardList],["GRÁFICOS",BarChart3]].map(([name,Icon])=><button key={name as string} className={tab===name?"selected":""} type="button" onClick={()=>{setTab(name as string);setMenuOpen(false)}}><Icon size={19}/><span>{String(name).toLocaleLowerCase("pt-BR").replace(/^./, c => c.toLocaleUpperCase("pt-BR"))}</span></button>)}<button type="button" onClick={()=>{setMenuOpen(false);setShowSettings(true)}}><Settings2 size={19}/>Configurações</button></nav><div className="premium-menu-tools"><button type="button" className={`sync-now-button ${isSyncing ? "is-syncing" : ""}`} onClick={() => { void syncNow(); }} disabled={isSyncing} aria-label="Sincronizar agora" title={isSyncing ? "Sincronizando..." : "Sincronizar agora"}><RefreshCw size={15} /> <span>{isSyncing ? "Salvando" : "Sincronizar"}</span></button><button type="button" className={`bold-toggle ${boldText ? "active" : ""}`} onClick={toggleBoldText} aria-label="Alternar texto em negrito" title="Alternar negrito"><Bold size={15} /><span>Negrito</span></button><button className="undo-button" type="button" onClick={(event) => { event.preventDefault(); undoLastAction(); }} disabled={!canUndo} aria-label="Desfazer última ação" title="Desfazer última ação (Ctrl+Z)"><Undo2 size={16} /><span>Desfazer</span></button><button className="top-icon sign-out-button" type="button" onClick={() => { void handleSignOut(); }} aria-label="Sair da conta" title="Sair"><LogOut size={18} /><span>Sair</span></button></div></aside></div>}
       {showIconPicker && <div className="icon-picker-backdrop" role="presentation" onClick={() => setShowIconPicker(false)}><div className="icon-picker-modal" role="dialog" aria-modal="true" aria-labelledby="icon-picker-title" onClick={(event) => event.stopPropagation()}><div className="icon-picker-heading"><strong id="icon-picker-title">Escolher ícone</strong><button type="button" onClick={() => setShowIconPicker(false)} aria-label="Fechar escolha de ícone"><X size={16} /></button></div><div className="icon-picker-options">{appIconOptions.map((option) => <button type="button" className={appIcon === option.id ? "selected" : ""} key={option.id} onClick={() => chooseAppIcon(option.id)}><img src={`/icons/${option.id}.svg`} alt="" /><span>{option.label}</span></button>)}</div><small>Salvo automaticamente nesta conta.</small></div></div>}
       <main className="sheet-main">
