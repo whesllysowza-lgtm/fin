@@ -118,3 +118,15 @@ test("end of registration requests real verification, without speaking receipts"
  assert.ok(home.includes("remote.updated_at!==lastCloudUpdatedAtRef.current"));
  assert.ok(home.includes('return report("verified")'));
 });
+
+test("Wesly opted-in balance deducts only simple expenses and selected personal invoice once",()=>{
+ const data:FinanceData={...d,currentMonth:"Dezembro 2026",entries:[{id:101,person:"Wesly",origin:"CONTA SIMPLES",expense:"CASA",value:893},{id:102,person:"Wesly",origin:"CARTÃO",expense:"FATURA",value:30}],archivedData:{"Janeiro 2027":[{id:103,person:"Wesly",origin:"CARTÃO",expense:"FATURA",value:490.13},{id:104,person:"Pai",origin:"CARTÃO",expense:"FATURA",value:468.02}],"Fevereiro 2027":[{id:105,person:"Wesly",origin:"CARTÃO",expense:"FUTURA",value:100}]},summaries:{"Dezembro 2026":{salary:1640,expenses:923,card:30}},balanceInvoiceMonth:"Janeiro 2027"};
+ const current=dashboardFinance(data,data.currentMonth);
+ assert.equal(current.dashboardExpenses,893);assert.equal(current.balanceCard,490.13);assert.equal(current.balanceExpenses,1383.13);assert.equal(current.balance,256.87);
+ assert.equal(dashboardFinance({...data,balanceInvoiceMonth:"Fevereiro 2027"},data.currentMonth).balance,647);
+ assert.equal(dashboardFinance({...data,balanceInvoiceMonth:data.currentMonth},data.currentMonth).balance,717);
+ assert.equal(dashboardFinance({...data,balanceInvoiceMonth:undefined},data.currentMonth).balance,717);
+ assert.equal(dashboardFinance({...data,person:"Pai",salaryPerson:"Pai"},data.currentMonth).balance,1640);
+ assert.match(answerFinance({topic:"balance",period:data.currentMonth},data),/256,87/);
+ assert.match(answerFinance({topic:"balance",period:data.currentMonth},data),/Janeiro 2027/);
+});
