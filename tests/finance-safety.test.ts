@@ -204,7 +204,7 @@ test("sync queue drains after automatic and manual writes and retains conflict g
  assert.ok(home.includes("window.setInterval(retry,10000)"));
  assert.ok(home.includes('.eq("user_id",userId).in("month",months)'));
  assert.ok(home.includes('updateQuery.eq("source_updated_at", currentVersion)'));
- assert.ok(home.includes("Backup mensal pendente"));
+ assert.equal(syncStatus({online:true,conflict:false,backupPending:true,busy:false,pending:false,failed:false,verifiedAt:60000,now:120000}).label,"Backup mensal pendente");
 });
 
 test("invoice panel can show January or February without changing December balance",()=>{
