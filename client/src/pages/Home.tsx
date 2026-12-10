@@ -1186,13 +1186,19 @@ export default function Home() {
   };
   useEffect(() => {
     if (!cloudLoaded || cloudLoadError) return;
-    const retry = () => { if (localDirtyRef.current && !pendingSyncConflictRef.current && !writeInFlightRef.current && !persistTimerRef.current && navigator.onLine) void syncNow(); else if(offlineUser()&&navigator.onLine&&!writeInFlightRef.current){writeInFlightRef.current=true;void restoreOnline(supabase.auth).then(()=>{notify("Conexão restabelecida.");}).catch(()=>notify("Não foi possível restabelecer a sessão online. Seus dados locais continuam disponíveis.")).finally(()=>{writeInFlightRef.current=false;});} };
+    const retry = () => {
+      if(!navigator.onLine||pendingSyncConflictRef.current||writeInFlightRef.current||persistTimerRef.current)return;
+      if(localDirtyRef.current||backupPending){void syncNow();return;}
+      if(offlineUser()){writeInFlightRef.current=true;void restoreOnline(supabase.auth).then(()=>{notify("Conexão restabelecida.");}).catch(()=>{setSyncFailed(true);notify("Não foi possível restabelecer a sessão online. Seus dados locais continuam disponíveis.");}).finally(()=>{writeInFlightRef.current=false;});return;}
+      if(!syncReceipt||syncReceipt.uid!==userIdRef.current)void syncNow();
+    };
+    retry();
     window.addEventListener("online",retry);
     const resume=()=>{if(document.visibilityState==="visible")retry();};
     document.addEventListener("visibilitychange",resume);
     const timer=window.setInterval(retry,10000);
     return ()=>{window.removeEventListener("online",retry);document.removeEventListener("visibilitychange",resume);window.clearInterval(timer);};
-  },[cloudLoaded,cloudLoadError,isSyncing,syncConflict]);
+  },[cloudLoaded,cloudLoadError,syncConflict,syncReceipt,backupPending]);
   useEffect(()=>{
     if(!Capacitor.isNativePlatform())return;
     let active=true,checking=false,lastCheck=0;
