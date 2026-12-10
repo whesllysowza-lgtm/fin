@@ -643,10 +643,10 @@ export default function Home() {
   }, [accountLabel]);
 
   useEffect(() => {
-    const iconPath = Capacitor.isNativePlatform()?`/icons/${appIcon}.svg?v=2`:"/icons/premium-mobile.jpg?v=1";
+    const iconPath = Capacitor.isNativePlatform()?`/icons/${appIcon}.svg?v=2`:"/icons/premium-web.svg?v=1";
     document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute("href", iconPath);
     document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')?.setAttribute("href", iconPath);
-    document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.setAttribute("href", `/manifests/${appIcon}.webmanifest?v=2`);
+    document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.setAttribute("href", `/manifests/${appIcon}.webmanifest?v=4`);
   }, [appIcon]);
   useEffect(() => {
     let active = true;
