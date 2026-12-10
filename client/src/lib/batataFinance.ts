@@ -2,7 +2,7 @@ import {financialPeriod, weslySimpleExpenseTotal, sumMoney, months, isValidMonth
 export const topics=["overview","expenses","card","invoice","personalInvoice","balance","salary","payments","categories","compare","annual","annualCompare","saving","commitment","future","missing","help","unknown","readonly"] as const;
 export type Topic=typeof topics[number];
 export type Plan={topic:Topic;period:string;profile?:string;profileChoices?:string[]};
-export type FinanceData={people?:string[];accountId:string;person:string;salaryPerson:string;currentMonth:string;entries:RecordedEntry[];archivedData:Record<string,RecordedEntry[]>;summaries:Record<string,{salary:number;expenses:number;card:number}>;paidExpenses:Record<string,boolean>};
+export type FinanceData={people?:string[];balanceInvoiceMonth?:string;accountId:string;person:string;salaryPerson:string;currentMonth:string;entries:RecordedEntry[];archivedData:Record<string,RecordedEntry[]>;summaries:Record<string,{salary:number;expenses:number;card:number}>;paidExpenses:Record<string,boolean>};
 const brl=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
 const money=(n:number)=>brl.format(n);
 export const norm=(s:string)=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().trim();
@@ -16,7 +16,12 @@ export function dashboardFinance(data:FinanceData,month:string){
  const salaryKnown=!!data.person&&data.person===data.salaryPerson&&typeof data.summaries[month]?.salary==="number"&&Number.isFinite(data.summaries[month].salary)&&data.summaries[month].salary>0;
  const salary=data.person&&data.person===data.salaryPerson?(data.summaries[month]?.salary||0):0;
  const expenses=norm(data.person)==="wesly"?weslySimpleExpenseTotal(data.entries,data.archivedData,data.currentMonth,month,data.accountId):p.expenses;
- return {...p,dashboardExpenses:expenses,salary,salaryKnown,balance:data.person&&data.person===data.salaryPerson?sumMoney([salary,-p.expenses]):0};
+ // An opted-in Wesly dashboard budgets the displayed personal invoice against
+ // the financial month's simple expenses, never the family invoice or both card months.
+ const separate=norm(data.person)==="wesly"&&data.person===data.salaryPerson&&month===data.currentMonth&&!!data.balanceInvoiceMonth&&isValidMonth(data.balanceInvoiceMonth);
+ const invoice=separate?financialPeriod(data.entries,data.archivedData,data.currentMonth,data.balanceInvoiceMonth!,data.person):p;
+ const balanceExpenses=separate?sumMoney([expenses,invoice.card]):p.expenses;
+ return {...p,dashboardExpenses:expenses,salary,salaryKnown,balanceExpenses,balanceInvoiceMonth:separate?data.balanceInvoiceMonth:undefined,balanceCard:invoice.card,balance:data.person&&data.person===data.salaryPerson?sumMoney([salary,-balanceExpenses]):0};
 }
 export function knownMonths(d:FinanceData):string[]{return Array.from(new Set([d.currentMonth,...Object.keys(d.archivedData)])).filter(isValidMonth).sort((a,b)=>ordinal(a)-ordinal(b));}
 function ordinal(m:string){const [n,y]=m.split(" ");return Number(y)*12+months.indexOf(n);}
@@ -115,7 +120,7 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
  const simple=norm(d.person)==="wesly";
  const expenseLabel=simple?"despesas simples":"despesas pessoais";
  switch(plan.topic){
-  case "expenses": return prefix+"suas "+expenseLabel+" são "+money(m.dashboardExpenses)+", e os gastos com cartão somam "+money(m.card)+". O total pessoal usado no saldo é "+money(m.expenses)+".";
+  case "expenses": return prefix+"suas "+expenseLabel+" são "+money(m.dashboardExpenses)+", e os gastos com cartão somam "+money(m.balanceCard)+(m.balanceInvoiceMonth?" na fatura de "+m.balanceInvoiceMonth:"")+". O total pessoal usado no saldo é "+money(m.balanceExpenses)+".";
   case "card":return prefix+"seus gastos com cartão são "+money(m.card)+". A parte pessoal dos lançamentos classificados como fatura é "+money(invoice)+".";
   case "invoice":{
    if(plan.profile){const registered=new Set([...(d.people||[]),d.salaryPerson,d.person,...m.invoices.map(e=>e.person)]);if(!registered.has(plan.profile))return "Não encontrei esse perfil na conta aberta.";return "A fatura registrada de "+plan.profile+" em "+plan.period+" é "+money(sumMoney(m.invoices.filter(e=>e.person===plan.profile).map(e=>e.value)))+". São valores registrados, não confirmação de pagamento.";} 
@@ -126,9 +131,9 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
    return "Em "+plan.period+", a fatura registrada por perfil desta conta é: "+parts.join(". ")+". Valor total da fatura: "+money(m.generalInvoiceTotal)+". São valores registrados, não uma confirmação de pagamento.";
   }
   case "personalInvoice":return prefix+"somente a sua parte da fatura é "+money(invoice)+".";
-  case "balance":return m.salaryKnown?prefix+"seu saldo disponível calculado é "+money(m.balance)+", considerando "+money(m.salary)+" de salário e "+money(m.expenses)+" de despesas totais. Não é saldo bancário.":"Não há salário positivo informado para esse perfil e período. Não posso confirmar quanto você ainda pode gastar.";
+  case "balance":return m.salaryKnown?prefix+"seu saldo disponível calculado é "+money(m.balance)+", considerando "+money(m.salary)+" de salário e "+money(m.balanceExpenses)+" de despesas consideradas"+(m.balanceInvoiceMonth?", incluindo a fatura individual de "+m.balanceInvoiceMonth:"")+". Não é saldo bancário.":"Não há salário positivo informado para esse perfil e período. Não posso confirmar quanto você ainda pode gastar.";
   case "salary":return m.salaryKnown?prefix+"o salário registrado é "+money(m.salary)+".":"Não há salário positivo registrado para este perfil e período.";
-  case "commitment":return m.salaryKnown?prefix+((m.expenses/m.salary)*100).toFixed(1).replace(".",",")+"% do salário está comprometido com os lançamentos pessoais.":"Preciso de um salário registrado para calcular o comprometimento.";
+  case "commitment":return m.salaryKnown?prefix+((m.balanceExpenses/m.salary)*100).toFixed(1).replace(".",",")+"% do salário está comprometido com os lançamentos pessoais.":"Preciso de um salário registrado para calcular o comprometimento.";
   case "categories":{
    const groups=expenseGroups(m.profileEntries).sort((a,b)=>b.value-a.value).slice(0,3);
    return groups.length?prefix+"os maiores gastos por categoria são "+groups.map(g=>g.name+": "+money(g.value)).join("; ")+". As categorias não identificam necessariamente cada estabelecimento.":prefix+"não há lançamentos pessoais.";
