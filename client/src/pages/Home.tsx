@@ -1,4 +1,4 @@
-import {invoicePreferenceKey,invoiceMode,registrationMonth,invoiceMonthOptions,insertRegistration} from "@/lib/invoiceRegistration";
+import {invoicePreferenceKey,invoiceMode,registrationMonth,invoiceMonthOptions,insertRegistration,openInvoiceMonth} from "@/lib/invoiceRegistration";
 import {greetingName} from "@/lib/batataWake";
 import Batata from "@/components/Batata";
 import {dashboardFinance,registrationConfirmation,originValidation,closingReport} from "@/lib/batataFinance";
@@ -560,6 +560,7 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<ExpenseForm>(emptyRegistrationForm);
   const [useInvoiceMonth,setUseInvoiceMonth]=useState(false);
+  const [panelInvoiceMonth,setPanelInvoiceMonth]=useState("");
   const lastSubmittedFormRef = useRef<ExpenseForm | null>(null);
   const [message, setMessage] = useState("");
   const [showNewMonthConfirm, setShowNewMonthConfirm] = useState(false);
@@ -894,8 +895,10 @@ export default function Home() {
   const dashboardRead = useMemo(()=>dashboardFinance(batataData,currentMonth),[entries,archivedData,currentMonth,selectedPerson,salaryPerson,summaries,userIdRef.current]);
   const selectedExpenses = dashboardRead.expenses;
   const dashboardExpenses = dashboardRead.dashboardExpenses;
-  const selectedCard = dashboardRead.card;
-  const generalInvoiceTotal = dashboardRead.generalInvoiceTotal;
+  const invoiceMonth=useInvoiceMonth?(panelInvoiceMonth||openInvoiceMonth(new Date())):currentMonth;
+  const invoiceRead=financialPeriod(entries,archivedData,currentMonth,invoiceMonth,selectedPerson);
+  const selectedCard = useInvoiceMonth?invoiceRead.card:dashboardRead.card;
+  const generalInvoiceTotal = useInvoiceMonth?invoiceRead.generalInvoiceTotal:dashboardRead.generalInvoiceTotal;
   const selectedSalary = dashboardRead.salary;
   const leftover = dashboardRead.balance;
   const integrityIssues = useMemo(() => auditPeriodIntegrity(entries, archivedData, currentMonth, summaries), [entries, archivedData, currentMonth, summaries]);
@@ -1348,6 +1351,7 @@ export default function Home() {
     setTab("PAINEL");
     setAccountLabel("usuário");
     setUseInvoiceMonth(false);
+    setPanelInvoiceMonth("");
     setPeople([]);
     setOrigins([]);
     setExpenses([]);
@@ -1670,6 +1674,7 @@ export default function Home() {
     }
     setSummaries((current) => recalculateMonth(entryMonth, nextMonthRows, current));
     setForm(emptyRegistrationForm());
+    if(separateInvoice)setPanelInvoiceMonth(entryMonth);
     if(Capacitor.isNativePlatform())void NativeReminder.event({kind:"register"}).catch(()=>{});
     notify(usesBillingCycle||separateInvoice ? `Fatura de ${person} registrada em ${entryMonth}.` : "Registro adicionado. Salvando...");
     confirmBatataRegistration(uid,newEntry,entryMonth);
@@ -1712,7 +1717,7 @@ export default function Home() {
         {message && <div className="sheet-message" role="status">{message}</div>}
         {availableUpdate && <button type="button" className="premium-passkey-button" onClick={()=>{setSettingsTab("Atualização");setShowSettings(true);}}><Download size={17}/> Atualização disponível: {availableUpdate}</button>}
         {integrityIssues.length > 0 && <div className="sheet-message" role="alert">Inconsistência financeira detectada ({integrityIssues.length}). Nenhum registro foi corrigido automaticamente. {integrityIssues[0].month}: {integrityIssues[0].kind}.</div>}
-      {tab === "PAINEL" && <Dashboard insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} dashboardExpenses={dashboardExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
+      {tab === "PAINEL" && <Dashboard invoiceMonth={useInvoiceMonth?invoiceMonth:undefined} invoiceOptions={invoiceMonthOptions(new Date(),currentMonth,invoiceMonth)} onInvoiceMonthChange={setPanelInvoiceMonth} insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} dashboardExpenses={dashboardExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
         {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={selectedEntries}/></section>}
         {tab === "REGISTRO" && <Register month={currentMonth} invoiceModeEnabled={useInvoiceMonth} onInvoiceModeChange={enabled=>{const uid=userIdRef.current;if(!uid)return;try{localStorage.setItem(invoicePreferenceKey(uid),String(enabled));setUseInvoiceMonth(enabled);setForm(f=>({...f,invoiceMonth:undefined}));}catch{notify("Não foi possível salvar a preferência.");}}} form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
         {tab === "HISTÓRICO" && <HistoryView invoiceModeEnabled={useInvoiceMonth} entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={currentMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
@@ -1729,20 +1734,21 @@ export default function Home() {
   );
 }
 
-function Dashboard({ insights, people, settings, month, salary, showSalary, onToggleSalary, expenses, dashboardExpenses, leftover, card, generalInvoiceTotal, showMascot, selectedPerson, onPersonChange, onRegister, onHistory, onCharts, onCurrentMonth, onEditSalary }: { insights: Entry[]; people: string[]; settings: IndicatorSettings; month: string; salary: number; showSalary: boolean; onToggleSalary: () => void; expenses: number; dashboardExpenses: number; leftover: number; card: number; generalInvoiceTotal: number; showMascot: boolean; selectedPerson: string; onPersonChange: (name: string) => void; onRegister: () => void; onHistory: () => void; onCharts:()=>void; onCurrentMonth: () => void; onEditSalary: () => void }) {
+function Dashboard({ invoiceMonth,invoiceOptions,onInvoiceMonthChange,insights, people, settings, month, salary, showSalary, onToggleSalary, expenses, dashboardExpenses, leftover, card, generalInvoiceTotal, showMascot, selectedPerson, onPersonChange, onRegister, onHistory, onCharts, onCurrentMonth, onEditSalary }: { invoiceMonth?:string;invoiceOptions:string[];onInvoiceMonthChange:(month:string)=>void;insights: Entry[]; people: string[]; settings: IndicatorSettings; month: string; salary: number; showSalary: boolean; onToggleSalary: () => void; expenses: number; dashboardExpenses: number; leftover: number; card: number; generalInvoiceTotal: number; showMascot: boolean; selectedPerson: string; onPersonChange: (name: string) => void; onRegister: () => void; onHistory: () => void; onCharts:()=>void; onCurrentMonth: () => void; onEditSalary: () => void }) {
   const [showBalance, setShowBalance] = useState(true);
   const face = expenses === 0 ? "😐" : leftover > 0 ? "🙂" : "😟";
   const faceLabel = expenses === 0 ? "Ainda Sem Lançamentos" : leftover > 0 ? "Saldo Positivo" : leftover < 0 ? "Saldo Negativo" : "Saldo Zerado";
   return (
     <section className="panel-view">
       <button type="button" className="month-chip" onClick={onCurrentMonth} aria-label="Abrir mês atual">MÊS ATUAL <strong>{month}</strong></button>
+      {invoiceMonth&&settings.card&&<Field label="MÊS DA FATURA EXIBIDA"><Select value={invoiceMonth} options={invoiceOptions} placeholder="Selecionar fatura" onChange={onInvoiceMonthChange}/></Field>}
       <div className={`welcome-strip ${!settings.salary ? "without-salary" : ""} ${leftover < 0 ? "negative-balance" : ""}`}>
         <div className="welcome-copy"><span>Bem-Vindo,</span><EmeraldSelect className="person-switcher" value={selectedPerson} onChange={onPersonChange} options={people} placeholder={people.length ? "Selecionar" : "Sem pessoas"} label="Selecionar nome" /></div>
         {settings.leftover && <div className={`aurora-hero ${leftover < 0 ? "aurora-negative" : ""}`}><div className="aurora-hero-copy"><span className="aurora-eyebrow">SALDO DISPONÍVEL</span><strong>{showBalance ? <AuroraMoney key={`${month}:${selectedPerson}:saldo`} value={leftover} /> : "R$ •••••"}</strong><small>{faceLabel}</small><button type="button" className="aurora-balance-toggle" onClick={() => setShowBalance(v => !v)} aria-label={showBalance ? "Ocultar saldo" : "Mostrar saldo"}>{showBalance ? <Eye size={16}/> : <EyeOff size={16}/>}</button></div>{showBalance && showSalary && settings.salary && <AuroraBalanceRing salary={salary} leftover={leftover} />}</div>}
         {settings.salary && <Metric key={`${month}:${selectedPerson}:Salário`} label="Salário" value={salary} visible={showSalary} onToggleVisibility={onToggleSalary} editable onClick={onEditSalary} />}
         {settings.expenses && <Metric key={`${month}:${selectedPerson}:Despesas`} label="Despesas" value={dashboardExpenses} tone="danger" />}
-        {settings.card && <Metric key={`${month}:${selectedPerson}:Gastos com cartão`} label="Gastos com cartão" value={card} tone="danger" />}
-        {settings.card && normalizedLabel(selectedPerson) === "WESLY" && <Metric key={`${month}:${selectedPerson}:Valor total da fatura`} label="Valor total da fatura" value={generalInvoiceTotal} tone="danger" />}
+        {settings.card && <Metric key={`${month}:${selectedPerson}:Gastos com cartão`} label={invoiceMonth?"Fatura individual":"Gastos com cartão"} value={card} tone="danger" />}
+        {settings.card && (invoiceMonth||normalizedLabel(selectedPerson) === "WESLY") && <Metric key={`${month}:${selectedPerson}:Valor total da fatura`} label="Valor total da fatura" value={generalInvoiceTotal} tone="danger" />}
       </div>
       <div className="dashboard-actions"><button type="button" onClick={(event) => { event.preventDefault(); onRegister(); }} className={`green-action ${leftover < 0 ? "danger-action" : ""}`}><CirclePlus size={19} /> Registrar despesa</button><button type="button" onClick={(event) => { event.preventDefault(); onHistory(); }} className="light-action"><History size={18} /> Ver histórico</button></div>
       {settings.expenses && <button type="button" className="premium-chart-link" onClick={onCharts}><BarChart3 size={17}/> Gráficos e últimos lançamentos</button>}
