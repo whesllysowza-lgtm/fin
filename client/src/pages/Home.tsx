@@ -222,7 +222,7 @@ function calculatePaidExpenseTotal(month: string, expenses: string[], entries: E
       ? sumMoney([sum, getExpenseValueForCategory(expense, entries, [], selectedPerson)])
       : sum
   ), 0);
-  const paidInvoiceTotal = sumMoney(invoiceCycles.filter(group => group.month === month && getInvoicePaidStatus(paidExpenses, group.month) === true).flatMap(group => group.entries.map(entry => entry.value)));
+  const paidInvoiceTotal = sumMoney(invoiceCycles.filter(group => group.month === currentInvoiceMonth && getInvoicePaidStatus(paidExpenses, group.month) === true).flatMap(group => group.entries.map(entry => entry.value)));
   return sumMoney([regularPaidTotal, paidInvoiceTotal]);
 }
 function entryFingerprint(entry: Entry) {
@@ -889,7 +889,6 @@ export default function Home() {
   // Single read model: only the selected recorded period, never a date-derived cycle.
   const period = useMemo(() => financialPeriod(entries, archivedData, currentMonth, currentMonth, selectedPerson), [entries, archivedData, currentMonth, selectedPerson]);
   const selectedEntries = period.profileEntries;
-  const visibleWeslyInvoiceCycles = useMemo(() => [{month: currentMonth, entries: period.profileInvoices.map(entry => ({...entry, sourceMonth: currentMonth}))}], [period, currentMonth]);
   const generalInvoiceEntries = useMemo(() => period.invoices.map(entry => ({...entry, sourceMonth: currentMonth})), [period, currentMonth]);
   const invoiceMonth=useInvoiceMonth?(panelInvoiceMonth||openInvoiceMonth(new Date())):currentMonth;
   const balanceInvoiceMonth=useInvoiceMonth?invoiceMonth:undefined;
@@ -898,6 +897,7 @@ export default function Home() {
   const selectedExpenses = dashboardRead.balanceExpenses;
   const dashboardExpenses = dashboardRead.dashboardExpenses;
   const invoiceRead=financialPeriod(entries,archivedData,currentMonth,invoiceMonth,selectedPerson);
+  const visibleWeslyInvoiceCycles:InvoiceCycleGroup[]=useInvoiceMonth?(invoiceRead.card!==0?[{month:invoiceMonth,entries:invoiceRead.profileInvoices.map(entry=>({...entry,sourceMonth:invoiceMonth}))}]:[]):[{month:currentMonth,entries:period.profileInvoices.map(entry=>({...entry,sourceMonth:currentMonth}))}];
   const selectedCard = useInvoiceMonth?invoiceRead.card:dashboardRead.card;
   const generalInvoiceTotal = useInvoiceMonth?invoiceRead.generalInvoiceTotal:dashboardRead.generalInvoiceTotal;
   const selectedSalary = dashboardRead.salary;
@@ -1725,7 +1725,7 @@ export default function Home() {
         {tab === "REGISTRO" && <Register month={currentMonth} invoiceModeEnabled={useInvoiceMonth} onInvoiceModeChange={enabled=>{const uid=userIdRef.current;if(!uid)return;try{localStorage.setItem(invoicePreferenceKey(uid),String(enabled));setUseInvoiceMonth(enabled);setForm(f=>({...f,invoiceMonth:undefined}));}catch{notify("Não foi possível salvar a preferência.");}}} form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
         {tab === "HISTÓRICO" && <HistoryView invoiceModeEnabled={useInvoiceMonth} entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={currentMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
         {tab === "CATEGORIAS" && <CategoriesView people={people} origins={origins} expenses={expenses} hiddenExpenses={hiddenExpensesByMonth[currentMonth] || []} onRename={updateCategory} onAdd={addCategory} onRemove={removeCategory} />}
-      {tab === "LISTA" && <ExpenseListView month={currentMonth} salary={isSalaryPerson ? summary.salary : 0} entries={selectedEntries} invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={currentMonth} selectedPerson={selectedPerson} expenses={visibleExpenses} paidExpenses={paidExpenses} onTogglePaid={togglePaidExpense} onToggleInvoicePaid={toggleInvoicePaid} />}
+      {tab === "LISTA" && <ExpenseListView month={currentMonth} salary={isSalaryPerson ? summary.salary : 0} entries={selectedEntries} invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={invoiceMonth} selectedPerson={selectedPerson} expenses={visibleExpenses} paidExpenses={paidExpenses} onTogglePaid={togglePaidExpense} onToggleInvoicePaid={toggleInvoicePaid} />}
       </main>
 
       {tab === "PAINEL" && isSalaryPerson && <FinanceMascot leftover={leftover} activityKey={selectedExpenses} visible={showMascot && mascotActive} />}
