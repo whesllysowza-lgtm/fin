@@ -204,7 +204,7 @@ test("sync queue drains after automatic and manual writes and retains conflict g
  assert.ok(home.includes("window.setInterval(retry,10000)"));
  assert.ok(home.includes('.eq("user_id",userId).in("month",months)'));
  assert.ok(home.includes('updateQuery.eq("source_updated_at", currentVersion)'));
- assert.ok(home.includes("Backup mensal pendente"));
+ assert.equal(syncStatus({online:true,conflict:false,backupPending:true,busy:false,pending:false,failed:false,verifiedAt:60000,now:120000}).label,"Backup mensal pendente");
 });
 
 test("invoice panel can show January or February without changing December balance",()=>{
@@ -252,4 +252,14 @@ test("central policy: 2400 independent scenarios across 12 month boundaries and 
   assert.equal(Math.round(financePolicy({...data,person:"Pai"},month).personalInvoice*100),family);
   assert.equal(p.invoiceMonth,next);
  }
+});
+
+import {syncStatus,type SyncStatusInput} from "../client/src/lib/syncStatus.ts";
+test("sync indicator never claims confirmation without successful receipt",()=>{
+ const base:SyncStatusInput={online:true,conflict:false,backupPending:false,busy:false,pending:false,failed:false,verifiedAt:null,now:120000};
+ assert.equal(syncStatus(base).tone,"amber");
+ const verified={...base,verifiedAt:60000};
+ assert.deepEqual(syncStatus(verified),{label:"Conectado · sincronizado há 1 min",tone:"green"});
+ for(const change of [{online:false},{conflict:true},{backupPending:true},{busy:true},{pending:true},{failed:true}])assert.notEqual(syncStatus({...verified,...change}).tone,"green");
+ assert.equal(syncStatus({...verified,now:3660000}).label,"Conectado · sincronizado há 1 h");
 });
