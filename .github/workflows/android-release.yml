@@ -2,7 +2,9 @@ name: Android APK Distribuição
 on:
   push:
     branches: [mobile-android]
-    paths: ['.github/workflows/android-release.yml', 'android/**', 'client/**', 'tests/**', 'mobile/**', 'scripts/check-android-version.mjs', 'package.json', 'pnpm-lock.yaml']
+    # A new APK is intentional: bump the Android version for native or shared changes.
+    # Web-only changes must not bump it. Manual releases remain available.
+    paths: ['android/app/build.gradle']
   workflow_dispatch:
 concurrency:
   group: android-stable-release
