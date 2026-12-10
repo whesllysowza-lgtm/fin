@@ -1,3 +1,4 @@
+import {financePolicy} from "@/lib/financePolicy";
 import {invoicePreferenceKey,invoiceMode,registrationMonth,invoiceMonthOptions,insertRegistration,openInvoiceMonth} from "@/lib/invoiceRegistration";
 import {greetingName} from "@/lib/batataWake";
 import Batata from "@/components/Batata";
@@ -889,17 +890,18 @@ export default function Home() {
   // Single read model: only the selected recorded period, never a date-derived cycle.
   const period = useMemo(() => financialPeriod(entries, archivedData, currentMonth, currentMonth, selectedPerson), [entries, archivedData, currentMonth, selectedPerson]);
   const selectedEntries = period.profileEntries;
-  const generalInvoiceEntries = useMemo(() => period.invoices.map(entry => ({...entry, sourceMonth: currentMonth})), [period, currentMonth]);
   const invoiceMonth=useInvoiceMonth?(panelInvoiceMonth||openInvoiceMonth(new Date())):currentMonth;
   const balanceInvoiceMonth=useInvoiceMonth?invoiceMonth:undefined;
   const batataData = {people,accountId:userIdRef.current||"",person:selectedPerson,salaryPerson,currentMonth,entries,archivedData,summaries,paidExpenses,balanceInvoiceMonth};
   const dashboardRead = useMemo(()=>dashboardFinance(batataData,currentMonth),[entries,archivedData,currentMonth,selectedPerson,salaryPerson,summaries,userIdRef.current,balanceInvoiceMonth]);
   const selectedExpenses = dashboardRead.balanceExpenses;
   const dashboardExpenses = dashboardRead.dashboardExpenses;
-  const invoiceRead=financialPeriod(entries,archivedData,currentMonth,invoiceMonth,selectedPerson);
-  const visibleWeslyInvoiceCycles:InvoiceCycleGroup[]=useInvoiceMonth?(invoiceRead.card!==0?[{month:invoiceMonth,entries:invoiceRead.profileInvoices.map(entry=>({...entry,sourceMonth:invoiceMonth}))}]:[]):[{month:currentMonth,entries:period.profileInvoices.map(entry=>({...entry,sourceMonth:currentMonth}))}];
-  const selectedCard = useInvoiceMonth?invoiceRead.card:dashboardRead.card;
-  const generalInvoiceTotal = useInvoiceMonth?invoiceRead.generalInvoiceTotal:dashboardRead.generalInvoiceTotal;
+  const policy=financePolicy(batataData,currentMonth);
+  const invoiceRead=policy.invoice;
+  const generalInvoiceEntries=invoiceRead.invoices.map(entry=>({...entry,sourceMonth:invoiceMonth}));
+  const visibleWeslyInvoiceCycles:InvoiceCycleGroup[]=useInvoiceMonth?(policy.personalInvoice!==0?[{month:invoiceMonth,entries:invoiceRead.profileInvoices.map(entry=>({...entry,sourceMonth:invoiceMonth}))}]:[]):[{month:currentMonth,entries:period.profileInvoices.map(entry=>({...entry,sourceMonth:currentMonth}))}];
+  const selectedCard = useInvoiceMonth?policy.personalInvoice:dashboardRead.card;
+  const generalInvoiceTotal = useInvoiceMonth?policy.familyInvoice:dashboardRead.generalInvoiceTotal;
   const selectedSalary = dashboardRead.salary;
   const leftover = dashboardRead.balance;
   const integrityIssues = useMemo(() => auditPeriodIntegrity(entries, archivedData, currentMonth, summaries), [entries, archivedData, currentMonth, summaries]);
@@ -1723,7 +1725,7 @@ export default function Home() {
       {tab === "PAINEL" && <Dashboard invoiceMonth={useInvoiceMonth?invoiceMonth:undefined} invoiceOptions={invoiceMonthOptions(new Date(),currentMonth,invoiceMonth)} onInvoiceMonthChange={setPanelInvoiceMonth} insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} dashboardExpenses={dashboardExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
         {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={selectedEntries}/></section>}
         {tab === "REGISTRO" && <Register month={currentMonth} invoiceModeEnabled={useInvoiceMonth} onInvoiceModeChange={enabled=>{const uid=userIdRef.current;if(!uid)return;try{localStorage.setItem(invoicePreferenceKey(uid),String(enabled));setUseInvoiceMonth(enabled);setForm(f=>({...f,invoiceMonth:undefined}));}catch{notify("Não foi possível salvar a preferência.");}}} form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
-        {tab === "HISTÓRICO" && <HistoryView invoiceModeEnabled={useInvoiceMonth} entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={currentMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
+        {tab === "HISTÓRICO" && <HistoryView invoiceModeEnabled={useInvoiceMonth} entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={invoiceMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
         {tab === "CATEGORIAS" && <CategoriesView people={people} origins={origins} expenses={expenses} hiddenExpenses={hiddenExpensesByMonth[currentMonth] || []} onRename={updateCategory} onAdd={addCategory} onRemove={removeCategory} />}
       {tab === "LISTA" && <ExpenseListView month={currentMonth} salary={isSalaryPerson ? summary.salary : 0} entries={selectedEntries} invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={invoiceMonth} selectedPerson={selectedPerson} expenses={visibleExpenses} paidExpenses={paidExpenses} onTogglePaid={togglePaidExpense} onToggleInvoicePaid={toggleInvoicePaid} />}
       </main>
@@ -1895,11 +1897,11 @@ function HistoryView({ invoiceModeEnabled,entries, allEntries, invoiceMonth, gen
       <div className="premium-segments">{["Lançamentos",...(isWeslySelected?["Faturas"]:[]),"Exportar"].map(n=><button type="button" key={n} aria-pressed={historyTab===n} onClick={()=>{setHistoryTab(n);setHistoryPage(0)}}>{n}</button>)}</div>
       {isWeslySelected && historyTab==="Faturas" && (
         <div className="card-invoice-panel">
-          <div className="card-invoice-heading"><div><span>VALOR TOTAL DA FATURA</span><strong>TODOS OS PERFIS</strong></div><small>Total geral: {brl.format(generalInvoiceEntries .reduce((sum, entry) => sumMoney([sum, entry.value]), 0))}</small></div>
-          <div className="invoice-person-filter-status" role="status"><span>{invoicePersonFilter ? <>Filtrando por <strong>{invoicePersonFilter}</strong>; o total acima continua incluindo todos os perfis.</> : "Este único total soma as FATURAs de todos os perfis, incluindo as faturas atuais e pendentes de Wesly."}</span>{invoicePersonFilter && <button type="button" onClick={() => setInvoicePersonFilter("")}>Mostrar todos</button>}</div>
+          <div className="card-invoice-heading"><div><span>VALOR TOTAL DA FATURA</span><strong>TODOS OS PERFIS · {invoiceMonth}</strong></div><small>Total geral: {brl.format(generalInvoiceEntries .reduce((sum, entry) => sumMoney([sum, entry.value]), 0))}</small></div>
+          <div className="invoice-person-filter-status" role="status"><span>{invoicePersonFilter ? <>Filtrando por <strong>{invoicePersonFilter}</strong>; o total acima continua incluindo todos os perfis.</> : "Este total soma as faturas de todos os perfis exclusivamente no mês exibido."}</span>{invoicePersonFilter && <button type="button" onClick={() => setInvoicePersonFilter("")}>Mostrar todos</button>}</div>
           <div className="history-table">
             <div className="table-head"><span>PESSOA</span><span>ORIGEM</span><span>DESPESA</span><span>VALOR</span><span>AÇÃO</span></div>
-            {rows(visibleGeneralInvoiceEntries.slice(hp*4,hp*4+4), month, false, (name) => setInvoicePersonFilter((current) => normalizedLabel(current) === normalizedLabel(name) ? "" : name))}
+            {rows(visibleGeneralInvoiceEntries.slice(hp*4,hp*4+4), invoiceMonth, false, (name) => setInvoicePersonFilter((current) => normalizedLabel(current) === normalizedLabel(name) ? "" : name))}
             {visibleGeneralInvoiceEntries.length === 0 && <div className="no-results">Nenhuma FATURA encontrada para os perfis neste período.</div>}
           </div>
         </div>
