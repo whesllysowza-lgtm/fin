@@ -1,7 +1,7 @@
 import {invoicePreferenceKey,invoiceMode,registrationMonth,invoiceMonthOptions,insertRegistration,openInvoiceMonth} from "@/lib/invoiceRegistration";
 import {greetingName} from "@/lib/batataWake";
 import Batata from "@/components/Batata";
-import {dashboardFinance,registrationConfirmation,originValidation,closingReport} from "@/lib/batataFinance";
+import {dashboardFinance,originValidation,closingReport} from "@/lib/batataFinance";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline, clearOfflineSession } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -826,7 +826,7 @@ export default function Home() {
       const { data: remoteState, error: remoteReadError } = await supabase.from("finance_state").select("payload, updated_at").eq("user_id", user.id).maybeSingle();
       if (remoteReadError) {
         console.warn("[Supabase] Não foi possível validar o estado remoto antes de salvar:", remoteReadError.message);
-        notify("Não foi possível validar os dados antes de salvar. Tente novamente.");
+        notify("Não foi possível validar os dados antes de salvar. Tente novamente.");batataSyncError("Não consegui conferir os dados no Supabase. A cópia local está preservada.");
         return;
       }
       const remotePayload = remoteState?.payload as Record<string, unknown> | null;
@@ -846,7 +846,7 @@ export default function Home() {
       const saveResult = await compareAndSaveFinanceState(user.id, payload, expectedUpdatedAt);
       if (saveResult.error) {
         console.warn("[Supabase] Não foi possível salvar o estado online:", saveResult.error.message);
-        notify("Não foi possível salvar esta alteração. Tente novamente.");
+        notify("Não foi possível salvar esta alteração. Tente novamente.");batataSyncError("Não consegui sincronizar a alteração com o Supabase. Seus dados locais foram preservados.");
         return;
       }
       if (saveResult.conflict) {
@@ -860,7 +860,7 @@ export default function Home() {
       const monthlyError = await saveMonthlySnapshots(user.id, payload, saveResult.updatedAt);
       if (monthlyError) {
         console.warn("[Supabase] Estado principal salvo, mas o snapshot mensal falhou:", monthlyError.message);
-        notify("Dados principais salvos; não foi possível criar a cópia mensal.");
+        notify("Dados principais salvos; não foi possível criar a cópia mensal.");batataSyncError("Os dados principais foram salvos, mas a cópia mensal está pendente.");
         return;
       }
       setBackupPending(false);
@@ -877,7 +877,7 @@ export default function Home() {
       }
       if(!localDirtyRef.current)setPendingLocal(false);
       notify("Alteração salva no Supabase.");
-      } catch { notify("Sincronização interrompida. O rascunho local foi preservado."); } finally { writeInFlightRef.current=false;setAutoSyncing(false);drainQueuedSync(userId); }
+      } catch { notify("Sincronização interrompida. O rascunho local foi preservado.");batataSyncError("A sincronização foi interrompida. O rascunho local foi preservado."); } finally { writeInFlightRef.current=false;setAutoSyncing(false);drainQueuedSync(userId); }
       })();
     }, 350);
     return () => { if (persistTimerRef.current !== null) { window.clearTimeout(persistTimerRef.current); persistTimerRef.current = null; } };
@@ -922,8 +922,10 @@ export default function Home() {
     return selectedEntries.filter((entry) => `${entry.person} ${entry.origin} ${entry.expense}`.toLocaleLowerCase("pt-BR").includes(q));
   }, [selectedEntries, search]);
 
+  const lastSyncVoiceRef=useRef(0);
+  const batataSyncError=(message:string)=>{if(Date.now()-lastSyncVoiceRef.current<60000)return;lastSyncVoiceRef.current=Date.now();batataAlert(message);};
   const batataAlert = (text:string) => {const accountId=userIdRef.current;if(accountId)window.dispatchEvent(new CustomEvent("finance-batata-alert",{detail:{accountId,text}}));};
-  const confirmBatataRegistration = (uid: string, entry: Entry, month: string, edited = false) => {
+  const confirmBatataRegistration = (uid: string, entry: Entry, month: string) => {
     // Allow the profile change to settle before delivering its receipt.
     window.setTimeout(() => {
       if (userIdRef.current !== uid) return;
@@ -931,7 +933,7 @@ export default function Home() {
         readDraft<AppSnapshot>(localStorage, offlineCacheKey(uid));
       const entries = stored ? recordedEntriesForMonth(stored.entries, stored.archivedData ?? {}, stored.currentMonth, month) : [];
       if (Array.isArray(entries) && entries.some(saved => saved?.id === entry.id && sameSnapshot(saved, entry))) {
-        batataAlert(registrationConfirmation(entry, month, edited));
+        // Successful local verification is intentionally silent; speak only on failure.
       } else {
         batataAlert("Não consegui verificar esse lançamento no armazenamento do aparelho. Confira o histórico e a sincronização.");
       }
@@ -968,7 +970,7 @@ export default function Home() {
       localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
       saveLocalJsonBackup(userId, localPayload as unknown as AppSnapshot);
     }
-    notify("Detectamos duas versões diferentes. Sua cópia local foi preservada; escolha qual manter.");
+    notify("Detectamos duas versões diferentes. Sua cópia local foi preservada; escolha qual manter.");batataSyncError("Há conflito entre os dados locais e online. Confira qual versão manter.");
   };
   const refreshSyncConflict = async (userId: string, localPayload: Record<string, unknown>) => {
     const refreshSequence = ++syncConflictRefreshSequenceRef.current;
@@ -1165,7 +1167,7 @@ export default function Home() {
       }
     } catch (error) {
       console.warn("[Supabase] Sincronização manual falhou:", error);
-      notify("Não foi possível sincronizar. O rascunho local foi preservado.");
+      notify("Não foi possível sincronizar. O rascunho local foi preservado.");batataSyncError("Não consegui concluir a sincronização. O rascunho local foi preservado.");
     } finally {
       writeInFlightRef.current = false;
       setIsSyncing(false);
@@ -1618,7 +1620,7 @@ export default function Home() {
       setArchivedMonths(next.archivedMonths);
       setSummaries(next.summaries);
       notify(updated ? "Lançamento atualizado. Salvando..." : "Lançamento apagado. Salvando...");
-       if(attributed)confirmBatataRegistration(uid,attributed,destination,true);
+       if(attributed)confirmBatataRegistration(uid,attributed,destination);
       return true;
     } catch (error) { rejectRegistration(error instanceof Error ? error.message : "Não foi possível salvar a alteração."); return false; }
   };
@@ -1708,7 +1710,7 @@ export default function Home() {
   if (cloudLoadError) return <div className="auth-loading"><div style={{padding:24,maxWidth:400,textAlign:"center"}}><p>{cloudLoadError}</p><button type="button" className="premium-passkey-button" onClick={()=>window.location.reload()}>Voltar ao acesso</button></div></div>;
   return (
       <div className={`sheet-app aurora-app ${tab === "PAINEL" ? "premium-home" : ""} ${boldText ? "strong-mode" : ""}`} style={{ "--aurora-account-accent": dangerMode ? "#f07488" : palette.primary.toLowerCase() === defaultPalette.primary ? "#35d69f" : palette.primary, "--theme-primary": activePalette.primary, "--theme-background": activePalette.background, "--theme-card": activePalette.card, "--theme-text": activePalette.text, "--theme-gradient-accent": gradientAccent } as React.CSSProperties}>
-      <header className="sheet-topbar"><button type="button" className="premium-menu-trigger" aria-label="Abrir menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><Menu size={21}/></button><button className="sheet-brand account-button" type="button" onClick={() => setShowIconPicker(true)} aria-label="Escolher ícone do aplicativo" title="Escolher ícone"><span className="sheet-logo"><img src={Capacitor.isNativePlatform() ? "/icons/premium-mobile.jpg" : `/icons/${appIcon}.svg`} alt="" /></span><span><strong>{selectedPerson || "Wesly"}</strong><small>{currentMonth}</small></span></button><div className="top-actions">{userIdRef.current && <Batata key={userIdRef.current} name={greetingName(accountLabel,salaryPerson)} data={batataData} checkClosing={async()=>{const hour=new Date().getHours();const report=(state:Parameters<typeof closingReport>[0])=>closingReport(state,hour);const uid=userIdRef.current,snapshot=latestSnapshotRef.current;if(!uid||!snapshot||!cloudLoaded||cloudLoadError)return report("unverified");if(pendingSyncConflictRef.current)return report("conflict");if(auditPeriodIntegrity(snapshot.entries,snapshot.archivedData,snapshot.currentMonth,snapshot.summaries).length)return report("integrity");try{const draft=readDraft<AppSnapshot>(localStorage,`finance-state-draft:${uid}`),cache=readDraft<AppSnapshot>(localStorage,offlineCacheKey(uid));if(!sameSnapshot(draft,snapshot)&&!sameSnapshot(cache,snapshot))return report("unverified");if(!navigator.onLine||localDirtyRef.current||writeInFlightRef.current||persistTimerRef.current)return report("local");const {data:{user},error}=await supabase.auth.getUser();if(error||user?.id!==uid)return report("local");const {data:remote,error:readError}=await supabase.from("finance_state").select("payload,updated_at").eq("user_id",uid).maybeSingle();if(userIdRef.current!==uid||!sameSnapshot(latestSnapshotRef.current,snapshot))return report("unverified");if(pendingSyncConflictRef.current)return report("conflict");if(readError||!remote?.payload||!sameSnapshot(remote.payload,snapshot)||remote.updated_at!==lastCloudUpdatedAtRef.current||localDirtyRef.current||writeInFlightRef.current||persistTimerRef.current)return report("local");return report("verified");}catch{return report("unverified");}}} checkFreshness={async()=>{if(syncConflict)return "Há conflito de sincronização; estes são os dados carregados na tela, não um valor confirmado no servidor.";if(!navigator.onLine||localDirtyRef.current)return "Dados locais, com sincronização não confirmada.";try{const uid=userIdRef.current;const {data:{user},error}=await supabase.auth.getUser();if(error||!uid||user?.id!==uid)return "Não foi possível confirmar a sessão online.";const {data,error:readError}=await supabase.from("finance_state").select("user_id,updated_at").eq("user_id",uid).maybeSingle();if(readError||data?.user_id!==uid||data?.updated_at!==lastCloudUpdatedAtRef.current)return "A revisão online não foi confirmada; confira a sincronização antes de decidir.";return "Dados da revisão sincronizada conferidos.";}catch{return "Não consegui conferir a revisão online; estes são os dados carregados.";} }} />}<AuroraThemeButton /><button className="top-icon" type="button" onClick={(event) => { event.preventDefault(); setShowSettings(true); }} aria-label="Configurações"><Settings2 size={18} /></button></div></header>
+      <header className="sheet-topbar"><button type="button" className="premium-menu-trigger" aria-label="Abrir menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><Menu size={21}/></button><button className="sheet-brand account-button" type="button" onClick={() => setShowIconPicker(true)} aria-label="Escolher ícone do aplicativo" title="Escolher ícone"><span className="sheet-logo"><img src={Capacitor.isNativePlatform() ? "/icons/premium-mobile.jpg" : `/icons/${appIcon}.svg`} alt="" /></span><span><strong>{selectedPerson || "Wesly"}</strong><small>{currentMonth}</small></span></button><div className="top-actions">{userIdRef.current && <Batata key={userIdRef.current} name={greetingName(accountLabel,salaryPerson)} data={batataData} checkClosing={async()=>{const checkingUid=userIdRef.current;if(checkingUid&&navigator.onLine&&!pendingSyncConflictRef.current){if(persistTimerRef.current){window.clearTimeout(persistTimerRef.current);persistTimerRef.current=null;}if(localDirtyRef.current&&!writeInFlightRef.current)void syncNow();const deadline=Date.now()+5000;while(userIdRef.current===checkingUid&&writeInFlightRef.current&&Date.now()<deadline)await new Promise(resolve=>window.setTimeout(resolve,150));}const hour=new Date().getHours();const report=(state:Parameters<typeof closingReport>[0])=>closingReport(state,hour);const uid=userIdRef.current,snapshot=latestSnapshotRef.current;if(!uid||uid!==checkingUid||!snapshot||!cloudLoaded||cloudLoadError)return report("unverified");if(pendingSyncConflictRef.current)return report("conflict");if(auditPeriodIntegrity(snapshot.entries,snapshot.archivedData,snapshot.currentMonth,snapshot.summaries).length)return report("integrity");try{const draft=readDraft<AppSnapshot>(localStorage,`finance-state-draft:${uid}`),cache=readDraft<AppSnapshot>(localStorage,offlineCacheKey(uid));if(!sameSnapshot(draft,snapshot)&&!sameSnapshot(cache,snapshot))return report("unverified");if(!navigator.onLine||localDirtyRef.current||writeInFlightRef.current||persistTimerRef.current)return report("local");const {data:{user},error}=await supabase.auth.getUser();if(error||user?.id!==uid)return report("local");const {data:remote,error:readError}=await supabase.from("finance_state").select("payload,updated_at").eq("user_id",uid).maybeSingle();if(userIdRef.current!==uid||!sameSnapshot(latestSnapshotRef.current,snapshot))return report("unverified");if(pendingSyncConflictRef.current)return report("conflict");if(readError||!remote?.payload||!sameSnapshot(remote.payload,snapshot)||remote.updated_at!==lastCloudUpdatedAtRef.current||localDirtyRef.current||writeInFlightRef.current||persistTimerRef.current)return report("local");return report("verified");}catch{return report("unverified");}}} checkFreshness={async()=>{if(syncConflict)return "Há conflito de sincronização; estes são os dados carregados na tela, não um valor confirmado no servidor.";if(!navigator.onLine||localDirtyRef.current)return "Dados locais, com sincronização não confirmada.";try{const uid=userIdRef.current;const {data:{user},error}=await supabase.auth.getUser();if(error||!uid||user?.id!==uid)return "Não foi possível confirmar a sessão online.";const {data,error:readError}=await supabase.from("finance_state").select("user_id,updated_at").eq("user_id",uid).maybeSingle();if(readError||data?.user_id!==uid||data?.updated_at!==lastCloudUpdatedAtRef.current)return "A revisão online não foi confirmada; confira a sincronização antes de decidir.";return "Dados da revisão sincronizada conferidos.";}catch{return "Não consegui conferir a revisão online; estes são os dados carregados.";} }} />}<AuroraThemeButton /><button className="top-icon" type="button" onClick={(event) => { event.preventDefault(); setShowSettings(true); }} aria-label="Configurações"><Settings2 size={18} /></button></div></header>
       <button type="button" onClick={()=>{if(networkOnline)void syncNow();}} style={{margin:"4px 12px",padding:"8px",border:"1px solid var(--aurora-border)",borderRadius:10,background:"var(--aurora-surface)",color:"var(--aurora-ink)",fontSize:12}} aria-live="polite">{!networkOnline ? (pendingLocal?"Offline · alterações pendentes no aparelho":"Offline · dados locais") : syncConflict?"Conflito · cópias preservadas":backupPending?(isSyncing||autoSyncing?"Sincronizando · conferindo backup mensal":"Backup mensal pendente · tocar para sincronizar"):isSyncing||autoSyncing?"Sincronizando…":pendingLocal?"Salvo no aparelho · aguardando sincronização":"Conectado · tocar para sincronizar"}</button>
       {menuOpen && <div className="premium-menu-overlay" onClick={()=>setMenuOpen(false)}><aside className="premium-menu" aria-label="Menu de navegação" onClick={e=>e.stopPropagation()}><div className="premium-menu-heading"><strong>FINANÇAS</strong><button type="button" aria-label="Fechar menu" onClick={()=>setMenuOpen(false)}><X size={20}/></button></div><nav>{[["PAINEL",HomeIcon],["REGISTRO",ClipboardList],["HISTÓRICO",History],["CATEGORIAS",BarChart3],["LISTA",ClipboardList],["GRÁFICOS",BarChart3]].map(([name,Icon])=><button key={name as string} className={tab===name?"selected":""} type="button" onClick={()=>{setTab(name as string);setMenuOpen(false)}}><Icon size={19}/><span>{String(name).toLocaleLowerCase("pt-BR").replace(/^./, c => c.toLocaleUpperCase("pt-BR"))}</span></button>)}<button type="button" onClick={()=>{setMenuOpen(false);setShowSettings(true)}}><Settings2 size={19}/>Configurações</button></nav><div className="premium-menu-tools"><button type="button" className={`sync-now-button ${isSyncing ? "is-syncing" : ""}`} onClick={() => { void syncNow(); }} disabled={isSyncing} aria-label="Sincronizar agora" title={isSyncing ? "Sincronizando..." : "Sincronizar agora"}><RefreshCw size={15} /> <span>{isSyncing ? "Salvando" : "Sincronizar"}</span></button><button type="button" className={`bold-toggle ${boldText ? "active" : ""}`} onClick={toggleBoldText} aria-label="Alternar texto em negrito" title="Alternar negrito"><Bold size={15} /><span>Negrito</span></button><button className="undo-button" type="button" onClick={(event) => { event.preventDefault(); undoLastAction(); }} disabled={!canUndo} aria-label="Desfazer última ação" title="Desfazer última ação (Ctrl+Z)"><Undo2 size={16} /><span>Desfazer</span></button><button className="top-icon sign-out-button" type="button" onClick={() => { void handleSignOut(); }} aria-label="Sair da conta" title="Sair"><LogOut size={18} /><span>Sair</span></button></div></aside></div>}
       {showIconPicker && <div className="icon-picker-backdrop" role="presentation" onClick={() => setShowIconPicker(false)}><div className="icon-picker-modal" role="dialog" aria-modal="true" aria-labelledby="icon-picker-title" onClick={(event) => event.stopPropagation()}><div className="icon-picker-heading"><strong id="icon-picker-title">Escolher ícone</strong><button type="button" onClick={() => setShowIconPicker(false)} aria-label="Fechar escolha de ícone"><X size={16} /></button></div><div className="icon-picker-options">{appIconOptions.map((option) => <button type="button" className={appIcon === option.id ? "selected" : ""} key={option.id} onClick={() => chooseAppIcon(option.id)}><img src={`/icons/${option.id}.svg`} alt="" /><span>{option.label}</span></button>)}</div><small>Salvo automaticamente nesta conta.</small></div></div>}

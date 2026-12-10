@@ -105,3 +105,16 @@ test("financial questions scope named people without changing the active profile
  assert.match(answerFinance(plan("Fatura de Wesly e Perfil B"),data),/Qual deles/);
  assert.equal(data.person,"Wesly");
 });
+
+import {readFileSync} from "node:fs";
+test("end of registration requests real verification, without speaking receipts",()=>{
+ for(const q of ["Batata, terminei de registrar","Terminei os registros","Confirme se está tudo salvo".replace("Confirme","Confira"),"Verifique a sincronização","Está tudo sincronizado?"])assert.equal(farewellRequested(q),true,q);
+ assert.equal(farewellRequested("Registrei uma despesa"),false);
+ const home=readFileSync(new URL("../client/src/pages/Home.tsx",import.meta.url),"utf8");
+ assert.ok(!home.includes("batataAlert(registrationConfirmation("));
+ assert.ok(home.includes("Não consegui verificar esse lançamento no armazenamento do aparelho"));
+ assert.ok(home.includes("if(localDirtyRef.current&&!writeInFlightRef.current)void syncNow()"));
+ assert.ok(home.includes("uid!==checkingUid"));
+ assert.ok(home.includes("remote.updated_at!==lastCloudUpdatedAtRef.current"));
+ assert.ok(home.includes('return report("verified")'));
+});
