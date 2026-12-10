@@ -206,3 +206,19 @@ test("sync queue drains after automatic and manual writes and retains conflict g
  assert.ok(home.includes('updateQuery.eq("source_updated_at", currentVersion)'));
  assert.ok(home.includes("Backup mensal pendente"));
 });
+
+test("invoice panel can show January or February without changing December balance",()=>{
+ const rows=[buy(1,893,"Wesly","DESPESAS SIMPLES","CASA")];
+ const archive={"Janeiro 2027":[buy(2,100),buy(3,50,"Pai")],"Fevereiro 2027":[buy(4,75,"Wesly","CARTÃO","FUTURA"),buy(5,25,"Vanessa","CARTÃO","FUTURA")]};
+ const dec=financialPeriod(rows,archive,"Dezembro 2026","Dezembro 2026","Wesly");
+ const jan=financialPeriod(rows,archive,"Dezembro 2026","Janeiro 2027","Wesly");
+ const feb=financialPeriod(rows,archive,"Dezembro 2026","Fevereiro 2027","Wesly");
+ assert.equal(1640-dec.expenses,747);assert.equal(dec.card,0);
+ assert.deepEqual([jan.card,jan.generalInvoiceTotal],[100,150]);
+ assert.deepEqual([feb.card,feb.generalInvoiceTotal],[75,100]);
+ const home=readFileSync(new URL("../client/src/pages/Home.tsx",import.meta.url),"utf8");
+ assert.ok(home.includes("useInvoiceMonth?invoiceRead.card:dashboardRead.card"));
+ assert.ok(home.includes("useInvoiceMonth?invoiceRead.generalInvoiceTotal:dashboardRead.generalInvoiceTotal"));
+ assert.ok(home.includes("const leftover = dashboardRead.balance"));
+ assert.ok(home.includes("if(separateInvoice)setPanelInvoiceMonth(entryMonth)"));
+});
