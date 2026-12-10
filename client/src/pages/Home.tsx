@@ -1,6 +1,6 @@
 import {syncStatus} from "@/lib/syncStatus";
 import {financePolicy} from "@/lib/financePolicy";
-import {invoicePreferenceKey,invoiceMode,registrationMonth,invoiceMonthOptions,insertRegistration,openInvoiceMonth} from "@/lib/invoiceRegistration";
+import {invoicePreferenceKey,invoiceMode,invoiceAccountField,invoicePendingKey,invoicePreferenceDecision,registrationMonth,invoiceMonthOptions,insertRegistration,openInvoiceMonth} from "@/lib/invoiceRegistration";
 import {greetingName} from "@/lib/batataWake";
 import Batata from "@/components/Batata";
 import {dashboardFinance,originValidation,closingReport} from "@/lib/batataFinance";
@@ -562,6 +562,9 @@ export default function Home() {
   const [search, setSearch] = useState("");
   const [form, setForm] = useState<ExpenseForm>(emptyRegistrationForm);
   const [useInvoiceMonth,setUseInvoiceMonth]=useState(false);
+  const [invoicePrefRequest,setInvoicePrefRequest]=useState(0);
+  const [invoicePrefPending,setInvoicePrefPending]=useState(false);
+  const invoicePrefBusyRef=useRef(false);
   const [panelInvoiceMonth,setPanelInvoiceMonth]=useState("");
   const lastSubmittedFormRef = useRef<ExpenseForm | null>(null);
   const [message, setMessage] = useState("");
@@ -658,7 +661,11 @@ export default function Home() {
       }
       userIdRef.current = user.id;
       setSyncReceipt(null);setSyncFailed(false);
-      try{setUseInvoiceMonth(invoiceMode(localStorage,user.id));}catch{setUseInvoiceMonth(false);}
+      try{
+        const decision=invoicePreferenceDecision(localStorage,user.id,localIdentity?undefined:user.user_metadata?.[invoiceAccountField]);
+        setUseInvoiceMonth(decision.enabled);setInvoicePrefPending(decision.upload!==undefined);
+        if(decision.upload===undefined)localStorage.setItem(invoicePreferenceKey(user.id),String(decision.enabled));
+      }catch{setUseInvoiceMonth(false);setInvoicePrefPending(false);}
       const metadata = user.user_metadata as { full_name?: string; name?: string } | undefined;
       setAccountLabel(metadata?.full_name?.trim() || metadata?.name?.trim() || user.email || "usuário");
       const { data, error } = localIdentity ? {data:null,error:new Error("Offline")} : await supabase.from("finance_state").select("user_id, payload, updated_at").eq("user_id", user.id).maybeSingle();
@@ -1212,6 +1219,44 @@ export default function Home() {
     const timer=window.setInterval(check,3600000);
     return()=>{active=false;window.removeEventListener("online",check);document.removeEventListener("visibilitychange",visible);window.clearInterval(timer);};
   },[]);
+  // Account metadata contains a user preference only, never authorization.
+  // Separate it from finance_state to avoid conflicts with financial snapshots.
+  useEffect(()=>{
+    if(!cloudLoaded||cloudLoadError)return;
+    const uid=userIdRef.current;if(!uid)return;
+    let active=true;
+    const reconcile=async()=>{
+      if(!active||!navigator.onLine||invoicePrefBusyRef.current||offlineUser())return;
+      invoicePrefBusyRef.current=true;
+      try{
+        const {data:{user},error}=await supabase.auth.getUser();
+        if(error||!user||user.id!==uid||!active||userIdRef.current!==uid)return;
+        const decision=invoicePreferenceDecision(localStorage,uid,user.user_metadata?.[invoiceAccountField]);
+        setUseInvoiceMonth(decision.enabled);
+        if(decision.upload===undefined){
+          localStorage.setItem(invoicePreferenceKey(uid),String(decision.enabled));setInvoicePrefPending(false);return;
+        }
+        setInvoicePrefPending(true);
+        const pendingAtStart=localStorage.getItem(invoicePendingKey(uid));
+        const result=await supabase.auth.updateUser({data:{[invoiceAccountField]:decision.upload}});
+        if(result.error||result.data.user?.id!==uid||!active||userIdRef.current!==uid)return;
+        const verified=await supabase.auth.getUser();
+        if(verified.error||verified.data.user?.id!==uid||verified.data.user.user_metadata?.[invoiceAccountField]!==decision.upload||!active||userIdRef.current!==uid)return;
+        // Do not discard a newer explicit change while the request was running.
+        if(localStorage.getItem(invoicePendingKey(uid))!==pendingAtStart)return;
+        localStorage.setItem(invoicePreferenceKey(uid),String(decision.upload));
+        localStorage.removeItem(invoicePendingKey(uid));
+        setUseInvoiceMonth(decision.upload);setInvoicePrefPending(false);
+      }catch{if(active&&userIdRef.current===uid)setInvoicePrefPending(true);}
+      finally{invoicePrefBusyRef.current=false;}
+    };
+    const check=()=>{void reconcile();};
+    check();window.addEventListener("online",check);
+    const visible=()=>{if(document.visibilityState==="visible")check();};
+    document.addEventListener("visibilitychange",visible);
+    const timer=window.setInterval(check,15000);
+    return()=>{active=false;window.removeEventListener("online",check);document.removeEventListener("visibilitychange",visible);window.clearInterval(timer);};
+  },[cloudLoaded,cloudLoadError,invoicePrefRequest]);
   const closeSettings = () => {
     setShowSettings(false);
     notify("Cores e configurações salvas.");
@@ -1368,7 +1413,7 @@ export default function Home() {
   const resetAppState = () => {
     setTab("PAINEL");
     setAccountLabel("usuário");
-    setUseInvoiceMonth(false);
+    setUseInvoiceMonth(false);setInvoicePrefPending(false);
     setPanelInvoiceMonth("");
     setPeople([]);
     setOrigins([]);
@@ -1732,6 +1777,7 @@ export default function Home() {
         <span role="status" aria-live="polite" style={{display:"flex",alignItems:"center",gap:7,flex:"1 1 140px",minWidth:0,fontSize:12,fontWeight:600}}><span aria-hidden="true" style={{width:10,height:10,flexShrink:0,borderRadius:"50%",background:({green:"#22c55e",amber:"#eab308",red:"#ef4444",gray:"#9ca3af"})[connectionStatus.tone]}}/>{connectionStatus.label}</span>
         <button type="button" disabled={!networkOnline||isSyncing||autoSyncing||!!syncConflict} onClick={()=>void syncNow()} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,background:"transparent",color:"var(--aurora-ink)",border:"1px solid #9b69e3",borderRadius:20,padding:"7px 10px",fontSize:12,fontWeight:600,opacity:!networkOnline||isSyncing||autoSyncing||syncConflict?.remoteUpdatedAt?0.6:1}}><RefreshCw size={14}/>Sincronizar</button>
       </div>
+      {invoicePrefPending&&<div role="status" style={{margin:"0 12px",fontSize:12,color:"var(--aurora-ink)"}}>Preferência da fatura · aguardando confirmação da conta</div>}
       {menuOpen && <div className="premium-menu-overlay" onClick={()=>setMenuOpen(false)}><aside className="premium-menu" aria-label="Menu de navegação" onClick={e=>e.stopPropagation()}><div className="premium-menu-heading"><strong>FINANÇAS</strong><button type="button" aria-label="Fechar menu" onClick={()=>setMenuOpen(false)}><X size={20}/></button></div><nav>{[["PAINEL",HomeIcon],["REGISTRO",ClipboardList],["HISTÓRICO",History],["CATEGORIAS",BarChart3],["LISTA",ClipboardList],["GRÁFICOS",BarChart3]].map(([name,Icon])=><button key={name as string} className={tab===name?"selected":""} type="button" onClick={()=>{setTab(name as string);setMenuOpen(false)}}><Icon size={19}/><span>{String(name).toLocaleLowerCase("pt-BR").replace(/^./, c => c.toLocaleUpperCase("pt-BR"))}</span></button>)}<button type="button" onClick={()=>{setMenuOpen(false);setShowSettings(true)}}><Settings2 size={19}/>Configurações</button></nav><div className="premium-menu-tools"><button type="button" className={`sync-now-button ${isSyncing ? "is-syncing" : ""}`} onClick={() => { void syncNow(); }} disabled={isSyncing} aria-label="Sincronizar agora" title={isSyncing ? "Sincronizando..." : "Sincronizar agora"}><RefreshCw size={15} /> <span>{isSyncing ? "Salvando" : "Sincronizar"}</span></button><button type="button" className={`bold-toggle ${boldText ? "active" : ""}`} onClick={toggleBoldText} aria-label="Alternar texto em negrito" title="Alternar negrito"><Bold size={15} /><span>Negrito</span></button><button className="undo-button" type="button" onClick={(event) => { event.preventDefault(); undoLastAction(); }} disabled={!canUndo} aria-label="Desfazer última ação" title="Desfazer última ação (Ctrl+Z)"><Undo2 size={16} /><span>Desfazer</span></button><button className="top-icon sign-out-button" type="button" onClick={() => { void handleSignOut(); }} aria-label="Sair da conta" title="Sair"><LogOut size={18} /><span>Sair</span></button></div></aside></div>}
       {showIconPicker && <div className="icon-picker-backdrop" role="presentation" onClick={() => setShowIconPicker(false)}><div className="icon-picker-modal" role="dialog" aria-modal="true" aria-labelledby="icon-picker-title" onClick={(event) => event.stopPropagation()}><div className="icon-picker-heading"><strong id="icon-picker-title">Escolher ícone</strong><button type="button" onClick={() => setShowIconPicker(false)} aria-label="Fechar escolha de ícone"><X size={16} /></button></div><div className="icon-picker-options">{appIconOptions.map((option) => <button type="button" className={appIcon === option.id ? "selected" : ""} key={option.id} onClick={() => chooseAppIcon(option.id)}><img src={`/icons/${option.id}.svg`} alt="" /><span>{option.label}</span></button>)}</div><small>Salvo automaticamente nesta conta.</small></div></div>}
       <main className="sheet-main">
@@ -1741,7 +1787,7 @@ export default function Home() {
         {integrityIssues.length > 0 && <div className="sheet-message" role="alert">Inconsistência financeira detectada ({integrityIssues.length}). Nenhum registro foi corrigido automaticamente. {integrityIssues[0].month}: {integrityIssues[0].kind}.</div>}
       {tab === "PAINEL" && <Dashboard invoiceMonth={useInvoiceMonth?invoiceMonth:undefined} invoiceOptions={invoiceMonthOptions(new Date(),currentMonth,invoiceMonth)} onInvoiceMonthChange={setPanelInvoiceMonth} insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} dashboardExpenses={dashboardExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
         {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={selectedEntries}/></section>}
-        {tab === "REGISTRO" && <Register month={currentMonth} invoiceModeEnabled={useInvoiceMonth} onInvoiceModeChange={enabled=>{const uid=userIdRef.current;if(!uid)return;try{localStorage.setItem(invoicePreferenceKey(uid),String(enabled));setUseInvoiceMonth(enabled);setForm(f=>({...f,invoiceMonth:undefined}));}catch{notify("Não foi possível salvar a preferência.");}}} form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
+        {tab === "REGISTRO" && <Register month={currentMonth} invoiceModeEnabled={useInvoiceMonth} onInvoiceModeChange={enabled=>{const uid=userIdRef.current;if(!uid)return;try{localStorage.setItem(invoicePendingKey(uid),String(enabled));localStorage.setItem(invoicePreferenceKey(uid),String(enabled));setUseInvoiceMonth(enabled);setInvoicePrefPending(true);setInvoicePrefRequest(n=>n+1);setForm(f=>({...f,invoiceMonth:undefined}));}catch{notify("Não foi possível salvar a preferência.");}}} form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
         {tab === "HISTÓRICO" && <HistoryView invoiceModeEnabled={useInvoiceMonth} entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={invoiceMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
         {tab === "CATEGORIAS" && <CategoriesView people={people} origins={origins} expenses={expenses} hiddenExpenses={hiddenExpensesByMonth[currentMonth] || []} onRename={updateCategory} onAdd={addCategory} onRemove={removeCategory} />}
       {tab === "LISTA" && <ExpenseListView month={currentMonth} salary={isSalaryPerson ? summary.salary : 0} entries={selectedEntries} invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={invoiceMonth} selectedPerson={selectedPerson} expenses={visibleExpenses} paidExpenses={paidExpenses} onTogglePaid={togglePaidExpense} onToggleInvoicePaid={toggleInvoicePaid} />}
