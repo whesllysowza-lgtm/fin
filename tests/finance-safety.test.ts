@@ -222,3 +222,16 @@ test("invoice panel can show January or February without changing December balan
  assert.ok(home.includes("const leftover = dashboardRead.balance"));
  assert.ok(home.includes("if(separateInvoice)setPanelInvoiceMonth(entryMonth)"));
 });
+
+test("payment list uses the selected invoice period without moving ordinary expenses",()=>{
+ const home=readFileSync(new URL("../client/src/pages/Home.tsx",import.meta.url),"utf8");
+ assert.ok(home.includes("invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={invoiceMonth}"));
+ assert.ok(home.includes("group.month === currentInvoiceMonth && getInvoicePaidStatus"));
+ assert.ok(home.includes("useInvoiceMonth?(invoiceRead.card!==0?"));
+ assert.ok(home.includes("togglePaidExpenseState(current, invoiceMonth, \"FATURA\")"));
+ const rows=[buy(1,893,"Wesly","DESPESAS SIMPLES","CASA")];
+ const archive={"Janeiro 2027":[buy(2,490.13),buy(3,468.02,"Pai")]};
+ const jan=financialPeriod(rows,archive,"Dezembro 2026","Janeiro 2027","Wesly");
+ assert.equal(jan.card,490.13);assert.equal(sumMoney([1640,-893,-jan.card]),256.87);
+ assert.equal(financialPeriod(rows,archive,"Dezembro 2026","Dezembro 2026","Wesly").card,0);
+});
