@@ -891,11 +891,12 @@ export default function Home() {
   const selectedEntries = period.profileEntries;
   const visibleWeslyInvoiceCycles = useMemo(() => [{month: currentMonth, entries: period.profileInvoices.map(entry => ({...entry, sourceMonth: currentMonth}))}], [period, currentMonth]);
   const generalInvoiceEntries = useMemo(() => period.invoices.map(entry => ({...entry, sourceMonth: currentMonth})), [period, currentMonth]);
-  const batataData = {people,accountId:userIdRef.current||"",person:selectedPerson,salaryPerson,currentMonth,entries,archivedData,summaries,paidExpenses};
-  const dashboardRead = useMemo(()=>dashboardFinance(batataData,currentMonth),[entries,archivedData,currentMonth,selectedPerson,salaryPerson,summaries,userIdRef.current]);
-  const selectedExpenses = dashboardRead.expenses;
-  const dashboardExpenses = dashboardRead.dashboardExpenses;
   const invoiceMonth=useInvoiceMonth?(panelInvoiceMonth||openInvoiceMonth(new Date())):currentMonth;
+  const balanceInvoiceMonth=useInvoiceMonth?invoiceMonth:undefined;
+  const batataData = {people,accountId:userIdRef.current||"",person:selectedPerson,salaryPerson,currentMonth,entries,archivedData,summaries,paidExpenses,balanceInvoiceMonth};
+  const dashboardRead = useMemo(()=>dashboardFinance(batataData,currentMonth),[entries,archivedData,currentMonth,selectedPerson,salaryPerson,summaries,userIdRef.current,balanceInvoiceMonth]);
+  const selectedExpenses = dashboardRead.balanceExpenses;
+  const dashboardExpenses = dashboardRead.dashboardExpenses;
   const invoiceRead=financialPeriod(entries,archivedData,currentMonth,invoiceMonth,selectedPerson);
   const selectedCard = useInvoiceMonth?invoiceRead.card:dashboardRead.card;
   const generalInvoiceTotal = useInvoiceMonth?invoiceRead.generalInvoiceTotal:dashboardRead.generalInvoiceTotal;
