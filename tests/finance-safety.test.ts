@@ -271,3 +271,25 @@ test("automatic sync confirms clean startup, retries backup and preserves confli
  assert.ok(home.includes("if(!navigator.onLine||pendingSyncConflictRef.current||writeInFlightRef.current||persistTimerRef.current)return;"));
  assert.ok(home.includes('retry();\n    window.addEventListener("online",retry)'));
 });
+
+import {invoicePreferenceDecision,invoicePendingKey} from "../client/src/lib/invoiceRegistration.ts";
+test("account invoice preference migrates legacy opt-in without overwriting existing cloud choice",()=>{
+ const prefs=new Map<string,string>();
+ const storage={getItem:(k:string)=>prefs.get(k)??null,setItem:(k:string,v:string)=>{prefs.set(k,v)},removeItem:(k:string)=>{prefs.delete(k)}};
+ assert.deepEqual(invoicePreferenceDecision(storage,"A",undefined),{enabled:false,upload:undefined});
+ prefs.set(invoicePreferenceKey("A"),"true");
+ assert.deepEqual(invoicePreferenceDecision(storage,"A",undefined),{enabled:true,upload:true});
+ assert.deepEqual(invoicePreferenceDecision(storage,"A",false),{enabled:false,upload:undefined});
+ assert.deepEqual(invoicePreferenceDecision(storage,"B",true),{enabled:true,upload:undefined});
+ assert.deepEqual(invoicePreferenceDecision(storage,"B",undefined),{enabled:false,upload:undefined});
+ prefs.set(invoicePendingKey("A"),"false");
+ assert.deepEqual(invoicePreferenceDecision(storage,"A",true),{enabled:false,upload:false});
+ assert.deepEqual(invoicePreferenceDecision(storage,"B",true),{enabled:true,upload:undefined});
+});
+test("account preference sync verifies authenticated identity and server value",()=>{
+ const home=readFileSync(new URL("../client/src/pages/Home.tsx",import.meta.url),"utf8");
+ assert.ok(home.includes("supabase.auth.updateUser({data:{[invoiceAccountField]:decision.upload}})"));
+ assert.ok(home.includes("verified.data.user?.id!==uid"));
+ assert.ok(home.includes("verified.data.user.user_metadata?.[invoiceAccountField]!==decision.upload"));
+ assert.ok(home.includes("localStorage.getItem(invoicePendingKey(uid))!==pendingAtStart"));
+});
