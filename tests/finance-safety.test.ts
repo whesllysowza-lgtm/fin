@@ -263,3 +263,11 @@ test("sync indicator never claims confirmation without successful receipt",()=>{
  for(const change of [{online:false},{conflict:true},{backupPending:true},{busy:true},{pending:true},{failed:true}])assert.notEqual(syncStatus({...verified,...change}).tone,"green");
  assert.equal(syncStatus({...verified,now:3660000}).label,"Conectado · sincronizado há 1 h");
 });
+
+test("automatic sync confirms clean startup, retries backup and preserves conflict guards",()=>{
+ const home=readFileSync(new URL("../client/src/pages/Home.tsx",import.meta.url),"utf8");
+ assert.ok(home.includes("if(!syncReceipt||syncReceipt.uid!==userIdRef.current)void syncNow()"));
+ assert.ok(home.includes("if(localDirtyRef.current||backupPending){void syncNow();return;}"));
+ assert.ok(home.includes("if(!navigator.onLine||pendingSyncConflictRef.current||writeInFlightRef.current||persistTimerRef.current)return;"));
+ assert.ok(home.includes('retry();\n    window.addEventListener("online",retry)'));
+});
