@@ -253,3 +253,13 @@ test("central policy: 2400 independent scenarios across 12 month boundaries and 
   assert.equal(p.invoiceMonth,next);
  }
 });
+
+import {syncStatus,type SyncStatusInput} from "../client/src/lib/syncStatus.ts";
+test("sync indicator never claims confirmation without successful receipt",()=>{
+ const base:SyncStatusInput={online:true,conflict:false,backupPending:false,busy:false,pending:false,failed:false,verifiedAt:null,now:120000};
+ assert.equal(syncStatus(base).tone,"amber");
+ const verified={...base,verifiedAt:60000};
+ assert.deepEqual(syncStatus(verified),{label:"Conectado · sincronizado há 1 min",tone:"green"});
+ for(const change of [{online:false},{conflict:true},{backupPending:true},{busy:true},{pending:true},{failed:true}])assert.notEqual(syncStatus({...verified,...change}).tone,"green");
+ assert.equal(syncStatus({...verified,now:3660000}).label,"Conectado · sincronizado há 1 h");
+});
