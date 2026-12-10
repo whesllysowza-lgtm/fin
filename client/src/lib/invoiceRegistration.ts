@@ -26,3 +26,15 @@ export function insertRegistration<T extends {id:number}>(active:T[],archive:Rec
  if([active,...Object.values(archive)].some(rows=>rows.some(row=>row.id===entry.id)))throw Error("Identificador em conflito");
  return [entry,...recordedEntriesForMonth(active,archive,current,destination)];
 }
+
+export const invoiceAccountField="finance_invoice_month_mode";
+export const invoicePendingKey=(uid:string)=>invoicePreferenceKey(uid)+":pending";
+export type InvoicePreferenceStorage={getItem(key:string):string|null;setItem(key:string,value:string):void;removeItem(key:string):void};
+export function invoicePreferenceDecision(storage:InvoicePreferenceStorage,uid:string,cloud:unknown){
+ const pending=storage.getItem(invoicePendingKey(uid));
+ if(pending==="true"||pending==="false")return {enabled:pending==="true",upload:pending==="true"};
+ if(typeof cloud==="boolean")return {enabled:cloud,upload:undefined};
+ // A missing cloud preference is not an explicit false. Only migrate an existing opt-in.
+ const local=invoiceMode(storage,uid);
+ return {enabled:local,upload:local?true:undefined};
+}
