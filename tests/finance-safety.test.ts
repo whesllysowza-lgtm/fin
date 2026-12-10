@@ -217,8 +217,8 @@ test("invoice panel can show January or February without changing December balan
  assert.deepEqual([jan.card,jan.generalInvoiceTotal],[100,150]);
  assert.deepEqual([feb.card,feb.generalInvoiceTotal],[75,100]);
  const home=readFileSync(new URL("../client/src/pages/Home.tsx",import.meta.url),"utf8");
- assert.ok(home.includes("useInvoiceMonth?invoiceRead.card:dashboardRead.card"));
- assert.ok(home.includes("useInvoiceMonth?invoiceRead.generalInvoiceTotal:dashboardRead.generalInvoiceTotal"));
+ assert.ok(home.includes("useInvoiceMonth?policy.personalInvoice:dashboardRead.card"));
+ assert.ok(home.includes("useInvoiceMonth?policy.familyInvoice:dashboardRead.generalInvoiceTotal"));
  assert.ok(home.includes("const leftover = dashboardRead.balance"));
  assert.ok(home.includes("if(separateInvoice)setPanelInvoiceMonth(entryMonth)"));
 });
@@ -227,11 +227,29 @@ test("payment list uses the selected invoice period without moving ordinary expe
  const home=readFileSync(new URL("../client/src/pages/Home.tsx",import.meta.url),"utf8");
  assert.ok(home.includes("invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={invoiceMonth}"));
  assert.ok(home.includes("group.month === currentInvoiceMonth && getInvoicePaidStatus"));
- assert.ok(home.includes("useInvoiceMonth?(invoiceRead.card!==0?"));
+ assert.ok(home.includes("useInvoiceMonth?(policy.personalInvoice!==0?"));
  assert.ok(home.includes("togglePaidExpenseState(current, invoiceMonth, \"FATURA\")"));
  const rows=[buy(1,893,"Wesly","DESPESAS SIMPLES","CASA")];
  const archive={"Janeiro 2027":[buy(2,490.13),buy(3,468.02,"Pai")]};
  const jan=financialPeriod(rows,archive,"Dezembro 2026","Janeiro 2027","Wesly");
  assert.equal(jan.card,490.13);assert.equal(sumMoney([1640,-893,-jan.card]),256.87);
  assert.equal(financialPeriod(rows,archive,"Dezembro 2026","Dezembro 2026","Wesly").card,0);
+});
+
+import {financePolicy} from "../client/src/lib/financePolicy.ts";
+test("central policy: 2400 independent scenarios across 12 month boundaries and profiles",()=>{
+ let seed=81;const rnd=(n:number)=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed%n;};
+ const months=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
+ for(let i=0;i<2400;i++){
+  const month=months[i%12]+" 2026",next=nextMonthSafe(month),simple=rnd(150000),personal=rnd(120000),family=rnd(120000),old=rnd(80000),salary=164000;
+  const entries=[buy(1,simple/100,"Wesly","CONTA SIMPLES","CASA"),buy(2,old/100)];
+  const archivedData={[next]:[buy(3,personal/100),buy(4,family/100,"Pai")]};
+  const data={accountId:"test-account",person:"Wesly",salaryPerson:"Wesly",currentMonth:month,entries,archivedData,summaries:{[month]:{salary:salary/100,expenses:(simple+old)/100,card:old/100}},paidExpenses:{[next+"::FATURA"]:i%2===0},balanceInvoiceMonth:next};
+  const p=financePolicy(data,month);
+  assert.equal(Math.round(p.balance*100),salary-simple-personal);assert.equal(Math.round(p.familyInvoice*100),personal+family);
+  assert.equal(Math.round(p.personalInvoice*100),personal);assert.equal(p.invoicePaid,i%2===0);
+  assert.equal(Math.round(financePolicy({...data,balanceInvoiceMonth:undefined},month).balance*100),salary-simple-old);
+  assert.equal(Math.round(financePolicy({...data,person:"Pai"},month).personalInvoice*100),family);
+  assert.equal(p.invoiceMonth,next);
+ }
 });

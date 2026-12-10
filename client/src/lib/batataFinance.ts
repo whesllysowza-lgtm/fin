@@ -1,4 +1,5 @@
-import {financialPeriod, weslySimpleExpenseTotal, sumMoney, months, isValidMonth, auditPeriodIntegrity, expenseGroups, isRecordedCard, isRecordedInvoice, type RecordedEntry} from "./financeSafety.ts";
+import {financePolicy} from "./financePolicy.ts";
+import {sumMoney, months, isValidMonth, auditPeriodIntegrity, expenseGroups, isRecordedCard, isRecordedInvoice, type RecordedEntry} from "./financeSafety.ts";
 export const topics=["overview","expenses","card","invoice","personalInvoice","balance","salary","payments","categories","compare","annual","annualCompare","saving","commitment","future","missing","help","unknown","readonly"] as const;
 export type Topic=typeof topics[number];
 export type Plan={topic:Topic;period:string;profile?:string;profileChoices?:string[]};
@@ -12,16 +13,8 @@ export function shiftMonth(label:string,delta:number):string{
  return months[((index%12)+12)%12]+" "+Math.floor(index/12);
 }
 export function dashboardFinance(data:FinanceData,month:string){
- const p=financialPeriod(data.entries,data.archivedData,data.currentMonth,month,data.person);
- const salaryKnown=!!data.person&&data.person===data.salaryPerson&&typeof data.summaries[month]?.salary==="number"&&Number.isFinite(data.summaries[month].salary)&&data.summaries[month].salary>0;
- const salary=data.person&&data.person===data.salaryPerson?(data.summaries[month]?.salary||0):0;
- const expenses=norm(data.person)==="wesly"?weslySimpleExpenseTotal(data.entries,data.archivedData,data.currentMonth,month,data.accountId):p.expenses;
- // An opted-in Wesly dashboard budgets the displayed personal invoice against
- // the financial month's simple expenses, never the family invoice or both card months.
- const separate=norm(data.person)==="wesly"&&data.person===data.salaryPerson&&month===data.currentMonth&&!!data.balanceInvoiceMonth&&isValidMonth(data.balanceInvoiceMonth);
- const invoice=separate?financialPeriod(data.entries,data.archivedData,data.currentMonth,data.balanceInvoiceMonth!,data.person):p;
- const balanceExpenses=separate?sumMoney([expenses,invoice.card]):p.expenses;
- return {...p,dashboardExpenses:expenses,salary,salaryKnown,balanceExpenses,balanceInvoiceMonth:separate?data.balanceInvoiceMonth:undefined,balanceCard:invoice.card,balance:data.person&&data.person===data.salaryPerson?sumMoney([salary,-balanceExpenses]):0};
+ const p=financePolicy(data,month);
+ return {...p.financial,dashboardExpenses:p.dashboardExpenses,salary:p.salary,salaryKnown:p.salaryKnown,balanceExpenses:p.balanceExpenses,balanceInvoiceMonth:p.separate?p.invoiceMonth:undefined,balanceCard:p.separate?p.personalInvoice:p.financial.card,balance:p.balance};
 }
 export function knownMonths(d:FinanceData):string[]{return Array.from(new Set([d.currentMonth,...Object.keys(d.archivedData)])).filter(isValidMonth).sort((a,b)=>ordinal(a)-ordinal(b));}
 function ordinal(m:string){const [n,y]=m.split(" ");return Number(y)*12+months.indexOf(n);}
@@ -97,6 +90,7 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
  const periods=knownMonths(d);
  const year=Number(plan.period.split(" ")[1]);
  const relevant=plan.topic==="annualCompare"?periods.filter(m=>m.endsWith(" "+year)||m.endsWith(" "+(year-1))):plan.topic==="annual"?periods.filter(m=>m.endsWith(" "+year)):plan.topic==="compare"?[plan.period,shiftMonth(plan.period,-1)]:[plan.period];
+ if(plan.period===d.currentMonth&&d.balanceInvoiceMonth&&["overview","expenses","balance","commitment","payments","saving","invoice","personalInvoice","card"].includes(plan.topic))relevant.push(d.balanceInvoiceMonth);
  const issues=auditPeriodIntegrity(d.entries,d.archivedData,d.currentMonth,d.summaries);
  const relevantIssues=issues.filter(i=>relevant.includes(i.month));
  if(relevantIssues.length)return "Encontrei uma inconsistência financeira no período solicitado: "+Array.from(new Set(relevantIssues.map(i=>i.month+": "+i.kind))).slice(0,6).join("; ")+". Confira o aviso de auditoria antes de usar os valores. Não alterei nenhum lançamento.";
@@ -116,21 +110,23 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
  }
  if(!periods.includes(plan.period))return "Não há dados registrados para "+plan.period+". Isso não significa que suas despesas serão zero; ainda não tenho como confirmar.";
  const m=dashboardFinance(d,plan.period),prefix=d.person+", em "+plan.period+", ";
- const invoice=sumMoney(m.profileInvoices.map(e=>e.value));
+ const policy=financePolicy(d,plan.period);
+ const invoiceView=policy.invoice,invoiceMonth=policy.invoiceMonth;
+ const invoice=policy.personalInvoice;
  const simple=norm(d.person)==="wesly";
  const expenseLabel=simple?"despesas simples":"despesas pessoais";
  switch(plan.topic){
   case "expenses": return prefix+"suas "+expenseLabel+" são "+money(m.dashboardExpenses)+", e os gastos com cartão somam "+money(m.balanceCard)+(m.balanceInvoiceMonth?" na fatura de "+m.balanceInvoiceMonth:"")+". O total pessoal usado no saldo é "+money(m.balanceExpenses)+".";
-  case "card":return prefix+"seus gastos com cartão são "+money(m.card)+". A parte pessoal dos lançamentos classificados como fatura é "+money(invoice)+".";
+  case "card":return d.person+", na fatura de "+invoiceMonth+", seus gastos com cartão são "+money(policy.separate?invoice: m.card)+". A parte pessoal dos lançamentos classificados como fatura é "+money(invoice)+".";
   case "invoice":{
-   if(plan.profile){const registered=new Set([...(d.people||[]),d.salaryPerson,d.person,...m.invoices.map(e=>e.person)]);if(!registered.has(plan.profile))return "Não encontrei esse perfil na conta aberta.";return "A fatura registrada de "+plan.profile+" em "+plan.period+" é "+money(sumMoney(m.invoices.filter(e=>e.person===plan.profile).map(e=>e.value)))+". São valores registrados, não confirmação de pagamento.";} 
-   const people=Array.from(new Set([...(d.people||[]),d.salaryPerson,d.person,...m.invoices.map(e=>e.person)].filter(Boolean)));
+   if(plan.profile){const registered=new Set([...(d.people||[]),d.salaryPerson,d.person,...invoiceView.invoices.map(e=>e.person)]);if(!registered.has(plan.profile))return "Não encontrei esse perfil na conta aberta.";return "A fatura registrada de "+plan.profile+" em "+invoiceMonth+" é "+money(sumMoney(invoiceView.invoices.filter(e=>e.person===plan.profile).map(e=>e.value)))+". São valores registrados, não confirmação de pagamento.";} 
+   const people=Array.from(new Set([...(d.people||[]),d.salaryPerson,d.person,...invoiceView.invoices.map(e=>e.person)].filter(Boolean)));
    const centsByPerson=new Map<string,number>();
-   for(const entry of m.invoices)centsByPerson.set(entry.person,(centsByPerson.get(entry.person)||0)+Math.round(entry.value*100));
+   for(const entry of invoiceView.invoices)centsByPerson.set(entry.person,(centsByPerson.get(entry.person)||0)+Math.round(entry.value*100));
    const parts=people.map(person=>person+": "+money((centsByPerson.get(person)||0)/100));
-   return "Em "+plan.period+", a fatura registrada por perfil desta conta é: "+parts.join(". ")+". Valor total da fatura: "+money(m.generalInvoiceTotal)+". São valores registrados, não uma confirmação de pagamento.";
+   return "Em "+invoiceMonth+", a fatura registrada por perfil desta conta é: "+parts.join(". ")+". Valor total da fatura: "+money(policy.familyInvoice)+". São valores registrados, não uma confirmação de pagamento.";
   }
-  case "personalInvoice":return prefix+"somente a sua parte da fatura é "+money(invoice)+".";
+  case "personalInvoice":return d.person+", na fatura de "+invoiceMonth+", somente a sua parte da fatura é "+money(invoice)+".";
   case "balance":return m.salaryKnown?prefix+"seu saldo disponível calculado é "+money(m.balance)+", considerando "+money(m.salary)+" de salário e "+money(m.balanceExpenses)+" de despesas consideradas"+(m.balanceInvoiceMonth?", incluindo a fatura individual de "+m.balanceInvoiceMonth:"")+". Não é saldo bancário.":"Não há salário positivo informado para esse perfil e período. Não posso confirmar quanto você ainda pode gastar.";
   case "salary":return m.salaryKnown?prefix+"o salário registrado é "+money(m.salary)+".":"Não há salário positivo registrado para este perfil e período.";
   case "commitment":return m.salaryKnown?prefix+((m.balanceExpenses/m.salary)*100).toFixed(1).replace(".",",")+"% do salário está comprometido com os lançamentos pessoais.":"Preciso de um salário registrado para calcular o comprometimento.";
@@ -141,7 +137,7 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
   case "payments":{
    const groups=expenseGroups(m.profileEntries.filter(e=>!isRecordedCard(e.origin)&&!isRecordedInvoice(e.expense)));
    const rows=groups.map(g=>({...g,status:d.paidExpenses[plan.period+"::"+g.name]}));
-   if(m.profileInvoices.length)rows.push({name:"Fatura pessoal",value:invoice,status:d.paidExpenses[plan.period+"::FATURA"]});
+   if(invoice!==0)rows.push({name:"Fatura pessoal de "+invoiceMonth,value:invoice,status:d.paidExpenses[invoiceMonth+"::FATURA"]});
    if(!rows.length)return prefix+"não há contas classificadas para conferir.";
    return prefix+"os status registrados por categoria são: "+rows.slice(0,10).map(g=>g.name+" "+money(g.value)+" ("+(g.status===true?"marcada como paga":g.status===false?"pendente":"sem confirmação")+")").join("; ")+". A marcação é compartilhada por categoria e mês; não confirma a data do pagamento nem atraso.";
   }
@@ -156,7 +152,7 @@ export function answerFinance(plan:Plan,d:FinanceData):string{
    return prefix+(g?"a categoria de maior gasto é "+g.name+" ("+money(g.value)+"). Confira se há compras dispensáveis nessa categoria antes de assumir novas despesas. ":"não há gastos para analisar. ")+(m.salaryKnown?(m.balance<0?"Os lançamentos já superam seu salário; priorize despesas essenciais.":"O saldo calculado é "+money(m.balance)+". Reserve uma parte para contas ainda não registradas antes de decidir quanto poupar."):"Informe a renda para avaliar a capacidade de economia.");
   }
   case "future":return prefix+"os lançamentos já registrados somam "+money(m.expenses)+" para o seu perfil e a fatura geral "+money(m.generalInvoiceTotal)+". Isso é o valor registrado, não uma previsão nem garantia de quanto será pago.";
-  default:return prefix+"suas "+expenseLabel+" somam "+money(m.dashboardExpenses)+", cartão "+money(m.card)+" e fatura geral "+money(m.generalInvoiceTotal)+". "+(m.salaryKnown?"Seu saldo disponível calculado é "+money(m.balance)+". "+(m.balance<0?"Atenção: as despesas superam o salário.":"A renda comprometida é "+((m.expenses/m.salary)*100).toFixed(1).replace(".",",")+"%."):"Ainda não tenho salário positivo registrado para avaliar seu saldo.");
+  default:return prefix+"suas "+expenseLabel+" somam "+money(m.dashboardExpenses)+", cartão "+money(policy.separate?invoice:m.card)+" e fatura geral de "+invoiceMonth+" "+money(policy.familyInvoice)+". "+(m.salaryKnown?"Seu saldo disponível calculado é "+money(m.balance)+". "+(m.balance<0?"Atenção: as despesas superam o salário.":"A renda comprometida é "+((m.balanceExpenses/m.salary)*100).toFixed(1).replace(".",",")+"%."):"Ainda não tenho salário positivo registrado para avaliar seu saldo.");
  }
 }
 export function greeting(name:string,hour:number,variant:number):string{
@@ -174,7 +170,7 @@ export function proactiveAlerts(d:FinanceData):string[]{
   const m=dashboardFinance(d,d.currentMonth),out:string[]=[];
   if(m.salaryKnown&&m.balance<0)out.push("As despesas já superam o salário informado em "+money(-m.balance)+".");
   else if(m.salaryKnown&&m.balance===0)out.push("Seu saldo calculado chegou a zero. Confira os lançamentos.");
-  else if(m.salaryKnown&&m.expenses/m.salary>=.8)out.push("Pelo menos 80% da renda registrada está comprometida. Confira as despesas antes de assumir novas contas.");
+  else if(m.salaryKnown&&m.balanceExpenses/m.salary>=.8)out.push("Pelo menos 80% da renda registrada está comprometida. Confira as despesas antes de assumir novas contas.");
   const prev=shiftMonth(d.currentMonth,-1);
   if(knownMonths(d).includes(prev)){const p=dashboardFinance(d,prev);if(p.expenses>0&&m.expenses>=p.expenses*1.2)out.push("Os gastos registrados aumentaram "+money(sumMoney([m.expenses,-p.expenses]))+" em relação ao mês anterior. Compare as categorias.");}
   if(m.profileInvoices.length&&d.paidExpenses[d.currentMonth+"::FATURA"]===false)out.push("Sua fatura está marcada como pendente. O sistema não confirma a data real de vencimento.");

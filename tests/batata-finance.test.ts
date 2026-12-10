@@ -130,3 +130,11 @@ test("Wesly opted-in balance deducts only simple expenses and selected personal 
  assert.match(answerFinance({topic:"balance",period:data.currentMonth},data),/256,87/);
  assert.match(answerFinance({topic:"balance",period:data.currentMonth},data),/Janeiro 2027/);
 });
+
+test("Batata current invoice matches selected billing month and preserves explicit future period",()=>{
+ const data:FinanceData={...d,currentMonth:"Dezembro 2026",entries:[{id:1,person:"Wesly",origin:"CONTA SIMPLES",expense:"CASA",value:893}],archivedData:{"Janeiro 2027":[{id:2,person:"Wesly",origin:"CARTÃO",expense:"FATURA",value:490.13},{id:3,person:"Pai",origin:"CARTÃO",expense:"FATURA",value:468.02}]},summaries:{"Dezembro 2026":{salary:1640,expenses:893,card:0}},balanceInvoiceMonth:"Janeiro 2027",paidExpenses:{"Janeiro 2027::FATURA":true}};
+ assert.match(answerFinance({topic:"personalInvoice",period:data.currentMonth},data),/490,13/);
+ assert.match(answerFinance({topic:"invoice",period:data.currentMonth},data),/958,15/);
+ assert.match(answerFinance({topic:"payments",period:data.currentMonth},data),/Janeiro 2027/);
+ assert.match(answerFinance({topic:"balance",period:data.currentMonth},data),/256,87/);
+});
