@@ -303,3 +303,16 @@ test("WhatsApp invoice includes only selected person and period, with cent-exact
  assert.equal(decodeURIComponent(whatsappInvoiceUrl(result.message).split("text=")[1]),result.message);
  assert.equal(individualInvoiceMessage(rows,{},"Dezembro 2026","Dezembro 2026","Cristiane").rows.length,0);
 });
+
+import {invoicePosterData} from "../client/src/lib/invoicePoster.ts";
+test("individual poster never includes another person and keeps every recorded item",()=>{
+ const rows=[{id:1,person:"Vanessa",origin:"CARTÃO",expense:"FATURA",value:85,purchaseDate:"2026-12-10"},{id:2,person:"Vanessa",origin:"CARTÃO",expense:"FATURA",value:49.9},{id:3,person:"Vanessa",origin:"CARTÃO",expense:"FATURA",value:35.5}];
+ const poster=invoicePosterData("Vanessa","Janeiro 2027",rows);
+ assert.equal(poster.person,"Vanessa");assert.equal(poster.month,"Janeiro 2027");
+ assert.equal(poster.items.length,3);assert.ok(poster.total.includes("170,40"));assert.equal(poster.items[0].date,"10/12/2026");
+ assert.throws(()=>invoicePosterData("Vanessa","Janeiro 2027",[...rows,{...rows[0],id:4,person:"Pai"}]));
+ assert.throws(()=>invoicePosterData("Vanessa","Janeiro 2027",[]));
+ const long=Array.from({length:100},(_,i)=>({...rows[0],id:i+1,value:0.01}));
+ assert.equal(invoicePosterData("Vanessa","Janeiro 2027",long).items.length,100);
+ assert.ok(invoicePosterData("Vanessa","Janeiro 2027",long).total.includes("1,00"));
+});

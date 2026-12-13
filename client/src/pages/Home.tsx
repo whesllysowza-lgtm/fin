@@ -1,3 +1,4 @@
+import {renderInvoicePoster} from "@/lib/invoicePoster";
 import {individualInvoiceMessage,whatsappInvoiceUrl} from "@/lib/invoiceShare";
 import {syncStatus} from "@/lib/syncStatus";
 import {financePolicy} from "@/lib/financePolicy";
@@ -1830,23 +1831,54 @@ function Dashboard({ invoiceMonth,invoiceOptions,onInvoiceMonthChange,insights, 
   );
 }
 
+const FinanceShare=registerPlugin<{shareImage(options:{base64:string}):Promise<void>}>("FinanceShare");
 function InvoiceSharePanel({people,selectedPerson,month,active,archive,currentMonth,blocked,onClose}:{people:string[];selectedPerson:string;month:string;active:Entry[];archive:Record<string,Entry[]>;currentMonth:string;blocked:boolean;onClose:()=>void}){
   const [person,setPerson]=useState(people.includes(selectedPerson)?selectedPerson:people[0]||"");
   const [copyStatus,setCopyStatus]=useState("");
   const [confirmed,setConfirmed]=useState("");
+  const [poster,setPoster]=useState<{message:string;blob:Blob;url:string}|null>(null);
+  const [posterError,setPosterError]=useState("");
+  const [sharing,setSharing]=useState(false);
   let invoice:ReturnType<typeof individualInvoiceMessage<Entry>>|null=null;
   try{if(people.includes(person))invoice=individualInvoiceMessage(active,archive,currentMonth,month,person);}catch{}
   const message=invoice?.message||"";
   const ready=!blocked&&!!invoice&&invoice.rows.length>0&&confirmed===message;
+  useEffect(()=>{
+   let cancelled=false;let url="";
+   setPoster(null);setPosterError("");
+   if(!blocked&&invoice?.rows.length)void renderInvoicePoster(person,month,invoice.rows).then(blob=>{
+    if(cancelled)return;url=URL.createObjectURL(blob);setPoster({message,blob,url});
+   }).catch(e=>{if(!cancelled)setPosterError(e instanceof Error?e.message:"Não foi possível gerar o cartaz.");});
+   return()=>{cancelled=true;if(url)URL.revokeObjectURL(url);};
+  },[message,blocked]);
+  const currentPoster=poster?.message===message?poster:null;
+  const saveImage=()=>{if(!ready||!currentPoster)return;const a=document.createElement("a");a.href=currentPoster.url;a.download="fatura-individual.png";document.body.appendChild(a);a.click();a.remove();};
+  const shareImage=async()=>{
+   if(!ready||!currentPoster||sharing)return;setSharing(true);setCopyStatus("");
+   try{
+    if(Capacitor.isNativePlatform()){
+     const base64=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(",")[1]||"");reader.onerror=reject;reader.readAsDataURL(currentPoster.blob);});
+     await FinanceShare.shareImage({base64});
+    }else{
+     const file=new File([currentPoster.blob],"fatura-individual.png",{type:"image/png"});
+     if(navigator.canShare?.({files:[file]}))await navigator.share({files:[file],title:"Fatura individual"});
+     else{saveImage();setCopyStatus("Imagem preparada. Anexe-a à conversa no WhatsApp.");}
+    }
+   }catch(e){if(!(e instanceof Error&&e.name==="AbortError"))setCopyStatus("Não foi possível compartilhar a imagem. Use a opção de mensagem de texto.");}
+   finally{setSharing(false);}
+  };
   const copy=async()=>{try{await navigator.clipboard.writeText(message);setCopyStatus("Mensagem copiada.");}catch{setCopyStatus("Não foi possível copiar. Selecione o texto da prévia.");}};
   return <div className="icon-picker-backdrop" role="presentation" onClick={onClose}><section className="icon-picker-modal" role="dialog" aria-modal="true" aria-label="Compartilhar fatura individual" onClick={e=>e.stopPropagation()} style={{maxHeight:"85dvh",overflowY:"auto",width:"min(92vw,480px)"}}>
    <div className="icon-picker-heading"><strong>Enviar fatura individual</strong><button type="button" aria-label="Fechar" onClick={onClose}><X size={18}/></button></div>
    <label className="field-label">PESSOA<EmeraldSelect options={people} value={person} onChange={value=>{setPerson(value);setConfirmed("");setCopyStatus("");}} label="Pessoa da fatura"/></label>
    <p>Fatura de {month} · apenas os lançamentos desta pessoa. O valor é o total registrado, não uma confirmação de saldo em aberto.</p>
    {blocked?<p role="alert">Confira a sincronização e os avisos de auditoria antes de compartilhar.</p>:!invoice?<p role="alert">Não foi possível preparar a fatura.</p>:invoice.rows.length===0?<p>Não há itens nesta fatura.</p>:<>
-   <textarea aria-label="Prévia da mensagem" readOnly value={message} rows={10} style={{width:"100%",boxSizing:"border-box",resize:"vertical",background:"transparent",color:"inherit",border:"1px solid currentColor",borderRadius:8,padding:10,font:"inherit"}}/>
+   {currentPoster?<img src={currentPoster.url} alt="Cartaz da fatura individual selecionada" style={{width:"100%",height:"auto",borderRadius:12}}/>:<p role="status">{posterError||"Preparando cartaz individual..."}</p>}
+   <details><summary>Ver mensagem de texto</summary><textarea aria-label="Prévia da mensagem" readOnly value={message} rows={10} style={{width:"100%",boxSizing:"border-box",resize:"vertical",background:"transparent",color:"inherit",border:"1px solid currentColor",borderRadius:8,padding:10,font:"inherit"}}/></details>
    <label className="field-label" style={{display:"flex",flexDirection:"row",alignItems:"center",gap:8}}><input type="checkbox" checked={confirmed===message} onChange={e=>setConfirmed(e.target.checked?message:"")}/> Conferi a pessoa, os itens e o valor.</label>
-   <button type="button" className="premium-chart-link" disabled={!ready} onClick={()=>{if(ready)window.open(whatsappInvoiceUrl(message),"_blank","noopener,noreferrer");}}><MessageCircle size={17}/> Abrir WhatsApp</button>
+   <button type="button" className="premium-chart-link" disabled={!ready||!currentPoster||sharing} onClick={()=>void shareImage()}><MessageCircle size={17}/> Compartilhar cartaz · WhatsApp</button>
+   {!Capacitor.isNativePlatform()&&<button type="button" className="premium-chart-link" disabled={!ready||!currentPoster} onClick={saveImage}><Download size={17}/> Salvar imagem</button>}
+   <button type="button" className="premium-chart-link" disabled={!ready} onClick={()=>{if(ready)window.open(whatsappInvoiceUrl(message),"_blank","noopener,noreferrer");}}><MessageCircle size={17}/> Enviar como texto</button>
    <button type="button" className="premium-chart-link" disabled={!ready} onClick={()=>{if(ready)void copy();}}>Copiar mensagem</button>
    <small>Escolha o contato correto no WhatsApp e confirme o envio. Nenhuma mensagem é enviada automaticamente.</small>
    {copyStatus&&<p role="status">{copyStatus}</p>}</>}
