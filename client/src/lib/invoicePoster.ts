@@ -10,36 +10,63 @@ export async function renderInvoicePoster(person:string,month:string,rows:readon
  const data=invoicePosterData(person,month,rows);
  const canvas=document.createElement("canvas");canvas.width=1080;
  const ctx=canvas.getContext("2d");if(!ctx)throw Error("Imagem indisponível.");
- const wrap=(text:string,width:number,font:string)=>{
-  ctx.font=font;const lines:string[]=[];let line="";
-  for(const ch of Array.from(text)){if(line&&ctx.measureText(line+ch).width>width){lines.push(line.trim());line="";}line+=ch;}
-  if(line)lines.push(line.trim());return lines;
+ const font=(size:number,bold=false)=>(bold?"bold ":"")+size+"px Arial, sans-serif";
+ const wrap=(value:string,width:number,style:string)=>{
+  ctx.font=style;const lines:string[]=[];let line="";
+  for(const word of value.split(/\s+/)){const candidate=line?line+" "+word:word;if(ctx.measureText(candidate).width<=width){line=candidate;continue;}if(line){lines.push(line);line="";}for(const ch of Array.from(word)){if(line&&ctx.measureText(line+ch).width>width){lines.push(line);line="";}line+=ch;}}
+  if(line)lines.push(line);return lines;
  };
- const name=wrap(data.person,900,"bold 64px Arial");
- const items=data.items.map(r=>({...r,lines:wrap(r.label,620,"34px Arial")}));
- const rowHeight=(r:typeof items[number])=>Math.max(100,r.lines.length*43+(r.date?42:0)+30);
- const top=280+name.length*76;
- const height=top+190+items.reduce((n,r)=>n+rowHeight(r),0)+130;
+ const name=wrap(data.person,620,font(86,true));
+ const items=data.items.map(r=>({...r,lines:wrap(r.label,565,font(32,true))}));
+ const rowHeight=(r:typeof items[number])=>Math.max(108,r.lines.length*40+(r.date?32:0)+68);
+ const pillY=385+name.length*98;
+ const start=pillY+143;
+ const end=start+items.reduce((n,r)=>n+rowHeight(r),0);
+ const height=Math.max(1350,end+225);
  if(height>16000)throw Error("Fatura extensa demais para uma imagem. Use a mensagem de texto para enviar todos os itens.");
  canvas.height=height;
- const bg=ctx.createLinearGradient(0,0,1080,height);bg.addColorStop(0,"#180a2d");bg.addColorStop(.5,"#090510");bg.addColorStop(1,"#210c39");ctx.fillStyle=bg;ctx.fillRect(0,0,1080,height);
- const box=(x:number,y:number,w:number,h:number,r:number,fill:string,stroke?:string)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r);ctx.fillStyle=fill;ctx.fill();if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=3;ctx.stroke();}};
- box(30,30,1020,height-60,32,"#10091c","#9254dd");
- const text=(s:string,x:number,y:number,font:string,color="#ffffff",align:CanvasTextAlign="left")=>{ctx.font=font;ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline="middle";ctx.fillText(s,x,y);};
- text("FINANÇAS PREMIUM",80,95,"bold 29px Arial","#c6a4ff");
- text("FATURA INDIVIDUAL",80,160,"bold 48px Arial");
- text(data.month,80,220,"36px Arial","#d2b9f7");
- name.forEach((line,i)=>text(line,80,285+i*76,"bold 64px Arial"));
- box(80,top,920,130,24,"#52258d","#b47dff");
- text("TOTAL DA FATURA",112,top+34,"bold 25px Arial","#e1ccff");
- text(data.total,112,top+86,"bold 56px Arial");
- let y=top+175;
- for(const row of items){
-  const h=rowHeight(row);box(80,y,920,h-12,14,"#1b1228");
-  row.lines.forEach((line,i)=>text(line,104,y+30+i*43,"34px Arial"));
-  if(row.date)text(row.date,104,y+30+row.lines.length*43,"26px Arial","#c6b8d9");
-  text(row.value,975,y+32,"bold 33px Arial","#ffffff","right");y+=h;
+ const linear=(x:number,y:number,x2:number,y2:number,stops:[number,string][])=>{const g=ctx.createLinearGradient(x,y,x2,y2);stops.forEach(([p,c])=>g.addColorStop(p,c));return g;};
+ const rounded=(x:number,y:number,w:number,h:number,r:number,fill:string|CanvasGradient|null,stroke?:string|CanvasGradient,sw=3,glow=0)=>{
+  ctx.save();ctx.beginPath();ctx.roundRect(x,y,w,h,r);if(fill){ctx.fillStyle=fill;ctx.fill();}if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=sw;ctx.shadowColor="#cb00ff";ctx.shadowBlur=glow;ctx.stroke();}ctx.restore();
+ };
+ const text=(value:string,x:number,y:number,size:number,bold=false,color="#ffffff",align:CanvasTextAlign="left",max?:number)=>{ctx.font=font(size,bold);ctx.fillStyle=color;ctx.textAlign=align;ctx.textBaseline="middle";if(max)ctx.fillText(value,x,y,max);else ctx.fillText(value,x,y);};
+ const line=(x:number,y:number,x2:number,y2:number,color:string|CanvasGradient,sw=2)=>{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x2,y2);ctx.lineWidth=sw;ctx.strokeStyle=color;ctx.stroke();};
+ // Dark backdrop with curved purple ribbons, like the approved individual mockup.
+ ctx.fillStyle="#050208";ctx.fillRect(0,0,1080,height);
+ const ribbon=(x:number,y:number,flip:boolean)=>{
+  ctx.save();ctx.translate(x,y);if(flip)ctx.scale(-1,-1);
+  ctx.beginPath();ctx.moveTo(-120,-80);ctx.bezierCurveTo(70,40,450,-280,620,-140);ctx.lineTo(620,260);ctx.bezierCurveTo(420,80,120,300,-120,100);ctx.closePath();
+  ctx.fillStyle=linear(0,-100,430,250,[[0,"#080311"],[.45,"#28004e"],[.73,"#7000ae"],[1,"#100320"]]);ctx.fill();ctx.strokeStyle="#8300cb";ctx.shadowBlur=24;ctx.shadowColor="#8000ff";ctx.stroke();ctx.restore();
+ };
+ ribbon(750,145,false);ribbon(150,height-145,true);
+ rounded(17,62,1046,height-124,78,null,linear(0,60,1080,height-60,[[0,"#f030ff"],[.5,"#7400ff"],[1,"#ee2dff"]]),4,24);
+ text("FATURA INDIVIDUAL",540,190,72,true,"#ffffff","center",930);
+ const accent=linear(115,270,965,270,[[0,"#e000ff"],[.5,"#3f0068"],[1,"#e000ff"]]);
+ line(112,270,222,270,accent,3);line(858,270,968,270,accent,3);
+ text(data.month,540,270,39,false,"#ceb3eb","center",590);
+ // Avatar and vertical separator on the left; each invoice belongs to one person.
+ const ay=560;
+ ctx.save();ctx.beginPath();ctx.arc(190,ay,123,0,Math.PI*2);
+ const avatarBg=ctx.createRadialGradient(190,ay,14,190,ay,123);avatarBg.addColorStop(0,"#471b68");avatarBg.addColorStop(1,"#160326");ctx.fillStyle=avatarBg;ctx.fill();ctx.strokeStyle="#e526ff";ctx.lineWidth=4;ctx.shadowColor="#c900ff";ctx.shadowBlur=20;ctx.stroke();ctx.restore();
+ ctx.fillStyle=linear(190,ay-78,190,ay+78,[[0,"#f2d6ff"],[1,"#a15be9"]]);ctx.beginPath();ctx.arc(190,ay-32,38,0,Math.PI*2);ctx.fill();
+ ctx.beginPath();ctx.moveTo(118,ay+72);ctx.quadraticCurveTo(124,ay+15,190,ay+15);ctx.quadraticCurveTo(256,ay+15,262,ay+72);ctx.quadraticCurveTo(262,ay+84,250,ay+84);ctx.lineTo(130,ay+84);ctx.quadraticCurveTo(118,ay+84,118,ay+72);ctx.fill();
+ line(347,385,347,Math.max(820,end-18),linear(347,385,347,Math.max(820,end-18),[[0,"#ab24f6"],[1,"#400070"]]),3);
+ name.forEach((v,i)=>text(v,393,437+i*98,86,true,"#fff","left",600));
+ rounded(385,pillY,600,108,54,linear(385,pillY,985,pillY+108,[[0,"#b800e8"],[.5,"#8500c9"],[1,"#42007d"]]),"#c529ff",3,10);
+ text("Total: "+data.total,685,pillY+54,57,true,"#fff","center",548);
+ const cardIcon=(x:number,y:number)=>{rounded(x,y,57,40,8,null,"#fff",3);line(x+3,y+13,x+54,y+13,"#fff",3);line(x+10,y+29,x+22,y+29,"#fff",3);};
+ let y=start;
+ for(const item of items){
+  const h=rowHeight(item);cardIcon(391,y+9);
+  item.lines.forEach((v,i)=>text(v,462,y+25+i*40,32,true,"#fff","left",565));
+  const valueY=y+item.lines.length*40+22;
+  if(item.date)text(item.date,462,valueY,24,false,"#cdb9e3","left",235);
+  text(item.value,1003,valueY,36,true,"#fff","right",300);
+  line(391,y+h-12,1003,y+h-12,linear(391,y+h-12,1003,y+h-12,[[0,"#341747"],[.5,"#b862e9"],[1,"#341747"]]),2);y+=h;
  }
- text(data.items.length+" lançamento(s) • Total registrado",80,height-88,"26px Arial","#c6b8d9");
+ const footerY=height-205;
+ rounded(32,footerY,1016,143,64,linear(32,footerY,1048,footerY+143,[[0,"#230831"],[.5,"#12031e"],[1,"#290444"]]),"#7125a0",2);
+ text("FINANÇAS PREMIUM",540,footerY+46,33,true,"#fff","center");
+ text(data.items.length+" lançamento(s) • Total da fatura registrada",540,footerY+95,26,false,"#dfc4f5","center",930);
  return new Promise((resolve,reject)=>canvas.toBlob(blob=>blob?resolve(blob):reject(Error("Não foi possível gerar a imagem.")),"image/png"));
 }
