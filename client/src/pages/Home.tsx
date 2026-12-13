@@ -1,3 +1,4 @@
+import {individualInvoiceMessage,whatsappInvoiceUrl} from "@/lib/invoiceShare";
 import {syncStatus} from "@/lib/syncStatus";
 import {financePolicy} from "@/lib/financePolicy";
 import {invoicePreferenceKey,invoiceMode,invoiceAccountField,invoicePendingKey,invoicePreferenceDecision,registrationMonth,invoiceMonthOptions,insertRegistration,openInvoiceMonth} from "@/lib/invoiceRegistration";
@@ -18,7 +19,7 @@ import AuroraThemeButton from "@/components/AuroraThemeButton";
 import AuroraInsights, { AuroraBalanceRing, AuroraMoney } from "@/components/AuroraInsights";
 import { isPaidExpense, normalizePaidExpenses, paidExpenseKey, renamePaidExpense, togglePaidExpense as togglePaidExpenseState } from "@/lib/monthlyPaidExpenses";
 import { useTheme } from "@/contexts/ThemeContext";
-import { Menu, BarChart3, ChevronDown, CirclePlus, ClipboardList, History, Home as HomeIcon, Plus, Search, Settings2, Download, X, Pencil, Trash2, Undo2, LogOut, Eye, EyeOff, Bold, RefreshCw } from "lucide-react";
+import { Menu, BarChart3, ChevronDown, CirclePlus, ClipboardList, History, Home as HomeIcon, Plus, Search, Settings2, Download, X, Pencil, Trash2, Undo2, LogOut, Eye, EyeOff, Bold, RefreshCw, MessageCircle } from "lucide-react";
 
 type Entry = { id: number; person: string; origin: string; expense: string; value: number; purchaseDate?: string; invoiceOwnerUserId?: string | null };
 type InvoiceEntry = Entry & { sourceMonth: string };
@@ -552,6 +553,7 @@ export default function Home() {
   const [hiddenExpensesByMonth, setHiddenExpensesByMonth] = useState<Record<string, string[]>>({});
   const [paidExpenses, setPaidExpenses] = useState<Record<string, boolean>>({});
   const [selectedPerson, setSelectedPerson] = useState("");
+  const [showInvoiceShare,setShowInvoiceShare]=useState(false);
   const [currentMonth, setCurrentMonth] = useState(calendarMonth);
   const [archivedMonths, setArchivedMonths] = useState<string[]>([]);
   const [archivedData, setArchivedData] = useState<Record<string, Entry[]>>({});
@@ -1412,6 +1414,7 @@ export default function Home() {
 
   const resetAppState = () => {
     setTab("PAINEL");
+    setShowInvoiceShare(false);
     setAccountLabel("usuário");
     setUseInvoiceMonth(false);setInvoicePrefPending(false);
     setPanelInvoiceMonth("");
@@ -1785,7 +1788,8 @@ export default function Home() {
         {message && <div className="sheet-message" role="status">{message}</div>}
         {availableUpdate && <button type="button" className="premium-passkey-button" onClick={()=>{setSettingsTab("Atualização");setShowSettings(true);}}><Download size={17}/> Atualização disponível: {availableUpdate}</button>}
         {integrityIssues.length > 0 && <div className="sheet-message" role="alert">Inconsistência financeira detectada ({integrityIssues.length}). Nenhum registro foi corrigido automaticamente. {integrityIssues[0].month}: {integrityIssues[0].kind}.</div>}
-      {tab === "PAINEL" && <Dashboard invoiceMonth={useInvoiceMonth?invoiceMonth:undefined} invoiceOptions={invoiceMonthOptions(new Date(),currentMonth,invoiceMonth)} onInvoiceMonthChange={setPanelInvoiceMonth} insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} dashboardExpenses={dashboardExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} />}
+      {tab === "PAINEL" && <Dashboard invoiceMonth={useInvoiceMonth?invoiceMonth:undefined} invoiceOptions={invoiceMonthOptions(new Date(),currentMonth,invoiceMonth)} onInvoiceMonthChange={setPanelInvoiceMonth} insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} dashboardExpenses={dashboardExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} onShareInvoice={()=>setShowInvoiceShare(true)} />}
+        {tab==="PAINEL"&&showInvoiceShare&&<InvoiceSharePanel people={people} selectedPerson={selectedPerson} month={invoiceMonth} active={entries} archive={archivedData} currentMonth={currentMonth} blocked={!cloudLoaded||!!cloudLoadError||!!syncConflict||integrityIssues.some(issue=>issue.month===invoiceMonth)} onClose={()=>setShowInvoiceShare(false)}/>}
         {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={selectedEntries}/></section>}
         {tab === "REGISTRO" && <Register month={currentMonth} invoiceModeEnabled={useInvoiceMonth} onInvoiceModeChange={enabled=>{const uid=userIdRef.current;if(!uid)return;try{localStorage.setItem(invoicePendingKey(uid),String(enabled));localStorage.setItem(invoicePreferenceKey(uid),String(enabled));setUseInvoiceMonth(enabled);setInvoicePrefPending(true);setInvoicePrefRequest(n=>n+1);setForm(f=>({...f,invoiceMonth:undefined}));}catch{notify("Não foi possível salvar a preferência.");}}} form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
         {tab === "HISTÓRICO" && <HistoryView invoiceModeEnabled={useInvoiceMonth} entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={invoiceMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
@@ -1802,7 +1806,7 @@ export default function Home() {
   );
 }
 
-function Dashboard({ invoiceMonth,invoiceOptions,onInvoiceMonthChange,insights, people, settings, month, salary, showSalary, onToggleSalary, expenses, dashboardExpenses, leftover, card, generalInvoiceTotal, showMascot, selectedPerson, onPersonChange, onRegister, onHistory, onCharts, onCurrentMonth, onEditSalary }: { invoiceMonth?:string;invoiceOptions:string[];onInvoiceMonthChange:(month:string)=>void;insights: Entry[]; people: string[]; settings: IndicatorSettings; month: string; salary: number; showSalary: boolean; onToggleSalary: () => void; expenses: number; dashboardExpenses: number; leftover: number; card: number; generalInvoiceTotal: number; showMascot: boolean; selectedPerson: string; onPersonChange: (name: string) => void; onRegister: () => void; onHistory: () => void; onCharts:()=>void; onCurrentMonth: () => void; onEditSalary: () => void }) {
+function Dashboard({ invoiceMonth,invoiceOptions,onInvoiceMonthChange,insights, people, settings, month, salary, showSalary, onToggleSalary, expenses, dashboardExpenses, leftover, card, generalInvoiceTotal, showMascot, selectedPerson, onPersonChange, onRegister, onHistory, onCharts, onCurrentMonth, onEditSalary,onShareInvoice }: { invoiceMonth?:string;invoiceOptions:string[];onInvoiceMonthChange:(month:string)=>void;insights: Entry[]; people: string[]; settings: IndicatorSettings; month: string; salary: number; showSalary: boolean; onToggleSalary: () => void; expenses: number; dashboardExpenses: number; leftover: number; card: number; generalInvoiceTotal: number; showMascot: boolean; selectedPerson: string; onPersonChange: (name: string) => void; onRegister: () => void; onHistory: () => void; onCharts:()=>void; onCurrentMonth: () => void; onEditSalary: () => void;onShareInvoice:()=>void }) {
   const [showBalance, setShowBalance] = useState(true);
   const face = expenses === 0 ? "😐" : leftover > 0 ? "🙂" : "😟";
   const faceLabel = expenses === 0 ? "Ainda Sem Lançamentos" : leftover > 0 ? "Saldo Positivo" : leftover < 0 ? "Saldo Negativo" : "Saldo Zerado";
@@ -1819,10 +1823,34 @@ function Dashboard({ invoiceMonth,invoiceOptions,onInvoiceMonthChange,insights, 
         {settings.card && (invoiceMonth||normalizedLabel(selectedPerson) === "WESLY") && <Metric key={`${month}:${selectedPerson}:Valor total da fatura`} label="Valor total da fatura" value={generalInvoiceTotal} tone="danger" />}
       </div>
       <div className="dashboard-actions"><button type="button" onClick={(event) => { event.preventDefault(); onRegister(); }} className={`green-action ${leftover < 0 ? "danger-action" : ""}`}><CirclePlus size={19} /> Registrar despesa</button><button type="button" onClick={(event) => { event.preventDefault(); onHistory(); }} className="light-action"><History size={18} /> Ver histórico</button></div>
+      {people.length>0&&<button type="button" className="premium-chart-link" onClick={onShareInvoice}><MessageCircle size={18}/> Enviar fatura pelo WhatsApp</button>}
       {settings.expenses && <button type="button" className="premium-chart-link" onClick={onCharts}><BarChart3 size={17}/> Gráficos e últimos lançamentos</button>}
       {!settings.leftover && <div className="balance-face" aria-label={`Status financeiro: ${faceLabel}`}><span aria-hidden="true">{face}</span><small>{faceLabel}</small></div>}
     </section>
   );
+}
+
+function InvoiceSharePanel({people,selectedPerson,month,active,archive,currentMonth,blocked,onClose}:{people:string[];selectedPerson:string;month:string;active:Entry[];archive:Record<string,Entry[]>;currentMonth:string;blocked:boolean;onClose:()=>void}){
+  const [person,setPerson]=useState(people.includes(selectedPerson)?selectedPerson:people[0]||"");
+  const [copyStatus,setCopyStatus]=useState("");
+  const [confirmed,setConfirmed]=useState("");
+  let invoice:ReturnType<typeof individualInvoiceMessage<Entry>>|null=null;
+  try{if(people.includes(person))invoice=individualInvoiceMessage(active,archive,currentMonth,month,person);}catch{}
+  const message=invoice?.message||"";
+  const ready=!blocked&&!!invoice&&invoice.rows.length>0&&confirmed===message;
+  const copy=async()=>{try{await navigator.clipboard.writeText(message);setCopyStatus("Mensagem copiada.");}catch{setCopyStatus("Não foi possível copiar. Selecione o texto da prévia.");}};
+  return <div className="icon-picker-backdrop" role="presentation" onClick={onClose}><section className="icon-picker-modal" role="dialog" aria-modal="true" aria-label="Compartilhar fatura individual" onClick={e=>e.stopPropagation()} style={{maxHeight:"85dvh",overflowY:"auto",width:"min(92vw,480px)"}}>
+   <div className="icon-picker-heading"><strong>Enviar fatura individual</strong><button type="button" aria-label="Fechar" onClick={onClose}><X size={18}/></button></div>
+   <label className="field-label">PESSOA<EmeraldSelect options={people} value={person} onChange={value=>{setPerson(value);setConfirmed("");setCopyStatus("");}} label="Pessoa da fatura"/></label>
+   <p>Fatura de {month} · apenas os lançamentos desta pessoa. O valor é o total registrado, não uma confirmação de saldo em aberto.</p>
+   {blocked?<p role="alert">Confira a sincronização e os avisos de auditoria antes de compartilhar.</p>:!invoice?<p role="alert">Não foi possível preparar a fatura.</p>:invoice.rows.length===0?<p>Não há itens nesta fatura.</p>:<>
+   <textarea aria-label="Prévia da mensagem" readOnly value={message} rows={10} style={{width:"100%",boxSizing:"border-box",resize:"vertical",background:"transparent",color:"inherit",border:"1px solid currentColor",borderRadius:8,padding:10,font:"inherit"}}/>
+   <label className="field-label" style={{display:"flex",flexDirection:"row",alignItems:"center",gap:8}}><input type="checkbox" checked={confirmed===message} onChange={e=>setConfirmed(e.target.checked?message:"")}/> Conferi a pessoa, os itens e o valor.</label>
+   <button type="button" className="premium-chart-link" disabled={!ready} onClick={()=>{if(ready)window.open(whatsappInvoiceUrl(message),"_blank","noopener,noreferrer");}}><MessageCircle size={17}/> Abrir WhatsApp</button>
+   <button type="button" className="premium-chart-link" disabled={!ready} onClick={()=>{if(ready)void copy();}}>Copiar mensagem</button>
+   <small>Escolha o contato correto no WhatsApp e confirme o envio. Nenhuma mensagem é enviada automaticamente.</small>
+   {copyStatus&&<p role="status">{copyStatus}</p>}</>}
+  </section></div>;
 }
 
 function Metric({ label, value, visible = true, onToggleVisibility, editable, onClick, tone }: { label: string; value: number; visible?: boolean; onToggleVisibility?: () => void; editable?: boolean; onClick?: () => void; tone?: "danger" | "positive" }) {
