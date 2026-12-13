@@ -3,11 +3,18 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const read=(p)=>readFileSync(new URL("../"+p,import.meta.url),"utf8");
 const base="android/app/src/main/";
-test("FileProvider shares only the private APK update directory",()=>{
+test("FileProvider exposes only the dedicated private update and invoice image directories",()=>{
  const paths=read(base+"res/xml/file_paths.xml");
  assert.match(paths,/<cache-path name="finance_updates" path="finance-updates\/"\s*\/>/);
- assert.equal((paths.match(/<(?:cache-path|external-path|files-path|root-path|external-files-path|external-cache-path|external-media-path)\b/g)||[]).length,1);
+ assert.equal((paths.match(/<(?:cache-path|external-path|files-path|root-path|external-files-path|external-cache-path|external-media-path)\b/g)||[]).length,2);
  assert.match(read(base+"java/com/financas/controle/FinanceUpdatePlugin.java"),/new File\(getContext\(\).getCacheDir\(\),"finance-updates"\)/);
+ assert.match(paths,/<cache-path name="finance_shares" path="finance-shares\/"\s*\/>/);
+ const share=read(base+"java/com/financas/controle/FinanceSharePlugin.java");
+ assert.match(share,/new File\(getContext\(\).getCacheDir\(\),"finance-shares"\)/);
+ assert.match(share,/UUID.randomUUID\(\)/);
+ assert.match(share,/Intent.FLAG_GRANT_READ_URI_PERMISSION/);
+ assert.doesNotMatch(share,/FLAG_GRANT_WRITE_URI_PERMISSION|FLAG_GRANT_PERSISTABLE_URI_PERMISSION|Environment.getExternalStorage/);
+ assert.match(share,/Intent.createChooser/);
  const manifest=read(base+"AndroidManifest.xml");
  assert.match(manifest,/<provider[\s\S]*?android:exported="false"[\s\S]*?android:grantUriPermissions="true"/);
 });
