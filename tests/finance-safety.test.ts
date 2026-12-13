@@ -293,3 +293,13 @@ test("account preference sync verifies authenticated identity and server value",
  assert.ok(home.includes("verified.data.user.user_metadata?.[invoiceAccountField]!==decision.upload"));
  assert.ok(home.includes("localStorage.getItem(invoicePendingKey(uid))!==pendingAtStart"));
 });
+
+import {individualInvoiceMessage,whatsappInvoiceUrl} from "../client/src/lib/invoiceShare.ts";
+test("WhatsApp invoice includes only selected person and period, with cent-exact total",()=>{
+ const rows=[{id:1,person:"Vanessa",origin:"CARTÃO",expense:"FATURA",value:10.15,purchaseDate:"2026-12-10"},{id:2,person:"Vanessa",origin:"CARTÃO",expense:"FATURA",value:20.25},{id:3,person:"Wesly",origin:"CARTÃO",expense:"FATURA",value:500},{id:4,person:"Vanessa",origin:"PIX",expense:"Alimentação",value:700}];
+ const result=individualInvoiceMessage([],{"Janeiro 2027":rows,"Novembro 2026":[{...rows[0],id:5,value:900}]},"Dezembro 2026","Janeiro 2027","Vanessa");
+ assert.equal(result.total,30.4);assert.equal(result.rows.length,2);
+ assert.ok(result.message.includes("10/12/2026"));assert.ok(result.message.includes("30,40"));assert.ok(!result.message.includes("Wesly"));assert.ok(!result.message.includes("700"));assert.ok(!result.message.includes("900"));
+ assert.equal(decodeURIComponent(whatsappInvoiceUrl(result.message).split("text=")[1]),result.message);
+ assert.equal(individualInvoiceMessage(rows,{},"Dezembro 2026","Dezembro 2026","Cristiane").rows.length,0);
+});
