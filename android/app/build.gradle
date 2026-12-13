@@ -7,6 +7,7 @@ android {
         applicationId "com.whesllysowza.financaspremium"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
+        // Retry unpublished 1.74 after private invoice sharing security validation fix.
         versionCode 85
         versionName "1.74"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
