@@ -328,15 +328,35 @@ test("edit dialog adapts to reduced visual viewport and reveals the focused amou
  assert.equal(focusedFieldScrollDelta(80,124,55,184),0);
  assert.equal(focusedFieldScrollDelta(90,260,55,184),35);
 });
-test("history editor scrolls independently with actions outside the fields, and Android resizes for the keyboard",()=>{
+test("Android entry amount editor never opens the system keyboard; browser keeps conventional input",()=>{
  const home=readFileSync(new URL("../client/src/pages/Home.tsx",import.meta.url),"utf8");
  const css=readFileSync(new URL("../client/src/index.css",import.meta.url),"utf8");
  const manifest=readFileSync(new URL("../android/app/src/main/AndroidManifest.xml",import.meta.url),"utf8");
  const activity=readFileSync(new URL("../android/app/src/main/java/com/financas/controle/MainActivity.java",import.meta.url),"utf8");
- assert.ok(home.includes("bindEditViewport(editBackdropRef.current, editFieldsRef.current)"));
- assert.match(home,/className="edit-entry-fields"[\s\S]*?aria-label="Valor"[\s\S]*?<\/div>\s*<div className="month-modal-actions edit-entry-actions"/);
+ const pad=readFileSync(new URL("../client/src/components/EntryAmountPad.tsx",import.meta.url),"utf8");
+ assert.ok(home.includes("if (nativeEntryEditor || !editing"));
+ assert.ok(home.includes("nativeEntryEditor && amountPadOpen ? <EntryAmountPad"));
+ assert.ok(home.includes('nativeEntryEditor && <div className="edit-entry-value-wrap"'));
+ assert.ok(home.includes('!nativeEntryEditor && <label className="field-label">VALOR<input'));
+ assert.ok(!/<(?:input|textarea)\b|contentEditable/.test(pad));
  assert.match(css,/\.edit-entry-fields\s*\{[^}]*overflow-y:\s*auto/);
- assert.match(manifest,/android:windowSoftInputMode="adjustResize"/);
- assert.ok(activity.includes("SOFT_INPUT_ADJUST_RESIZE"));
- assert.ok(!activity.includes("SOFT_INPUT_ADJUST_PAN"));
+ assert.match(manifest,/android:windowSoftInputMode="adjustPan"/);
+ assert.ok(activity.includes("SOFT_INPUT_ADJUST_PAN"));
+ assert.ok(!activity.includes("SOFT_INPUT_ADJUST_RESIZE"));
+});
+import {startAmountPad,pressAmountPad} from "../client/src/lib/entryAmountPad.ts";
+test("entry amount keypad: replacing, editing cents, backspace, clearing and exact parsing",()=>{
+ const old=startAmountPad(10.9);
+ assert.deepEqual(old,{text:"10,90",replace:true});
+ const amount=["2","0",",","5","1","9"].reduce(pressAmountPad,old);
+ assert.deepEqual(amount,{text:"20,51",replace:false});
+ assert.equal(parseMoney(amount.text),20.51);
+ const corrected=pressAmountPad(pressAmountPad(amount,"backspace"),"0");
+ assert.equal(parseMoney(corrected.text),20.5);
+ assert.deepEqual(pressAmountPad(old,"backspace"),{text:"10,9",replace:false});
+ assert.deepEqual(pressAmountPad(old,"clear"),{text:"",replace:false});
+ assert.equal(parseMoney(["0",",","0","1"].reduce(pressAmountPad,old).text),0.01);
+ assert.equal(parseMoney(["0","0","8"].reduce(pressAmountPad,old).text),8);
+ assert.equal(parseMoney(startAmountPad(1234.56).text),1234.56);
+ assert.deepEqual(old,{text:"10,90",replace:true});
 });
