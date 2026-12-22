@@ -730,7 +730,6 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
  --aurora-violet:var(--palette-accent);--aurora-mint:var(--palette-accent);
  --custom-action:var(--palette-button-end,#156b9a);
  --premium-readable:linear-gradient(var(--gradient-angle),var(--palette-button-start,#19658d),var(--palette-button-end,#156b9a));
- --palette-logo-gradient:linear-gradient(var(--gradient-angle),var(--palette-logo-start,#83c8f1),var(--palette-logo-end,#75b7e0));
  --palette-chart-0:hsl(var(--custom-hue) 68% 48%);--palette-chart-1:hsl(calc(var(--custom-hue) + 36) 65% 63%);
  --palette-chart-2:hsl(calc(var(--custom-hue) - 36) 64% 39%);--palette-chart-3:hsl(calc(var(--custom-hue) + 68) 53% 72%);
  --palette-chart-4:hsl(calc(var(--custom-hue) - 68) 59% 53%);--palette-chart-5:hsl(var(--custom-hue) 25% 76%);
@@ -738,9 +737,12 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
 :root.dark{--palette-accent:var(--palette-dark-accent,#8fd3ff);--emerald-active:var(--palette-accent);--emerald-active-bg:color-mix(in srgb,var(--palette-accent) 16%,var(--aurora-surface));}
 .sheet-app.aurora-app,.dark .sheet-app.aurora-app{--theme-primary:var(--palette-accent)!important;--aurora-account-accent:var(--palette-accent);--theme-shadow-soft:color-mix(in srgb,var(--palette-accent) 16%,transparent);}
 .sheet-app.aurora-app .sheet-logo.palette-logo,.auth-screen.palette-auth .auth-logo.palette-logo,html.android-native .violet-auth.palette-auth .auth-logo.palette-logo,.palette-logo-preview{
- isolation:isolate;background:var(--palette-logo-gradient)!important;overflow:hidden;border:1px solid var(--palette-accent)!important;box-shadow:none!important;
+ isolation:isolate;background:#08050d!important;overflow:hidden;border:0!important;box-shadow:none!important;
 }
-.palette-logo img{display:block;width:100%;height:100%;object-fit:cover;mix-blend-mode:luminosity;}
+/* Brand artwork is fixed: no tint, blend, grayscale, or palette border. */
+.sheet-app.aurora-app .sheet-logo.palette-logo img,.auth-screen.palette-auth .auth-logo.palette-logo img,.palette-logo-preview img{
+ display:block;width:100%;height:100%;object-fit:cover;mix-blend-mode:normal!important;filter:none!important;opacity:1!important;
+}
 .palette-logo-preview{display:block;width:42px;height:42px;border-radius:12px;flex-shrink:0;}
 .premium-gradient-preview{display:flex;justify-content:center;align-items:center;gap:10px;}
 .sheet-app.aurora-app :is(.green-action:not(.danger-action),.register-button,.settings-done,.modal-confirm),
@@ -774,4 +776,4 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
 .auth-screen.palette-auth .auth-card .native-password-toggle{color:var(--login-accent)!important;}
 .auth-screen.palette-auth .auth-card .auth-message{background:var(--login-soft)!important;color:var(--login-accent)!important;}
 .auth-screen.palette-auth .auth-card .auth-error{background:color-mix(in srgb,var(--aurora-danger) 12%,var(--login-panel))!important;color:var(--aurora-danger)!important;}
-html.android-native .auth-logo[data-logo-error=true]::after{background:var(--premium-readable)!important;}
+html.android-native .auth-logo[data-logo-error=true]::after{background:#572aa1!important;}
