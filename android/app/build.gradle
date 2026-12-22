@@ -8,6 +8,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Unified appearance, launcher variants and no voice assistant.
+        // Rebuild the same unpublished version after improving the launcher migration QA.
         versionCode 92
         versionName "1.81"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
