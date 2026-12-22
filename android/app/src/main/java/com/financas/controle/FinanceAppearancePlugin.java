@@ -10,9 +10,8 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 @CapacitorPlugin(name="FinanceAppearance")
 public class FinanceAppearancePlugin extends Plugin {
  @PluginMethod public void setLauncherIcon(PluginCall call){
-   String tone=call.getString("tone");
-   try{LauncherAppearance.select(getContext(),tone);call.resolve();}
-   catch(Exception e){call.reject("Não foi possível alterar o ícone");}
+   // Backward compatibility for a previously cached UI: the launcher brand is now permanent.
+   call.resolve();
  }
  @PluginMethod public void setSystemBars(PluginCall call){
    boolean dark=Boolean.TRUE.equals(call.getBoolean("dark",true));

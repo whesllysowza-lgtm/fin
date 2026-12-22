@@ -3,9 +3,9 @@
 
     <application
         android:allowBackup="false" android:usesCleartextTraffic="false"
-        android:icon="@drawable/finance_premium_logo"
+        android:icon="@drawable/finance_premium_launcher_original"
         android:label="@string/app_name"
-        android:roundIcon="@drawable/finance_premium_logo"
+        android:roundIcon="@drawable/finance_premium_launcher_original"
         android:supportsRtl="true"
         android:theme="@style/AppTheme.NoActionBar">
 
@@ -20,114 +20,77 @@
 
         </activity>
 
-        <!-- Preserve previous alias identities on upgrade; every icon uses the original purple brand. -->
-        <activity-alias android:name="com.financas.controle.LauncherOriginal"
+        <!-- Permanent launcher identity: do not switch components when changing appearance. -->
+        <activity-alias android:name="com.financas.controle.LauncherPremium"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="true" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+        </activity-alias>
+
+        <!-- Compatibility components for explicit launches from previously pinned icons; not discoverable by the launcher. -->
+        <activity-alias android:name="com.financas.controle.LauncherOriginal"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="true" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherRed"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherOrange"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherGold"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherGreen"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherEmerald"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherTeal"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherBlue"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherIndigo"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherViolet"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherPink"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherRuby"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_launcher_original" android:roundIcon="@drawable/finance_premium_launcher_original">
         </activity-alias>
 
         <service android:name="com.financas.controle.FinanceUpdateJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />

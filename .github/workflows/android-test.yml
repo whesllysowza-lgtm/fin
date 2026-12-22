@@ -42,7 +42,7 @@ jobs:
           aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           "$aapt" dump resources "$apk" > "$RUNNER_TEMP/resources.txt"
-          grep -F 'drawable/finance_premium_logo' "$RUNNER_TEMP/resources.txt"
+          grep -F 'drawable/finance_premium_launcher_original' "$RUNNER_TEMP/resources.txt"
           python3 - "$apk" "$RUNNER_TEMP/badging.txt" <<'PY'
           import sys, re, zipfile
           from pathlib import Path
