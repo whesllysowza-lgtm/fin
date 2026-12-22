@@ -740,7 +740,7 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
 .sheet-app.aurora-app .sheet-logo.palette-logo,.auth-screen.palette-auth .auth-logo.palette-logo,html.android-native .violet-auth.palette-auth .auth-logo.palette-logo,.palette-logo-preview{
  isolation:isolate;background:var(--palette-logo-gradient)!important;overflow:hidden;border:1px solid var(--palette-accent)!important;box-shadow:none!important;
 }
-.palette-logo img{display:block;width:100%;height:100%;object-fit:cover;mix-blend-mode:multiply;}
+.palette-logo img{display:block;width:100%;height:100%;object-fit:cover;mix-blend-mode:luminosity;}
 .palette-logo-preview{display:block;width:42px;height:42px;border-radius:12px;flex-shrink:0;}
 .premium-gradient-preview{display:flex;justify-content:center;align-items:center;gap:10px;}
 .sheet-app.aurora-app :is(.green-action:not(.danger-action),.register-button,.settings-done,.modal-confirm),

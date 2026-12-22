@@ -39,7 +39,12 @@ test("launch aliases are one default, same activity and same logo artwork, no vo
  for(const tone of launcherTones){
    const alias=aliases.find(x=>x.includes('Launcher'+tone+'"'));assert.ok(alias,tone);
    assert.ok(alias.includes('android:targetActivity="com.financas.controle.MainActivity"'));
-   if(tone!=="Original"){const icon=read("android/app/src/main/res/drawable/finance_launcher_"+tone.toLowerCase()+".xml");assert.match(icon,/android:src="@drawable\/finance_premium_logo"/);assert.match(icon,/android:tintMode="multiply"/);}
+   const resource=tone==="Original"?"finance_premium_neutral":"finance_launcher_"+tone.toLowerCase();
+   assert.ok(alias.includes('android:icon="@drawable/'+resource+'"'));
+   assert.ok(alias.includes('android:roundIcon="@drawable/'+resource+'"'));
+   const png=readFileSync(new URL("../android/app/src/main/res/drawable-nodpi/"+resource+".png",import.meta.url));
+   assert.equal(png.subarray(0,8).toString("hex"),"89504e470d0a1a0a");
+   assert.equal(png.readUInt32BE(16),192);assert.equal(png.readUInt32BE(20),192);
  }
  assert.ok(settings.includes("setComponentEnabledSettings(settings)"));
  assert.ok(settings.includes("DONT_KILL_APP"));
@@ -48,18 +53,30 @@ test("launch aliases are one default, same activity and same logo artwork, no vo
  assert.match(app,/saveDevicePalette\(localStorage,chosen\)/);
  assert.match(auth,/palette-auth/);
  assert.match(auth,/palette-logo/);
+ assert.match(auth,/premium-mobile-neutral\.png/);
+ assert.match(app,/premium-mobile-neutral\.png/);
+ assert.doesNotMatch(app,/cloudLoadError\|\|!userIdRef\.current\|\|showSettings\|\|!Capacitor/);
  assert.match(read("client/src/main.tsx"),/applyPresentationTheme\(document.documentElement, readDevicePalette\(localStorage\)\)/);
 });
 test("rendered login and dashboard accents match persisted palette in both modes",async()=>{
  const require=createRequire(import.meta.url),esbuild=createRequire(require.resolve("vite/package.json"))("esbuild");
  const chrome=[process.env.CHROME_BIN,"google-chrome","google-chrome-stable","chromium","chromium-browser"].filter(Boolean).map(name=>spawnSync("which",[name],{encoding:"utf8"})).find(result=>result.status===0)?.stdout.trim();
  assert.ok(chrome,"Chrome required for palette UI regression");
+ const artwork=readFileSync(new URL("../client/public/icons/premium-mobile-neutral.png",import.meta.url)).toString("base64");
  const fixture=`
  import {applyPresentationTheme,presentationTokens,readDevicePalette,saveDevicePalette} from "./client/src/lib/presentationTheme";
  function check(ok,msg){if(!ok)throw Error(msg)}
  function color(hex){let i=document.createElement("i");i.style.color=hex;document.body.append(i);const c=getComputedStyle(i).color;i.remove();return c}
- try{
+ (async()=>{try{
    const root=document.documentElement;
+   const image=document.querySelector("#login-logo img");
+   await image.decode();
+   const canvas=document.createElement("canvas");canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+   const ctx=canvas.getContext("2d");ctx.drawImage(image,0,0);
+   const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+   let darkPixels=0,lightPixels=0;
+   for(let i=0;i<rgba.length;i+=4){check(rgba[i]===rgba[i+1]&&rgba[i]===rgba[i+2],"Original purple color remains in logo");if(rgba[i]<20)darkPixels++;if(rgba[i]>200)lightPixels++;}
+   check(darkPixels>100&&lightPixels>100,"Logo lost dark background or highlights");
    for(const p of [{start:"#240000",end:"#d51c15",angle:135},{start:"#06543d",end:"#15966c",angle:90},{start:"#522099",end:"#d4a0ff",angle:180}]){
      saveDevicePalette(localStorage,p);applyPresentationTheme(root,readDevicePalette(localStorage));
      const tokens=presentationTokens(p);
@@ -75,16 +92,16 @@ test("rendered login and dashboard accents match persisted palette in both modes
        check(title.color===expected,"Login label mismatch");
        check(login.backgroundImage===register.backgroundImage&&login.backgroundImage.includes("linear-gradient"),"Login and dashboard buttons use different gradient");
        check(logo.backgroundImage.includes("linear-gradient"),"Logo not tinted");
-       check(getComputedStyle(document.querySelector("#login-logo img")).mixBlendMode==="multiply","Original artwork is not blended");
+       check(getComputedStyle(document.querySelector("#login-logo img")).mixBlendMode==="luminosity","Neutral artwork is not blended");
        check(getComputedStyle(document.querySelector("#negative")).backgroundImage!==register.backgroundImage,"Semantic negative balance lost");
      }
    }
    document.body.dataset.qa="passed";
- }catch(error){document.body.dataset.qa="failed";document.body.append(document.createTextNode(String(error)));}
+ }catch(error){document.body.dataset.qa="failed";document.body.append(document.createTextNode(String(error)));}})();
  `;
  const {outputFiles}=await esbuild.build({stdin:{contents:fixture,loader:"ts",resolveDir:process.cwd()},bundle:true,write:false,platform:"browser",format:"iife"});
  const css=read("client/src/index.css").replace(/^@import[^;]*;\s*/gm,"")+"\n"+read("client/src/aurora.css")+"\n*{transition:none!important;animation:none!important}";
- const markup='<main class="auth-screen violet-auth palette-auth"><section class="auth-card"><span class="auth-logo palette-logo" id="login-logo"><img alt=""></span><span class="modal-kicker" id="kicker">FINANÇAS PREMIUM</span><form class="auth-form"><button id="login" type="submit">Entrar</button></form></section></main><div class="sheet-app aurora-app"><button id="sync" style="border:1px solid var(--theme-primary)">Sincronizar</button><button id="register" class="register-button">Registrar</button><div id="negative" class="aurora-hero aurora-negative">Saldo negativo</div></div>';
+ const markup='<main class="auth-screen violet-auth palette-auth"><section class="auth-card"><span class="auth-logo palette-logo" id="login-logo"><img alt="" src="data:image/png;base64,'+artwork+'"></span><span class="modal-kicker" id="kicker">FINANÇAS PREMIUM</span><form class="auth-form"><button id="login" type="submit">Entrar</button></form></section></main><div class="sheet-app aurora-app"><button id="sync" style="border:1px solid var(--theme-primary)">Sincronizar</button><button id="register" class="register-button">Registrar</button><div id="negative" class="aurora-hero aurora-negative">Saldo negativo</div></div>';
  const dir=mkdtempSync(join(tmpdir(),"finance-palette-qa-"));
  try{
    const file=join(dir,"index.html");
