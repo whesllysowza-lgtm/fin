@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Same original logo; multiply its luminance by the theme tone. -->
-<bitmap xmlns:android="http://schemas.android.com/apk/res/android"
-    android:src="@drawable/finance_premium_logo" android:gravity="fill"
-    android:tint="#78baff" android:tintMode="multiply" android:filter="true" />
