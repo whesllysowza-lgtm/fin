@@ -20,7 +20,7 @@ public class MainActivity extends BridgeActivity {
    applyCaptureProtection();
    WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
    getBridge().getWebView().setLayerType(android.view.View.LAYER_TYPE_NONE, null);
-   getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN);
+   getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
    getWindow().setStatusBarColor(android.graphics.Color.BLACK);
    getWindow().setNavigationBarColor(android.graphics.Color.BLACK);
    WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView()).setAppearanceLightStatusBars(false);
