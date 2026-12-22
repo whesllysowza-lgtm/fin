@@ -2365,3 +2365,40 @@ html, body { background: linear-gradient(135deg, #e8f7ff 0%, #f8fcff 48%, #cfeef
 .sheet-app .edit-entry-backdrop[data-compact="true"] { padding: 6px 10px; }
 .edit-entry-backdrop[data-compact="true"] .edit-entry-header { padding-top: 8px; padding-bottom: 4px; }
 .edit-entry-backdrop[data-compact="true"] .edit-entry-actions { padding-top: 6px; padding-bottom: 6px; }
+
+/* Editor monetário Android: teclado próprio sem campo de entrada que acione o IME. */
+.edit-entry-value-wrap { display: grid; gap: 5px; }
+.sheet-app .edit-entry-value-button {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  min-height: 48px; width: 100%; padding: 9px 12px; border-radius: 10px;
+  border: 1px solid var(--theme-primary); color: var(--theme-text);
+  background: color-mix(in srgb, var(--theme-card) 58%, var(--theme-background));
+  text-align: left; font-size: 19px; touch-action: manipulation;
+}
+.edit-entry-value-button svg { flex-shrink: 0; color: var(--theme-primary); }
+.entry-amount-pad { gap: 10px; }
+.entry-amount-display {
+  display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px;
+  border: 1px solid color-mix(in srgb, var(--theme-primary) 36%, transparent);
+  border-radius: 12px; padding: 10px 12px;
+  background: color-mix(in srgb, var(--theme-card) 58%, var(--theme-background));
+}
+.entry-amount-display .field-label { grid-column: 1 / -1; }
+.entry-amount-display output {
+  min-width: 0; overflow-wrap: anywhere; font-size: clamp(17px, 5vw, 26px);
+  font-weight: 800; color: var(--theme-text); font-variant-numeric: tabular-nums;
+}
+.entry-amount-display output[data-replace="true"] { color: var(--theme-primary); }
+.sheet-app .entry-amount-clear {
+  min-height: 36px; padding: 5px 9px; border-radius: 8px; color: var(--theme-primary);
+  background: transparent; border: 1px solid color-mix(in srgb, var(--theme-primary) 32%, transparent);
+  font-size: 12px; font-weight: 700; touch-action: manipulation;
+}
+.entry-amount-keys { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 8px; }
+.sheet-app .entry-amount-keys button {
+  min-height: 44px; border: 1px solid color-mix(in srgb, var(--theme-primary) 24%, transparent);
+  border-radius: 10px; background: color-mix(in srgb, var(--theme-card) 72%, var(--theme-background));
+  color: var(--theme-text); font-size: 20px; font-weight: 700; touch-action: manipulation;
+}
+.sheet-app .entry-amount-keys button:active { background: color-mix(in srgb, var(--theme-primary) 28%, var(--theme-background)); }
+.entry-amount-error { margin: 0; color: var(--theme-text); font-size: 12px; }
