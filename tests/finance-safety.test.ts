@@ -316,3 +316,27 @@ test("individual poster never includes another person and keeps every recorded i
  assert.equal(invoicePosterData("Vanessa","Janeiro 2027",long).items.length,100);
  assert.ok(invoicePosterData("Vanessa","Janeiro 2027",long).total.includes("1,00"));
 });
+
+import {editViewportGeometry, focusedFieldScrollDelta} from "../client/src/lib/editViewport.ts";
+test("edit dialog adapts to reduced visual viewport and reveals the focused amount",()=>{
+ assert.deepEqual(editViewportGeometry(780,320,0),{height:320,top:0});
+ assert.deepEqual(editViewportGeometry(320,320,0),{height:320,top:0});
+ assert.deepEqual(editViewportGeometry(780,260,22),{height:260,top:22});
+ assert.deepEqual(editViewportGeometry(780),{height:780,top:0});
+ assert.equal(focusedFieldScrollDelta(210,254,55,184),70);
+ assert.equal(focusedFieldScrollDelta(30,74,55,184),-25);
+ assert.equal(focusedFieldScrollDelta(80,124,55,184),0);
+ assert.equal(focusedFieldScrollDelta(90,260,55,184),35);
+});
+test("history editor scrolls independently with actions outside the fields, and Android resizes for the keyboard",()=>{
+ const home=readFileSync(new URL("../client/src/pages/Home.tsx",import.meta.url),"utf8");
+ const css=readFileSync(new URL("../client/src/index.css",import.meta.url),"utf8");
+ const manifest=readFileSync(new URL("../android/app/src/main/AndroidManifest.xml",import.meta.url),"utf8");
+ const activity=readFileSync(new URL("../android/app/src/main/java/com/financas/controle/MainActivity.java",import.meta.url),"utf8");
+ assert.ok(home.includes("bindEditViewport(editBackdropRef.current, editFieldsRef.current)"));
+ assert.match(home,/className="edit-entry-fields"[\s\S]*?aria-label="Valor"[\s\S]*?<\/div>\s*<div className="month-modal-actions edit-entry-actions"/);
+ assert.match(css,/\.edit-entry-fields\s*\{[^}]*overflow-y:\s*auto/);
+ assert.match(manifest,/android:windowSoftInputMode="adjustResize"/);
+ assert.ok(activity.includes("SOFT_INPUT_ADJUST_RESIZE"));
+ assert.ok(!activity.includes("SOFT_INPUT_ADJUST_PAN"));
+});
