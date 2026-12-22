@@ -42,7 +42,7 @@ jobs:
           aapt="$ANDROID_HOME/build-tools/36.0.0/aapt"
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           "$aapt" dump resources "$apk" > "$RUNNER_TEMP/resources.txt"
-          grep -F 'drawable/finance_premium_neutral' "$RUNNER_TEMP/resources.txt"
+          grep -F 'drawable/finance_premium_logo' "$RUNNER_TEMP/resources.txt"
           python3 - "$apk" "$RUNNER_TEMP/badging.txt" <<'PY'
           import sys, re, zipfile
           from pathlib import Path
@@ -57,7 +57,7 @@ jobs:
                   with Image.open(BytesIO(data)) as im:
                       im.load()
                       assert min(im.size)>=48, 'Launcher image too small'
-              with Image.open(BytesIO(z.read('assets/public/icons/premium-mobile-neutral.png'))) as im:
+              with Image.open(BytesIO(z.read('assets/public/icons/premium-mobile.jpg'))) as im:
                   im.load()
                   assert min(im.size)>=48, 'Web logo too small'
           PY

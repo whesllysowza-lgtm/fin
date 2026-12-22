@@ -3,9 +3,9 @@
 
     <application
         android:allowBackup="false" android:usesCleartextTraffic="false"
-        android:icon="@drawable/finance_premium_neutral"
+        android:icon="@drawable/finance_premium_logo"
         android:label="@string/app_name"
-        android:roundIcon="@drawable/finance_premium_neutral"
+        android:roundIcon="@drawable/finance_premium_logo"
         android:supportsRtl="true"
         android:theme="@style/AppTheme.NoActionBar">
 
@@ -20,10 +20,11 @@
 
         </activity>
 
+        <!-- Preserve previous alias identities on upgrade; every icon uses the original purple brand. -->
         <activity-alias android:name="com.financas.controle.LauncherOriginal"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="true" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_neutral" android:roundIcon="@drawable/finance_premium_neutral">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -32,7 +33,7 @@
         <activity-alias android:name="com.financas.controle.LauncherRed"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_launcher_red" android:roundIcon="@drawable/finance_launcher_red">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -41,7 +42,7 @@
         <activity-alias android:name="com.financas.controle.LauncherOrange"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_launcher_orange" android:roundIcon="@drawable/finance_launcher_orange">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -50,7 +51,7 @@
         <activity-alias android:name="com.financas.controle.LauncherGold"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_launcher_gold" android:roundIcon="@drawable/finance_launcher_gold">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -59,7 +60,7 @@
         <activity-alias android:name="com.financas.controle.LauncherGreen"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_launcher_green" android:roundIcon="@drawable/finance_launcher_green">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -68,7 +69,7 @@
         <activity-alias android:name="com.financas.controle.LauncherEmerald"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_launcher_emerald" android:roundIcon="@drawable/finance_launcher_emerald">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -77,7 +78,7 @@
         <activity-alias android:name="com.financas.controle.LauncherTeal"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_launcher_teal" android:roundIcon="@drawable/finance_launcher_teal">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -86,7 +87,7 @@
         <activity-alias android:name="com.financas.controle.LauncherBlue"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_launcher_blue" android:roundIcon="@drawable/finance_launcher_blue">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -95,7 +96,7 @@
         <activity-alias android:name="com.financas.controle.LauncherIndigo"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_launcher_indigo" android:roundIcon="@drawable/finance_launcher_indigo">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -104,7 +105,7 @@
         <activity-alias android:name="com.financas.controle.LauncherViolet"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_launcher_violet" android:roundIcon="@drawable/finance_launcher_violet">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -113,7 +114,7 @@
         <activity-alias android:name="com.financas.controle.LauncherPink"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_launcher_pink" android:roundIcon="@drawable/finance_launcher_pink">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -122,7 +123,7 @@
         <activity-alias android:name="com.financas.controle.LauncherRuby"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_launcher_ruby" android:roundIcon="@drawable/finance_launcher_ruby">
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo" android:roundIcon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

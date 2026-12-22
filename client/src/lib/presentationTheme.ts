@@ -53,15 +53,12 @@ export function launcherTone(value:DevicePalette):LauncherTone {
 export function presentationTokens(value:DevicePalette) {
   const p=normalizeDevicePalette(value),accent=representative(p);
   const {h,s}=hsl(accent);
-  // A dark/neutral gradient endpoint borrows the chosen hue, never the old violet artwork.
-  const logoStop=(stop:string)=>hsl(stop).s<.15&&s>=.15?accent:stop;
   return {"--gradient-start":p.start,"--gradient-end":p.end,"--gradient-angle":p.angle+"deg",
     "--custom-hue":String(Math.round(h)),"--custom-saturation":Math.round(s*100)+"%",
     "--palette-light-accent":readable(accent,"#f5f7f7","#000000"),
     "--palette-dark-accent":readable(accent,"#101010","#ffffff"),
     "--palette-button-start":readable(p.start,"#ffffff","#000000"),
-    "--palette-button-end":readable(p.end,"#ffffff","#000000"),
-    "--palette-logo-start":logoStop(p.start),"--palette-logo-end":logoStop(p.end)};
+    "--palette-button-end":readable(p.end,"#ffffff","#000000")};
 }
 export function applyPresentationTheme(root: HTMLElement, value:DevicePalette) {
   for(const [key,token] of Object.entries(presentationTokens(value)))root.style.setProperty(key,token);
