@@ -19,35 +19,40 @@ import java.util.List;
 
 @RunWith(AndroidJUnit4.class)
 public class LauncherAppearanceTest {
- @Test public void legacyAliasesAlwaysLoadTheSameOriginalPurpleIcon(){
+ @Test public void permanentLauncherIgnoresPreviouslyEnabledColorAliases(){
    Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
    PackageManager pm=context.getPackageManager();
    Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.getPackageName());
+   String[] legacy={"Original","Red","Orange","Gold","Green","Emerald","Teal","Blue","Indigo","Violet","Pink","Ruby"};
+   android.content.ComponentName canonical=new android.content.ComponentName(context.getPackageName(),"com.financas.controle.LauncherPremium");
    try{
-     String[] sequence={"Red","Blue","Red","Original","Orange","Gold","Green","Emerald","Teal","Blue","Indigo","Violet","Pink","Ruby"};
-     LauncherApps launcher=context.getSystemService(LauncherApps.class);
-     for(String tone:sequence){
-       LauncherAppearance.select(context,tone);
-       List<ResolveInfo> results=pm.queryIntentActivities(query,0);
-       assertEquals(tone,1,results.size());
-       assertEquals("com.financas.controle.Launcher"+tone,results.get(0).activityInfo.name);
-       int expected=R.drawable.finance_premium_logo;
-       assertNotEquals(tone,0,expected);
-       assertEquals(tone,expected,results.get(0).getIconResource());
-       Bitmap actual=render(results.get(0).loadIcon(pm));
-       assertTrue(tone,actual.sameAs(render(context.getDrawable(expected))));
-       List<LauncherActivityInfo> activities=launcher.getActivityList(context.getPackageName(),Process.myUserHandle());
-       LauncherActivityInfo visible=null;
-       for(LauncherActivityInfo item:activities)if(item.getComponentName().equals(LauncherAppearance.component(context,tone)))visible=item;
-       assertNotNull(tone,visible);
-       Bitmap launcherIcon=render(visible.getIcon(0));
-       assertTrue(tone,launcherIcon.sameAs(render(context.getDrawable(expected))));
-       assertOriginalPurple(launcherIcon);
-       assertTrue(pm.getActivityInfo(new android.content.ComponentName(context.getPackageName(),"com.financas.controle.MainActivity"),0).enabled);
+     assertPermanentLauncher(context,pm,query,canonical);
+     for(String tone:legacy){
+       android.content.ComponentName old=new android.content.ComponentName(context.getPackageName(),"com.financas.controle.Launcher"+tone);
+       try{
+         // Simulate the enabled state retained by PackageManager on an upgrade from 1.79.
+         pm.setComponentEnabledSetting(old,PackageManager.COMPONENT_ENABLED_STATE_ENABLED,PackageManager.DONT_KILL_APP);
+         assertPermanentLauncher(context,pm,query,canonical);
+       }finally{pm.setComponentEnabledSetting(old,PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,PackageManager.DONT_KILL_APP);}
      }
+     assertTrue(pm.getActivityInfo(new android.content.ComponentName(context.getPackageName(),"com.financas.controle.MainActivity"),0).enabled);
      assertEquals(PackageManager.PERMISSION_DENIED,pm.checkPermission("android.permission.RECORD_AUDIO",context.getPackageName()));
    }catch(PackageManager.NameNotFoundException e){throw new AssertionError(e);}
-   finally{LauncherAppearance.select(context,"Original");}
+ }
+ private void assertPermanentLauncher(Context context,PackageManager pm,Intent query,android.content.ComponentName canonical){
+   int expected=R.drawable.finance_premium_launcher_original;
+   List<ResolveInfo> results=pm.queryIntentActivities(query,0);
+   assertEquals("Only one discoverable launcher",1,results.size());
+   assertEquals(canonical.getClassName(),results.get(0).activityInfo.name);
+   assertEquals(expected,results.get(0).getIconResource());
+   assertTrue(render(results.get(0).loadIcon(pm)).sameAs(render(context.getDrawable(expected))));
+   LauncherApps launcher=context.getSystemService(LauncherApps.class);
+   List<LauncherActivityInfo> activities=launcher.getActivityList(context.getPackageName(),Process.myUserHandle());
+   assertEquals("Only the new permanent launcher is discoverable",1,activities.size());
+   assertEquals(canonical,activities.get(0).getComponentName());
+   Bitmap launcherIcon=render(activities.get(0).getIcon(0));
+   assertTrue(launcherIcon.sameAs(render(context.getDrawable(expected))));
+   assertOriginalPurple(launcherIcon);
  }
  private Bitmap render(Drawable drawable){
    assertNotNull(drawable);

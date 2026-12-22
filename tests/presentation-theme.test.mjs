@@ -30,24 +30,29 @@ test("device palette contains only colors and survives login, reload and broken 
 });
 test("launch aliases are one default, same activity and same logo artwork, no voice permission",()=>{
  const manifest=read("android/app/src/main/AndroidManifest.xml");
- const settings=read("android/app/src/main/java/com/financas/controle/LauncherAppearance.java");
+ const plugin=read("android/app/src/main/java/com/financas/controle/FinanceAppearancePlugin.java");
  const app=read("client/src/pages/Home.tsx");
  const auth=read("client/src/components/AuthGate.tsx");
  const aliases=[...manifest.matchAll(/<activity-alias\b[\s\S]*?<\/activity-alias>/g)].map(m=>m[0]);
- assert.equal(aliases.length,launcherTones.length);
- assert.equal(aliases.filter(x=>x.includes('android:enabled="true"')).length,1);
+ assert.equal(aliases.length,launcherTones.length+1);
+ const discoverable=aliases.filter(x=>x.includes("android.intent.category.LAUNCHER"));
+ assert.equal(discoverable.length,1);
+ assert.ok(discoverable[0].includes('LauncherPremium"'));
+ assert.ok(discoverable[0].includes('android:enabled="true"'));
+ for(const alias of aliases){
+   assert.ok(alias.includes('android:targetActivity="com.financas.controle.MainActivity"'));
+   assert.ok(alias.includes('android:icon="@drawable/finance_premium_launcher_original"'));
+   assert.ok(alias.includes('android:roundIcon="@drawable/finance_premium_launcher_original"'));
+ }
  for(const tone of launcherTones){
    const alias=aliases.find(x=>x.includes('Launcher'+tone+'"'));assert.ok(alias,tone);
-   assert.ok(alias.includes('android:targetActivity="com.financas.controle.MainActivity"'));
-   assert.ok(alias.includes('android:icon="@drawable/finance_premium_logo"'));
-   assert.ok(alias.includes('android:roundIcon="@drawable/finance_premium_logo"'));
+   assert.doesNotMatch(alias,/android.intent.category.LAUNCHER/);
  }
- const nativeLogo=readFileSync(new URL("../android/app/src/main/res/drawable-nodpi/finance_premium_logo.jpg",import.meta.url));
+ const nativeLogo=readFileSync(new URL("../android/app/src/main/res/drawable-nodpi/finance_premium_launcher_original.jpg",import.meta.url));
  const webLogo=readFileSync(new URL("../client/public/icons/premium-mobile.jpg",import.meta.url));
  assert.equal(nativeLogo.subarray(0,2).toString("hex"),"ffd8");
  assert.deepEqual(nativeLogo,webLogo,"Android and app use the same original artwork");
- assert.ok(settings.includes("setComponentEnabledSettings(settings)"));
- assert.ok(settings.includes("DONT_KILL_APP"));
+ assert.doesNotMatch(plugin,/LauncherAppearance\.select|setComponentEnabledSetting/);
  assert.doesNotMatch(manifest,/RECORD_AUDIO/);
  assert.doesNotMatch(app,/<Batata\b|finance-batata-alert|#9b69e3/);
  assert.match(app,/saveDevicePalette\(localStorage,chosen\)/);

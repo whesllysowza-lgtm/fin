@@ -7,7 +7,16 @@ signed_apk=android/app/build/outputs/apk/debug/app-debug.apk
 adb install "$RUNNER_TEMP/finance-previous.apk"
 first_install=$(adb shell dumpsys package "$app" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | tr -d '\r')
 test -n "$first_install"
+# Reproduce the old violet component retained by an actual 1.79 -> 1.80 update.
+adb shell pm enable "$app/com.financas.controle.LauncherViolet"
+adb shell pm disable "$app/com.financas.controle.LauncherOriginal"
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$app" | grep -F 'LauncherViolet'
 adb install -r "$signed_apk"
+# New APK must expose the unique new component before any activity opens, despite persisted state.
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$app" | grep -F 'LauncherPremium'
+adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$app" | tee mobile/qa-output/launcher-after-upgrade.txt
+test "$(grep -c 'com.financas.controle.Launcher' mobile/qa-output/launcher-after-upgrade.txt)" -eq 1
+adb shell am start -W -n "$app/com.financas.controle.LauncherPremium"
 after_upgrade=$(adb shell dumpsys package "$app" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | tr -d '\r')
 test "$first_install" = "$after_upgrade"
 echo '::notice::Official APK updated the previous signed version in place.'
