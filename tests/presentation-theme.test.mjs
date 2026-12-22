@@ -83,7 +83,7 @@ test("rendered login and dashboard accents match persisted palette in both modes
  }catch(error){document.body.dataset.qa="failed";document.body.append(document.createTextNode(String(error)));}
  `;
  const {outputFiles}=await esbuild.build({stdin:{contents:fixture,loader:"ts",resolveDir:process.cwd()},bundle:true,write:false,platform:"browser",format:"iife"});
- const css=read("client/src/index.css").replace(/^@import[^;]*;\s*/gm,"")+"\n"+read("client/src/aurora.css");
+ const css=read("client/src/index.css").replace(/^@import[^;]*;\s*/gm,"")+"\n"+read("client/src/aurora.css")+"\n*{transition:none!important;animation:none!important}";
  const markup='<main class="auth-screen violet-auth palette-auth"><section class="auth-card"><span class="auth-logo palette-logo" id="login-logo"><img alt=""></span><span class="modal-kicker" id="kicker">FINANÇAS PREMIUM</span><form class="auth-form"><button id="login" type="submit">Entrar</button></form></section></main><div class="sheet-app aurora-app"><button id="sync" style="border:1px solid var(--theme-primary)">Sincronizar</button><button id="register" class="register-button">Registrar</button><div id="negative" class="aurora-hero aurora-negative">Saldo negativo</div></div>';
  const dir=mkdtempSync(join(tmpdir(),"finance-palette-qa-"));
  try{
