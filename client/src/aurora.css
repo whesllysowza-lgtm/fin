@@ -725,7 +725,7 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
 
 /* A single device palette, loaded before authentication. Financial status colors remain semantic. */
 :root{
- --palette-accent:var(--palette-light-accent,#156b9a);
+ --palette-accent:var(--palette-light-accent,#156b9a);--user-theme-primary:var(--palette-accent);
  --emerald-active:var(--palette-accent);--emerald-active-bg:color-mix(in srgb,var(--palette-accent) 12%,var(--aurora-surface));
  --aurora-violet:var(--palette-accent);--aurora-mint:var(--palette-accent);
  --custom-action:var(--palette-button-end,#156b9a);
