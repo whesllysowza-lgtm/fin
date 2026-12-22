@@ -1,4 +1,5 @@
 import { bindEditViewport } from "@/lib/editViewport";
+import EntryAmountPad from "@/components/EntryAmountPad";
 import {renderInvoicePoster} from "@/lib/invoicePoster";
 import {individualInvoiceMessage,whatsappInvoiceUrl} from "@/lib/invoiceShare";
 import {syncStatus} from "@/lib/syncStatus";
@@ -1942,22 +1943,27 @@ function HistoryView({ invoiceModeEnabled,entries, allEntries, invoiceMonth, gen
   const [valueDraft, setValueDraft] = useState("");
   const [editError, setEditError] = useState("");
   const [editMonth,setEditMonth]=useState("");
+  const [amountPadOpen, setAmountPadOpen] = useState(false);
+  const nativeEntryEditor = Capacitor.isNativePlatform();
   const editBackdropRef = useRef<HTMLDivElement>(null);
   const editFieldsRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    if (!editing || !editBackdropRef.current || !editFieldsRef.current) return;
+    // Android already handles native window insets. Do not apply a second viewport resize.
+    if (nativeEntryEditor || !editing || !editBackdropRef.current || !editFieldsRef.current) return;
     return bindEditViewport(editBackdropRef.current, editFieldsRef.current);
-  }, [editing]);
+  }, [editing, nativeEntryEditor]);
   const startEdit = (archiveMonth: string, entry: HistoryRowEntry) => {
     const editableEntry = { ...entry };
     delete editableEntry.sourceMonth;
+    setAmountPadOpen(false);
     setEditing({ month: archiveMonth, entry: editableEntry });
     setEditMonth(archiveMonth);
     setDraft(editableEntry);
     setValueDraft(entry.value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
     setEditError("");
   };
-  const closeEdit = () => { setEditing(null); setDraft(null); setValueDraft(""); setEditError(""); };
+  const closeEdit = () => { setAmountPadOpen(false); setEditing(null); setDraft(null); setValueDraft(""); setEditError(""); };
+  const openAmountPad = () => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); setAmountPadOpen(true); };
   const saveEdit = () => {
     const value = parseAmount(valueDraft);
     if (editing && draft && draft.person.trim() && draft.origin.trim() && draft.expense.trim() && Number.isFinite(value) && value > 0) {
@@ -2040,19 +2046,22 @@ function HistoryView({ invoiceModeEnabled,entries, allEntries, invoiceMonth, gen
       {exportMessage && <div className="export-message" role="status">{exportMessage}</div>}
       <div className="history-toolbar"><div className="sheet-search"><Search size={16} /><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Pesquisar pessoa, origem ou despesa" />{search && <button type="button" onClick={(event) => { event.preventDefault(); setSearch(""); }} aria-label="Limpar pesquisa"><X size={15} /></button>}</div></div>
       {historyTab==="Lançamentos" && <div className="history-table"><div className="table-head"><span>PESSOA</span><span>ORIGEM</span><span>DESPESA</span><span>VALOR</span><span>AÇÃO</span></div>{rows(visibleMonthEntries.slice(hp*4,hp*4+4), month)}{visibleMonthEntries.length === 0 && <div className="no-results">Nenhum registro registrado em {month}.</div>}</div>}{historyTab!=="Exportar" && <PremiumPager page={hp} count={activeHistoryCount} size={4} onChange={setHistoryPage}/>}
-      {editing && draft && <div ref={editBackdropRef} className="edit-entry-backdrop" role="presentation" onClick={closeEdit}>
+      {editing && draft && <div ref={editBackdropRef} className="edit-entry-backdrop" role="presentation" onClick={amountPadOpen ? () => setAmountPadOpen(false) : closeEdit}>
         <div className="edit-entry-modal" role="dialog" aria-modal="true" aria-labelledby="edit-entry-title" onClick={(event) => event.stopPropagation()}>
-          <header className="edit-entry-header"><span className="modal-kicker">EDITAR LANÇAMENTO</span><h2 id="edit-entry-title">{editing.month}</h2></header>
+          <header className="edit-entry-header"><span className="modal-kicker">{amountPadOpen ? "EDITAR VALOR" : "EDITAR LANÇAMENTO"}</span><h2 id="edit-entry-title">{editing.month}</h2></header>
+          {nativeEntryEditor && amountPadOpen ? <EntryAmountPad initialValue={parseAmount(valueDraft)} onCancel={() => setAmountPadOpen(false)} onConfirm={(value) => { setValueDraft(value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); setEditError(""); setAmountPadOpen(false); }} /> : <>
           <div ref={editFieldsRef} className="edit-entry-fields">
+            {nativeEntryEditor && <div className="edit-entry-value-wrap"><span className="field-label">VALOR</span><button type="button" className="edit-entry-value-button" onClick={openAmountPad} aria-label={`Editar valor: R$ ${valueDraft}`}><strong>R$ {valueDraft}</strong><Pencil size={18} aria-hidden="true" /></button></div>}
             <label className="field-label">MÊS DO LANÇAMENTO<select value={editMonth} onChange={e=>setEditMonth(e.target.value)}>{Array.from(new Set([editing.month,previousMonth(editing.month),nextMonth(editing.month),...monthOptions])).map(m=><option key={m} value={m}>{m}</option>)}</select><small>Confira o mês correto antes de salvar. Nenhum valor será apagado.</small></label>
             <input value={draft.person} onChange={(event) => { setDraft({ ...draft, person: event.target.value }); setEditError(""); }} aria-label="Pessoa" />
             <input value={draft.origin} onChange={(event) => { setDraft({ ...draft, origin: event.target.value }); setEditError(""); }} aria-label="Origem" />
             <input value={draft.expense} onChange={(event) => { setDraft({ ...draft, expense: event.target.value }); setEditError(""); }} aria-label="Despesa" />
             {!(invoiceModeEnabled&&isCardOrigin(draft.origin)&&isInvoiceExpense(draft.expense))&&(draft.purchaseDate || isWeslyFaturaEntry(draft.person, draft.origin, draft.expense)) && <><input type="date" value={draft.purchaseDate || ""} onChange={(event) => { setDraft({ ...draft, purchaseDate: event.target.value }); setEditError(""); }} aria-label="Data da compra" />{isWeslyFaturaEntry(draft.person, draft.origin, draft.expense) && validPurchaseDate(draft.purchaseDate || "") && <small className="card-cycle-note">Esta compra permanece no mês escolhido: {editMonth}.</small>}</>}
             {editError && <p role="alert">{editError}</p>}
-            <label className="field-label">VALOR<input inputMode="decimal" value={valueDraft} onChange={(event) => setValueDraft(event.target.value)} onBlur={() => { const parsed = parseAmount(valueDraft); if (Number.isFinite(parsed)) setValueDraft(parsed.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); }} aria-label="Valor" /></label>
+            {!nativeEntryEditor && <label className="field-label">VALOR<input inputMode="decimal" value={valueDraft} onChange={(event) => setValueDraft(event.target.value)} onBlur={() => { const parsed = parseAmount(valueDraft); if (Number.isFinite(parsed)) setValueDraft(parsed.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); }} aria-label="Valor" /></label>}
           </div>
           <div className="month-modal-actions edit-entry-actions"><button type="button" className="modal-cancel" onClick={closeEdit}>Cancelar</button><button type="button" className="modal-confirm" onClick={saveEdit}>Salvar</button></div>
+          </>}
         </div>
       </div>}
     </section>
