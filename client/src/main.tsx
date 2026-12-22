@@ -3,8 +3,10 @@ import { createRoot } from "react-dom/client";
 import App from "./App";
 import "./index.css";
 import "./aurora.css";
+import {applyPresentationTheme, readDevicePalette} from "./lib/presentationTheme";
 
 if (Capacitor.isNativePlatform()) document.documentElement.classList.add("android-native");
+applyPresentationTheme(document.documentElement, readDevicePalette(localStorage));
 createRoot(document.getElementById("root")!).render(<App />);
 
 if (!Capacitor.isNativePlatform() && "serviceWorker" in navigator && import.meta.env.PROD) {

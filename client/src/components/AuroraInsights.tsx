@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { expenseGroups, sumMoney } from "@/lib/financeSafety";
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
-const colors = ["#35d69f", "#4ba6d5", "#eac16c", "#e58b99", "#9baccd", "#8cc5b9"];
+const colors = Array.from({length:6},(_,i)=>`var(--palette-chart-${i})`);
 type Item = { id: number; expense: string; origin: string; value: number };
 
 export function AuroraMoney({ value }: { value: number }) {
