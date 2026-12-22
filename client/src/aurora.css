@@ -714,50 +714,6 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
  .sheet-app.aurora-app .settings-reminders-modal .reminder-section {flex:0 0 auto!important;overflow:visible!important;}
 }
 
-/* Batata: isolated, accessible voice assistant, theme-aware. */
-.sheet-app.aurora-app .top-actions>.batata-launch{position:relative!important;flex:0 0 36px!important;width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important;display:grid!important;place-items:center!important;padding:0!important;border-radius:10px!important}
-.sheet-app.aurora-app .top-actions>.batata-launch:not(:disabled) svg{width:20px;height:20px;color:var(--aurora-ink)}
-.batata-launch .batata-listening-dot,.batata-launch .batata-dot{position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:50%;background:#35d69f;box-shadow:0 0 0 1px var(--aurora-surface)}
-.batata-launch .batata-dot{background:var(--theme-primary,#6935ac)}
-.sheet-app.aurora-app .sheet-brand>span:last-child{min-width:0;overflow:hidden}
-@media(max-width:360px){.sheet-app.aurora-app .sheet-topbar{gap:5px!important;padding-inline:8px!important}.sheet-app.aurora-app .top-actions{gap:4px!important}.sheet-app.aurora-app .top-actions>button,.sheet-app.aurora-app .premium-menu-trigger{width:36px!important;min-width:36px!important;height:36px!important;min-height:36px!important}.sheet-app.aurora-app .sheet-logo{width:26px!important;height:26px!important;flex-basis:26px!important}}
-.batata-dot{width:8px;height:8px;border-radius:50%;background:#fff;animation:batataPulse 1s infinite alternate;}
-.sheet-app.aurora-app .batata-backdrop{position:fixed;inset:0;z-index:110;background:#0009;display:flex;align-items:flex-end;justify-content:center;padding:10px;box-sizing:border-box;}
-.sheet-app.aurora-app .batata-dialog{width:min(100%,500px);max-height:calc(100dvh - 20px);display:flex;flex-direction:column;gap:9px;overflow:hidden;min-width:0;padding:14px;border:1px solid var(--aurora-border);border-radius:20px;background:var(--aurora-surface);color:var(--aurora-ink);box-sizing:border-box;}
-.batata-header{display:flex;align-items:center;gap:9px;flex:0 0 auto;min-width:0}.batata-header>div:nth-child(2){flex:1;min-width:0}.batata-header h2{font-size:20px;margin:0;color:var(--aurora-ink)}.batata-header small,.batata-scope,.batata-privacy,.batata-notice{font-size:11px;line-height:1.45;color:var(--aurora-muted)}.batata-avatar{display:grid;place-items:center;width:44px;height:44px;flex:0 0 44px;border-radius:14px;background:var(--premium-readable,#6935ac);color:white}
-.batata-dialog button{display:inline-flex;align-items:center;justify-content:center;gap:5px;min-height:38px;padding:6px 9px;border:1px solid var(--aurora-border);border-radius:10px;background:var(--aurora-base);color:var(--aurora-ink);font-size:12px;font-weight:650;box-sizing:border-box;white-space:normal}.batata-dialog button:disabled{opacity:.5}
-.batata-scope{padding:7px 9px;border-radius:9px;background:var(--aurora-base);overflow-wrap:anywhere;flex:0 0 auto}
-.batata-messages{flex:1 1 auto;min-height:100px;max-height:42dvh;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;padding:2px}.batata-message{max-width:95%;padding:9px 11px;border:1px solid var(--aurora-border);border-radius:12px;background:var(--aurora-base);overflow-wrap:anywhere}.batata-message.user{align-self:flex-end;background:var(--premium-readable,#6935ac);color:white}.batata-message small{font-size:10px;font-weight:700;opacity:.8}.batata-message p{font-size:13px;line-height:1.5;margin:4px 0 0;white-space:pre-wrap}
-.batata-status{display:flex;align-items:center;gap:8px;font-size:12px;min-height:20px;color:var(--aurora-muted)}.batata-wave{display:inline-flex;align-items:center;gap:3px;height:20px}.batata-wave i{width:3px;height:14px;background:var(--theme-primary,#6935ac);border-radius:4px;animation:batataPulse .6s infinite alternate}.batata-wave i:nth-child(2n){animation-delay:.22s}.batata-wave i:nth-child(3n){animation-delay:.4s}@keyframes batataPulse{from{transform:scaleY(.4);opacity:.5}to{transform:scaleY(1);opacity:1}}
-.batata-suggestions{display:flex;gap:6px;overflow-x:auto;flex:0 0 auto}.batata-suggestions button{flex:0 0 auto;max-width:165px;text-align:center;font-size:11px}.batata-form{display:grid;grid-template-columns:44px minmax(0,1fr) 44px;gap:6px;flex:0 0 auto}.batata-form input{width:100%;min-width:0;box-sizing:border-box;min-height:44px;background:var(--aurora-base);color:var(--aurora-ink);border:1px solid var(--aurora-border);border-radius:10px;padding:8px;font-size:16px}.batata-form button{min-height:44px}.batata-form button[aria-pressed=true]{background:#b42318;color:white}.batata-footer{display:flex;gap:6px;flex-wrap:wrap}.batata-footer button{flex:1 1 auto;min-height:36px;font-size:11px}.batata-prefs{display:grid;gap:7px;padding:9px;background:var(--aurora-base);border-radius:10px;max-height:25dvh;overflow-y:auto}.batata-prefs label{display:flex;align-items:center;gap:8px;font-size:12px;flex-wrap:wrap}.batata-prefs input[type=range]{min-width:75px;flex:1}.batata-prefs small{font-size:11px;color:var(--aurora-muted)}
-@media(max-height:540px){.sheet-app.aurora-app .batata-dialog{overflow-y:auto;max-height:calc(100dvh - 16px)}.batata-messages{min-height:90px;flex:0 0 auto;max-height:28dvh}.batata-suggestions{display:none}}
-@media(prefers-reduced-motion:reduce){.batata-wave i,.batata-dot{animation:none}}
-
-.batata-alerts{padding:7px 9px;border:1px solid var(--aurora-border);border-radius:10px;font-size:12px;color:var(--aurora-ink);max-height:20dvh;overflow-y:auto}.batata-alerts summary{cursor:pointer;font-weight:750}.batata-alerts p{margin:6px 0;line-height:1.4}
-
-.batata-launch .batata-warning-dot{position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:50%;background:#eab308;box-shadow:0 0 0 1px var(--aurora-surface)}
-
-/* Batata: compact conversation-first layout; settings contain secondary controls. */
-.sheet-app.aurora-app .batata-dialog{height:min(680px,calc(100dvh - 24px));max-height:calc(100dvh - 24px);padding:12px;gap:7px;overflow-y:auto;overscroll-behavior:contain}
-.sheet-app.aurora-app .batata-dialog .batata-header{gap:8px;align-items:center}
-.sheet-app.aurora-app .batata-dialog .batata-header h2{font-size:18px!important;line-height:1.2;margin:0}
-.sheet-app.aurora-app .batata-dialog .batata-header small{font-size:11px!important;line-height:1.3;display:block}
-.sheet-app.aurora-app .batata-dialog .batata-avatar{width:36px;height:36px;flex-basis:36px;border-radius:11px}
-.sheet-app.aurora-app .batata-dialog button{font-size:12px!important;line-height:1.25;min-height:36px;padding:6px 8px}
-.sheet-app.aurora-app .batata-dialog .batata-header button{flex:0 0 36px;width:36px;height:36px;min-width:36px;padding:0}
-.sheet-app.aurora-app .batata-dialog .batata-messages{flex:1 1 0;min-height:150px;max-height:none;overflow-y:auto;scrollbar-width:thin}
-.sheet-app.aurora-app .batata-dialog .batata-message{flex:0 0 auto;max-width:96%}
-.sheet-app.aurora-app .batata-dialog .batata-message p{font-size:13px!important;line-height:1.5}
-.sheet-app.aurora-app .batata-dialog .batata-status,.sheet-app.aurora-app .batata-dialog .batata-notice,.sheet-app.aurora-app .batata-dialog .batata-scope,.sheet-app.aurora-app .batata-dialog .batata-privacy{font-size:11px!important;line-height:1.35;flex:0 0 auto}
-.sheet-app.aurora-app .batata-dialog .batata-notice{max-height:45px;overflow-y:auto}
-.sheet-app.aurora-app .batata-dialog .batata-alerts{flex:0 0 auto;font-size:11px!important;padding:5px 8px}
-.sheet-app.aurora-app .batata-dialog .batata-prefs{flex:0 0 auto;max-height:30dvh}
-.sheet-app.aurora-app .batata-dialog .batata-form input{font-size:16px!important;line-height:1.3}
-.sheet-app.aurora-app .batata-dialog .batata-form button{min-height:44px}
-.sheet-app.aurora-app .batata-dialog .batata-footer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex:0 0 auto}
-.sheet-app.aurora-app .batata-dialog .batata-suggestions button{max-width:none;white-space:nowrap;min-height:32px;font-size:11px!important}
-@media(max-height:540px){.sheet-app.aurora-app .batata-dialog{height:calc(100dvh - 20px);max-height:calc(100dvh - 20px)}.sheet-app.aurora-app .batata-dialog .batata-messages{min-height:95px}.sheet-app.aurora-app .batata-dialog .batata-suggestions{display:none}}
-
 /* Keep the percentage and label proportional to their ring at every viewport size. */
 .sheet-app.aurora-app .aurora-hero > .aurora-ring {
   width: clamp(76px, 21vw, 110px); height: auto; aspect-ratio: 1; flex: 0 0 auto; align-self: center;
@@ -765,3 +721,57 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
 .sheet-app.aurora-app .aurora-ring > svg { display: block; width: 100%; height: 100%; transform: none; stroke-width: 5; -webkit-text-size-adjust: none; text-size-adjust: none; }
 .sheet-app.aurora-app .aurora-ring .aurora-ring-value { font-size: 23px !important; font-weight: 750; fill: #fff; stroke: none; letter-spacing: 0; }
 .sheet-app.aurora-app .aurora-ring .aurora-ring-label { font-size: 11px !important; font-weight: 500; fill: #c5e9dd; stroke: none; letter-spacing: 0; }
+
+
+/* A single device palette, loaded before authentication. Financial status colors remain semantic. */
+:root{
+ --palette-accent:var(--palette-light-accent,#156b9a);--user-theme-primary:var(--palette-accent);
+ --emerald-active:var(--palette-accent);--emerald-active-bg:color-mix(in srgb,var(--palette-accent) 12%,var(--aurora-surface));
+ --aurora-violet:var(--palette-accent);--aurora-mint:var(--palette-accent);
+ --custom-action:var(--palette-button-end,#156b9a);
+ --premium-readable:linear-gradient(var(--gradient-angle),var(--palette-button-start,#19658d),var(--palette-button-end,#156b9a));
+ --palette-logo-gradient:linear-gradient(var(--gradient-angle),var(--palette-logo-start,#83c8f1),var(--palette-logo-end,#75b7e0));
+ --palette-chart-0:hsl(var(--custom-hue) 68% 48%);--palette-chart-1:hsl(calc(var(--custom-hue) + 36) 65% 63%);
+ --palette-chart-2:hsl(calc(var(--custom-hue) - 36) 64% 39%);--palette-chart-3:hsl(calc(var(--custom-hue) + 68) 53% 72%);
+ --palette-chart-4:hsl(calc(var(--custom-hue) - 68) 59% 53%);--palette-chart-5:hsl(var(--custom-hue) 25% 76%);
+}
+:root.dark{--palette-accent:var(--palette-dark-accent,#8fd3ff);--emerald-active:var(--palette-accent);--emerald-active-bg:color-mix(in srgb,var(--palette-accent) 16%,var(--aurora-surface));}
+.sheet-app.aurora-app,.dark .sheet-app.aurora-app{--theme-primary:var(--palette-accent)!important;--aurora-account-accent:var(--palette-accent);--theme-shadow-soft:color-mix(in srgb,var(--palette-accent) 16%,transparent);}
+.sheet-app.aurora-app .sheet-logo.palette-logo,.auth-screen.palette-auth .auth-logo.palette-logo,html.android-native .violet-auth.palette-auth .auth-logo.palette-logo,.palette-logo-preview{
+ isolation:isolate;background:var(--palette-logo-gradient)!important;overflow:hidden;border:1px solid var(--palette-accent)!important;box-shadow:none!important;
+}
+.palette-logo img{display:block;width:100%;height:100%;object-fit:cover;mix-blend-mode:multiply;}
+.palette-logo-preview{display:block;width:42px;height:42px;border-radius:12px;flex-shrink:0;}
+.premium-gradient-preview{display:flex;justify-content:center;align-items:center;gap:10px;}
+.sheet-app.aurora-app :is(.green-action:not(.danger-action),.register-button,.settings-done,.modal-confirm),
+.sheet-app.aurora-app .premium-segments button[aria-pressed=true]{background:var(--premium-readable)!important;color:#fff!important;}
+.sheet-app.aurora-app :is(.green-action:not(.danger-action),.register-button,.settings-done,.modal-confirm) svg{color:#fff!important;stroke:currentColor!important}
+.sheet-app.aurora-app .aurora-hero:not(.aurora-negative){background:var(--premium-readable)!important;border-color:color-mix(in srgb,var(--palette-accent) 30%,var(--aurora-border));}
+.sheet-app.aurora-app .aurora-hero:not(.aurora-negative) :is(.aurora-eyebrow,.aurora-ring-label){color:#fff!important;fill:#fff!important;}
+.sheet-app.aurora-app .aurora-hero:not(.aurora-negative) .aurora-ring-arc{stroke:#fff!important;}
+.sheet-app.aurora-app :is(.modal-kicker,.settings-row input:checked + .toggle-track,.emerald-select:focus-visible,.entry-amount-display output[data-replace=true]){--theme-primary:var(--palette-accent);}
+.sheet-app.aurora-app :is(.premium-menu nav button.selected,.premium-segments button[aria-pressed=true],.emerald-presets button[aria-pressed=true]){border-color:var(--palette-accent)!important;}
+.sheet-app.aurora-app :is(button,input,select,textarea):focus-visible,.palette-auth :is(button,input,select):focus-visible{outline-color:var(--palette-accent)!important;}
+.sheet-app.aurora-app input[type=checkbox]{accent-color:var(--palette-accent);}
+.sheet-app.aurora-app .settings-modal .settings-row input:checked + .toggle-track{background:var(--palette-accent)!important;}
+.sheet-app.aurora-app .edit-entry-header :is(.modal-kicker,h2){color:var(--palette-accent)!important;}
+.sheet-app.aurora-app .entry-amount-keys button:active{background:var(--emerald-active-bg)!important;}
+.sheet-app.aurora-app .sheet-brand>span:last-child{flex:1;min-width:0;}
+/* Login uses the same palette and mode as the app, even before a session exists. */
+.auth-screen.palette-auth,html.android-native .violet-auth.palette-auth,html.android-native.dark .violet-auth.palette-auth{
+ --login-bg:var(--aurora-base);--login-panel:var(--aurora-surface);--login-field:var(--aurora-base);
+ --login-border:color-mix(in srgb,var(--palette-accent) 23%,var(--aurora-border));--login-ink:var(--aurora-ink);--login-muted:var(--aurora-muted);
+ --login-accent:var(--palette-accent);--login-soft:var(--emerald-active-bg);--login-button:var(--premium-readable);
+ background:var(--login-bg)!important;color:var(--login-ink)!important;
+}
+.auth-screen.palette-auth .auth-card,html.android-native .violet-auth.palette-auth .auth-card{background:var(--login-panel)!important;border-color:var(--login-border)!important;color:var(--login-ink)!important;box-shadow:none!important;}
+.auth-screen.palette-auth .auth-card h1{color:var(--login-ink)!important;}
+.auth-screen.palette-auth .auth-card :is(p,.auth-form label,.native-auth-note){color:var(--login-muted)!important;}
+.auth-screen.palette-auth .auth-card :is(.modal-kicker,.auth-forgot,.auth-switch,.auth-back){color:var(--login-accent)!important;}
+.auth-screen.palette-auth .auth-card :is(.auth-form input,select){background:var(--login-field)!important;color:var(--login-ink)!important;border:1px solid var(--login-border)!important;border-radius:10px;}
+.auth-screen.palette-auth .auth-card .auth-form>button[type=submit],html.android-native .violet-auth.palette-auth .auth-form>button[type=submit]{background:var(--premium-readable)!important;color:#fff!important;}
+.auth-screen.palette-auth .auth-card :is(.premium-passkey-button,.aurora-theme-toggle){background:var(--login-soft)!important;color:var(--login-accent)!important;border-color:var(--login-border)!important;}
+.auth-screen.palette-auth .auth-card .native-password-toggle{color:var(--login-accent)!important;}
+.auth-screen.palette-auth .auth-card .auth-message{background:var(--login-soft)!important;color:var(--login-accent)!important;}
+.auth-screen.palette-auth .auth-card .auth-error{background:color-mix(in srgb,var(--aurora-danger) 12%,var(--login-panel))!important;color:var(--aurora-danger)!important;}
+html.android-native .auth-logo[data-logo-error=true]::after{background:var(--premium-readable)!important;}

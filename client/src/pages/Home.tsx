@@ -5,9 +5,9 @@ import {individualInvoiceMessage,whatsappInvoiceUrl} from "@/lib/invoiceShare";
 import {syncStatus} from "@/lib/syncStatus";
 import {financePolicy} from "@/lib/financePolicy";
 import {invoicePreferenceKey,invoiceMode,invoiceAccountField,invoicePendingKey,invoicePreferenceDecision,registrationMonth,invoiceMonthOptions,insertRegistration,openInvoiceMonth} from "@/lib/invoiceRegistration";
-import {greetingName} from "@/lib/batataWake";
-import Batata from "@/components/Batata";
-import {dashboardFinance,originValidation,closingReport} from "@/lib/batataFinance";
+import {dashboardFinance,originValidation} from "@/lib/batataFinance";
+import {applyPresentationTheme,saveDevicePalette,launcherTone} from "@/lib/presentationTheme";
+import {setLauncherTone} from "@/lib/nativeAppearance";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline, clearOfflineSession } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -39,7 +39,6 @@ const appIconOptions: { id: AppIcon; label: string }[] = [{ id: "finance-wallet"
 const emptyMonthlySummary = (): MonthlySummary => ({ salary: 0, expenses: 0, card: 0 });
 
 const defaultPalette: ThemePalette = { primary: "#38a9e8", background: "#f0f9ff", card: "#d9f1ff", text: "#12344d" };
-const dangerPalette: ThemePalette = { primary: "#b42318", background: "#fff5f4", card: "#fbe3e0", text: "#4a1713" };
 const gradientPresets = [["Esmeralda","#06543d","#15966c"],["Oceano","#164492","#287bc2"],["Violeta","#56309a","#9462ce"],["Dourado","#795018","#ae8739"],["Rosé","#8f3155","#c45f89"],["Grafite","#303030","#606775"],["Turquesa","#075b61","#159b94"],["Rubi","#881c39","#bc4056"],["Safira","#293779","#6269bc"],["Logo Premium","#29074b","#8e35e9"],["Violeta Neon","#3d0b78","#b96bff"],["Ametista","#19082f","#7539cb"],["Lilás Premium","#522099","#d4a0ff"]];
 const validColor = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 function gradientEnd(primary:string) {const {h,s}=hexToHsl(primary);return hslToHex(h,Math.max(.25,s),.43); }
@@ -545,6 +544,7 @@ export default function Home() {
   useEffect(()=>{if(!Capacitor.isNativePlatform())return;const refresh=()=>{if(document.visibilityState==="visible")void NativeReminder.reliability().then(setNotificationReliability).catch(()=>{});};refresh();document.addEventListener("visibilitychange",refresh);return()=>document.removeEventListener("visibilitychange",refresh);},[]);
   const [cardClosing,setCardClosing]=useState(()=>Number(localStorage.getItem("finance-notify-closing")||0));
   const [cardDue,setCardDue]=useState(()=>Number(localStorage.getItem("finance-notify-due")||0));
+  const [mascotActive,setMascotActive]=useState(false);
   const [customGradient,setCustomGradient]=useState(false);
   const {mode,setMode}=useTheme();
   useEffect(()=>{if(!menuOpen)return;const close=(e:KeyboardEvent)=>{if(e.key==="Escape")setMenuOpen(false)};window.addEventListener("keydown",close);return()=>window.removeEventListener("keydown",close)},[menuOpen]);
@@ -581,6 +581,7 @@ export default function Home() {
   const [showSalary, setShowSalary] = useState(false);
   const [indicatorSettings, setIndicatorSettings] = useState<Record<string, IndicatorSettings>>({});
   const [palette, setPalette] = useState<ThemePalette>(defaultPalette);
+  const [showMascot, setShowMascot] = useState(() => { try { return localStorage.getItem("finance-mascot-visible") !== "false"; } catch { return true; } });
   const [alertEmail, setAlertEmail] = useState("");
   const [reminderEnabled, setReminderEnabled] = useState(false);
   const [reminderTime, setReminderTime] = useState("20:00");
@@ -598,8 +599,6 @@ export default function Home() {
   const [legacyRecoveryPayload, setLegacyRecoveryPayload] = useState<Record<string, unknown> | null>(null);
   const [legacyRecoveryError, setLegacyRecoveryError] = useState("");
   const [syncConflict, setSyncConflict] = useState<PendingSyncConflict | null>(null);
-  const [mascotActive,setMascotActive]=useState(false);
-  const [showMascot, setShowMascot] = useState(() => { try { return localStorage.getItem("finance-mascot-visible") !== "false"; } catch { return true; } });
   const [canUndo, setCanUndo] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const writeInFlightRef = useRef(false);
@@ -845,7 +844,7 @@ export default function Home() {
       const { data: remoteState, error: remoteReadError } = await supabase.from("finance_state").select("payload, updated_at").eq("user_id", user.id).maybeSingle();
       if (remoteReadError) {
         console.warn("[Supabase] Não foi possível validar o estado remoto antes de salvar:", remoteReadError.message);
-        notify("Não foi possível validar os dados antes de salvar. Tente novamente.");batataSyncError("Não consegui conferir os dados no Supabase. A cópia local está preservada.");
+        notify("Não foi possível validar os dados antes de salvar. Tente novamente.");markSyncFailure();
         return;
       }
       const remotePayload = remoteState?.payload as Record<string, unknown> | null;
@@ -865,7 +864,7 @@ export default function Home() {
       const saveResult = await compareAndSaveFinanceState(user.id, payload, expectedUpdatedAt);
       if (saveResult.error) {
         console.warn("[Supabase] Não foi possível salvar o estado online:", saveResult.error.message);
-        notify("Não foi possível salvar esta alteração. Tente novamente.");batataSyncError("Não consegui sincronizar a alteração com o Supabase. Seus dados locais foram preservados.");
+        notify("Não foi possível salvar esta alteração. Tente novamente.");markSyncFailure();
         return;
       }
       if (saveResult.conflict) {
@@ -879,7 +878,7 @@ export default function Home() {
       const monthlyError = await saveMonthlySnapshots(user.id, payload, saveResult.updatedAt);
       if (monthlyError) {
         console.warn("[Supabase] Estado principal salvo, mas o snapshot mensal falhou:", monthlyError.message);
-        notify("Dados principais salvos; não foi possível criar a cópia mensal.");batataSyncError("Os dados principais foram salvos, mas a cópia mensal está pendente.");
+        notify("Dados principais salvos; não foi possível criar a cópia mensal.");markSyncFailure();
         return;
       }
       setBackupPending(false);
@@ -896,7 +895,7 @@ export default function Home() {
       }
       if(!localDirtyRef.current){setPendingLocal(false);if(userIdRef.current===userId){const at=Date.now();setSyncReceipt({uid:userId,at});setSyncClock(at);setSyncFailed(false);}}
       notify("Alteração salva no Supabase.");
-      } catch { notify("Sincronização interrompida. O rascunho local foi preservado.");batataSyncError("A sincronização foi interrompida. O rascunho local foi preservado."); } finally { writeInFlightRef.current=false;setAutoSyncing(false);drainQueuedSync(userId); }
+      } catch { notify("Sincronização interrompida. O rascunho local foi preservado.");markSyncFailure(); } finally { writeInFlightRef.current=false;setAutoSyncing(false);drainQueuedSync(userId); }
       })();
     }, 350);
     return () => { if (persistTimerRef.current !== null) { window.clearTimeout(persistTimerRef.current); persistTimerRef.current = null; } };
@@ -910,11 +909,11 @@ export default function Home() {
   const selectedEntries = period.profileEntries;
   const invoiceMonth=useInvoiceMonth?(panelInvoiceMonth||openInvoiceMonth(new Date())):currentMonth;
   const balanceInvoiceMonth=useInvoiceMonth?invoiceMonth:undefined;
-  const batataData = {people,accountId:userIdRef.current||"",person:selectedPerson,salaryPerson,currentMonth,entries,archivedData,summaries,paidExpenses,balanceInvoiceMonth};
-  const dashboardRead = useMemo(()=>dashboardFinance(batataData,currentMonth),[entries,archivedData,currentMonth,selectedPerson,salaryPerson,summaries,userIdRef.current,balanceInvoiceMonth]);
+  const financeData = {people,accountId:userIdRef.current||"",person:selectedPerson,salaryPerson,currentMonth,entries,archivedData,summaries,paidExpenses,balanceInvoiceMonth};
+  const dashboardRead = useMemo(()=>dashboardFinance(financeData,currentMonth),[entries,archivedData,currentMonth,selectedPerson,salaryPerson,summaries,userIdRef.current,balanceInvoiceMonth]);
   const selectedExpenses = dashboardRead.balanceExpenses;
   const dashboardExpenses = dashboardRead.dashboardExpenses;
-  const policy=financePolicy(batataData,currentMonth);
+  const policy=financePolicy(financeData,currentMonth);
   const invoiceRead=policy.invoice;
   const generalInvoiceEntries=invoiceRead.invoices.map(entry=>({...entry,sourceMonth:invoiceMonth}));
   const visibleWeslyInvoiceCycles:InvoiceCycleGroup[]=useInvoiceMonth?(policy.personalInvoice!==0?[{month:invoiceMonth,entries:invoiceRead.profileInvoices.map(entry=>({...entry,sourceMonth:invoiceMonth}))}]:[]):[{month:currentMonth,entries:period.profileInvoices.map(entry=>({...entry,sourceMonth:currentMonth}))}];
@@ -923,18 +922,6 @@ export default function Home() {
   const selectedSalary = dashboardRead.salary;
   const leftover = dashboardRead.balance;
   const integrityIssues = useMemo(() => auditPeriodIntegrity(entries, archivedData, currentMonth, summaries), [entries, archivedData, currentMonth, summaries]);
-  const lastSpokenIntegrity=useRef("");
-  useEffect(()=>{
-   if(!cloudLoaded||cloudLoadError||!userIdRef.current)return;
-   const fingerprint=integrityIssues.map(i=>i.month+":"+i.kind).sort().join("|");
-   if(!fingerprint){lastSpokenIntegrity.current="";return;}
-   const key=userIdRef.current+":"+fingerprint;
-   if(lastSpokenIntegrity.current===key)return;
-   
-   const uid=userIdRef.current;
-   const timer=window.setTimeout(()=>{if(userIdRef.current===uid){lastSpokenIntegrity.current=key;window.dispatchEvent(new CustomEvent("finance-batata-alert",{detail:{accountId:uid,text:"Atenção. O sistema identificou inconsistências financeiras: "+Array.from(new Set(integrityIssues.map(i=>i.month+": "+i.kind))).slice(0,6).join("; ")+". Confira o aviso de auditoria. Nenhum registro foi corrigido automaticamente."}}));}},250);
-   return()=>window.clearTimeout(timer);
-  },[cloudLoaded,cloudLoadError,integrityIssues]);
   const selectPerson = (name: string) => setSelectedPerson(name);
 
   const filteredEntries = useMemo(() => {
@@ -943,24 +930,22 @@ export default function Home() {
     return selectedEntries.filter((entry) => `${entry.person} ${entry.origin} ${entry.expense}`.toLocaleLowerCase("pt-BR").includes(q));
   }, [selectedEntries, search]);
 
-  const lastSyncVoiceRef=useRef(0);
-  const batataSyncError=(message:string)=>{setSyncFailed(true);if(Date.now()-lastSyncVoiceRef.current<60000)return;lastSyncVoiceRef.current=Date.now();batataAlert(message);};
-  const batataAlert = (text:string) => {const accountId=userIdRef.current;if(accountId)window.dispatchEvent(new CustomEvent("finance-batata-alert",{detail:{accountId,text}}));};
-  const confirmBatataRegistration = (uid: string, entry: Entry, month: string) => {
-    // Allow the profile change to settle before delivering its receipt.
+  const markSyncFailure=()=>setSyncFailed(true);
+  const verifyLocalRegistration = (uid: string, entry: Entry, month: string) => {
+    // Verify the committed local draft after the state change.
     window.setTimeout(() => {
       if (userIdRef.current !== uid) return;
       const stored = readDraft<AppSnapshot>(localStorage, `finance-state-draft:${uid}`) ??
         readDraft<AppSnapshot>(localStorage, offlineCacheKey(uid));
       const entries = stored ? recordedEntriesForMonth(stored.entries, stored.archivedData ?? {}, stored.currentMonth, month) : [];
       if (Array.isArray(entries) && entries.some(saved => saved?.id === entry.id && sameSnapshot(saved, entry))) {
-        // Successful local verification is intentionally silent; speak only on failure.
+        // Successful local verification is intentionally silent.
       } else {
-        batataAlert("Não consegui verificar esse lançamento no armazenamento do aparelho. Confira o histórico e a sincronização.");
+        notify("Não consegui verificar esse lançamento no armazenamento do aparelho. Confira o histórico e a sincronização.");
       }
     }, 300);
   };
-  const rejectRegistration = (reason:string) => {notify(reason);batataAlert("Atenção. O sistema identificou um erro. Não foi possível concluir o registro. "+reason);};
+  const rejectRegistration = (reason:string) => {notify(reason);};
   const notify = (text: string) => {
     if(Capacitor.isNativePlatform() && /sincronização interrompida|não foi possível sincronizar|não foi possível salvar esta alteração|falha no armazenamento local|cópia mensal pendente/i.test(text))void NativeReminder.event({kind:"error"}).catch(()=>{});
     setMessage(text);
@@ -991,7 +976,7 @@ export default function Home() {
       localStorage.setItem(localDraftSavedAtKey(userId), String(Date.now()));
       saveLocalJsonBackup(userId, localPayload as unknown as AppSnapshot);
     }
-    notify("Detectamos duas versões diferentes. Sua cópia local foi preservada; escolha qual manter.");batataSyncError("Há conflito entre os dados locais e online. Confira qual versão manter.");
+    notify("Detectamos duas versões diferentes. Sua cópia local foi preservada; escolha qual manter.");markSyncFailure();
   };
   const refreshSyncConflict = async (userId: string, localPayload: Record<string, unknown>) => {
     const refreshSequence = ++syncConflictRefreshSequenceRef.current;
@@ -1189,7 +1174,7 @@ export default function Home() {
       }
     } catch (error) {
       console.warn("[Supabase] Sincronização manual falhou:", error);
-      notify("Não foi possível sincronizar. O rascunho local foi preservado.");batataSyncError("Não consegui concluir a sincronização. O rascunho local foi preservado.");
+      notify("Não foi possível sincronizar. O rascunho local foi preservado.");markSyncFailure();
     } finally {
       writeInFlightRef.current = false;
       setIsSyncing(false);
@@ -1331,8 +1316,6 @@ export default function Home() {
     notify(`Salário de ${currentMonth} atualizado. Salvando...`);
   };
 
-  useEffect(() => { try { localStorage.setItem("finance-mascot-visible", String(showMascot)); } catch {} }, [showMascot]);
-  useEffect(()=>{if(!cloudLoaded||tab!=="PAINEL"||!showMascot){setMascotActive(false);return;}setMascotActive(true);const t=window.setTimeout(()=>setMascotActive(false),10000);return()=>window.clearTimeout(t)},[cloudLoaded,tab,showMascot,selectedExpenses]);
 
   // A abertura do app não troca o mês automaticamente. A troca automática
   // podia sobrescrever um mês arquivado ou uma recuperação local; o usuário
@@ -1407,6 +1390,7 @@ export default function Home() {
     if (userId) localStorage.setItem(`finance-bold:${userId}`, String(next));
     return next;
   });
+  useEffect(() => { try { localStorage.setItem("finance-mascot-visible", String(showMascot)); } catch {} }, [showMascot]);
   const chooseAppIcon = (next: AppIcon) => {
     setAppIcon(next);
     const userId = userIdRef.current;
@@ -1687,7 +1671,7 @@ export default function Home() {
       setArchivedMonths(next.archivedMonths);
       setSummaries(next.summaries);
       notify(updated ? "Lançamento atualizado. Salvando..." : "Lançamento apagado. Salvando...");
-       if(attributed)confirmBatataRegistration(uid,attributed,destination);
+       if(attributed)verifyLocalRegistration(uid,attributed,destination);
       return true;
     } catch (error) { rejectRegistration(error instanceof Error ? error.message : "Não foi possível salvar a alteração."); return false; }
   };
@@ -1728,7 +1712,7 @@ export default function Home() {
     const nextMonthRows = insertRegistration(snapshot.entries,snapshot.archivedData,currentMonth,entryMonth,newEntry);
     const draft:AppSnapshot={...snapshot,entries:entryMonth===currentMonth?nextMonthRows:snapshot.entries,archivedData:entryMonth===currentMonth?snapshot.archivedData:{...snapshot.archivedData,[entryMonth]:nextMonthRows},archivedMonths:entryMonth===currentMonth?snapshot.archivedMonths:Array.from(new Set([entryMonth,...snapshot.archivedMonths])),summaries:recalculateMonth(entryMonth,nextMonthRows,snapshot.summaries)};
     if(usesBillingCycle||separateInvoice){draft.selectedPerson=person;const k=paidExpenseKey(entryMonth,"FATURA");if(typeof draft.paidExpenses[k]!=="boolean")draft.paidExpenses={...draft.paidExpenses,[k]:false};}
-    try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Falha ao confirmar a gravação local. Confira o rascunho antes de tentar novamente.");batataAlert("Atenção. O sistema não conseguiu confirmar a gravação no aparelho. Confira o registro e a sincronização antes de repetir a operação.");return;}
+    try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Falha ao confirmar a gravação local. Confira o rascunho antes de tentar novamente.");return;}
     if (entryMonth === currentMonth) setEntries(nextMonthRows);
     else {
       setArchivedData((current) => ({ ...current, [entryMonth]: nextMonthRows }));
@@ -1746,42 +1730,39 @@ export default function Home() {
     if(separateInvoice)setPanelInvoiceMonth(entryMonth);
     if(Capacitor.isNativePlatform())void NativeReminder.event({kind:"register"}).catch(()=>{});
     notify(usesBillingCycle||separateInvoice ? `Fatura de ${person} registrada em ${entryMonth}.` : "Registro adicionado. Salvando...");
-    confirmBatataRegistration(uid,newEntry,entryMonth);
+    verifyLocalRegistration(uid,newEntry,entryMonth);
     setTab("HISTÓRICO");
   };
 
-  useEffect(() => {
-    const root = document.documentElement;
-    root.dataset.userThemeActive = "true";
-    root.style.setProperty("--user-theme-primary", palette.primary);
-    return () => {
-      delete root.dataset.userThemeActive;
-      root.style.removeProperty("--user-theme-primary");
-    };
-  }, [palette.primary]);
-
-  const dangerMode = isSalaryPerson && leftover <= 0;
-  const activePalette = dangerMode ? dangerPalette : palette;
-  const chosenColor = validColor(palette.primary) ? palette.primary : "#087c5d";
+  useEffect(()=>{if(!cloudLoaded||tab!=="PAINEL"||!showMascot){setMascotActive(false);return;}setMascotActive(true);const t=window.setTimeout(()=>setMascotActive(false),10000);return()=>window.clearTimeout(t)},[cloudLoaded,tab,showMascot,selectedExpenses]);
+  const chosenColor = validColor(palette.primary) ? palette.primary : "#38a9e8";
   const endColor = validColor(palette.end) ? palette.end : gradientEnd(chosenColor);
   const gradientAngle = [90,135,180].includes(palette.angle || 0) ? palette.angle! : 135;
-  useEffect(() => { const root = document.documentElement; const {h,s} = hexToHsl(chosenColor); root.style.setProperty("--custom-hue", String(h)); root.style.setProperty("--custom-saturation", Math.round(s*100)+"%"); return () => { root.style.removeProperty("--custom-hue"); root.style.removeProperty("--custom-saturation"); }; }, [chosenColor]);
-  useEffect(()=>{const root=document.documentElement;root.style.setProperty("--gradient-start",chosenColor);root.style.setProperty("--gradient-end",endColor);root.style.setProperty("--gradient-angle",gradientAngle+"deg");return()=>{["--gradient-start","--gradient-end","--gradient-angle"].forEach(k=>root.style.removeProperty(k))}},[chosenColor,endColor,gradientAngle]);
-  const gradientAccent = dangerMode
-    ? dangerPalette.card
-    : isSalaryPerson && leftover > 0 ? palette.card
-    : selectedExpenses > 0 ? palette.card : palette.background;
+  // Wait for the account's palette to hydrate; never overwrite the pre-login palette with a loading default.
+  useEffect(()=>{
+    if(!cloudLoaded||cloudLoadError||!userIdRef.current)return;
+    const chosen={start:chosenColor,end:endColor,angle:gradientAngle};
+    applyPresentationTheme(document.documentElement,chosen);
+    saveDevicePalette(localStorage,chosen);
+  },[cloudLoaded,cloudLoadError,chosenColor,endColor,gradientAngle]);
+  const iconTone=launcherTone({start:chosenColor,end:endColor,angle:gradientAngle});
+  // Update the actual launcher only when the theme picker is closed (not on every color preview).
+  useEffect(()=>{
+    if(!cloudLoaded||cloudLoadError||!userIdRef.current||showSettings||!Capacitor.isNativePlatform())return;
+    const timer=window.setTimeout(()=>{void setLauncherTone(iconTone).catch(()=>notify("O Android não conseguiu atualizar o ícone. A paleta do aplicativo continua salva."));},350);
+    return()=>window.clearTimeout(timer);
+  },[cloudLoaded,cloudLoadError,showSettings,iconTone]);
 
   if (legacyRecoveryPayload) return <div className="month-modal-backdrop" role="presentation"><div className="month-modal" role="dialog" aria-modal="true" aria-labelledby="legacy-recovery-title"><span className="modal-kicker">RECUPERAÇÃO DE DADOS</span><h2 id="legacy-recovery-title">Encontramos dados antigos neste aparelho</h2><p>Esses dados ainda não estão vinculados a uma conta. Eles continuam intactos; confirme que pertencem a <strong>{accountLabel}</strong> antes de importar.</p>{legacyRecoveryError && <p role="alert">{legacyRecoveryError}</p>}<div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => { void leaveLegacyRecovery(); }}>Sair e trocar de conta</button><button type="button" className="modal-confirm" onClick={recoverLegacyData}>Recuperar nesta conta</button></div></div></div>;
   const connectionStatus=syncStatus({online:networkOnline,conflict:!!syncConflict,backupPending,busy:isSyncing||autoSyncing,pending:pendingLocal||localDirtyRef.current,failed:syncFailed,verifiedAt:syncReceipt&&syncReceipt.uid===userIdRef.current?syncReceipt.at:null,now:syncClock});
   if (!cloudLoaded) return <div className="auth-loading">Carregando seus dados salvos...</div>;
   if (cloudLoadError) return <div className="auth-loading"><div style={{padding:24,maxWidth:400,textAlign:"center"}}><p>{cloudLoadError}</p><button type="button" className="premium-passkey-button" onClick={()=>window.location.reload()}>Voltar ao acesso</button></div></div>;
   return (
-      <div className={`sheet-app aurora-app ${tab === "PAINEL" ? "premium-home" : ""} ${boldText ? "strong-mode" : ""}`} style={{ "--aurora-account-accent": dangerMode ? "#f07488" : palette.primary.toLowerCase() === defaultPalette.primary ? "#35d69f" : palette.primary, "--theme-primary": activePalette.primary, "--theme-background": activePalette.background, "--theme-card": activePalette.card, "--theme-text": activePalette.text, "--theme-gradient-accent": gradientAccent } as React.CSSProperties}>
-      <header className="sheet-topbar"><button type="button" className="premium-menu-trigger" aria-label="Abrir menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><Menu size={21}/></button><button className="sheet-brand account-button" type="button" onClick={() => setShowIconPicker(true)} aria-label="Escolher ícone do aplicativo" title="Escolher ícone"><span className="sheet-logo"><img src="/icons/premium-mobile.jpg" alt="Finanças Premium" /></span><span><strong>{selectedPerson || "Wesly"}</strong><small>{currentMonth}{!Capacitor.isNativePlatform()&&<span style={{marginLeft:5,fontSize:9,fontWeight:700,letterSpacing:".06em",border:"1px solid currentColor",borderRadius:4,padding:"1px 3px"}}>WEB</span>}</small></span></button><div className="top-actions">{userIdRef.current && <Batata key={userIdRef.current} name={greetingName(accountLabel,salaryPerson)} data={batataData} checkClosing={async()=>{const checkingUid=userIdRef.current;if(checkingUid&&navigator.onLine&&!pendingSyncConflictRef.current){if(persistTimerRef.current){window.clearTimeout(persistTimerRef.current);persistTimerRef.current=null;}if(localDirtyRef.current&&!writeInFlightRef.current)void syncNow();const deadline=Date.now()+5000;while(userIdRef.current===checkingUid&&writeInFlightRef.current&&Date.now()<deadline)await new Promise(resolve=>window.setTimeout(resolve,150));}const hour=new Date().getHours();const report=(state:Parameters<typeof closingReport>[0])=>closingReport(state,hour);const uid=userIdRef.current,snapshot=latestSnapshotRef.current;if(!uid||uid!==checkingUid||!snapshot||!cloudLoaded||cloudLoadError)return report("unverified");if(pendingSyncConflictRef.current)return report("conflict");if(auditPeriodIntegrity(snapshot.entries,snapshot.archivedData,snapshot.currentMonth,snapshot.summaries).length)return report("integrity");try{const draft=readDraft<AppSnapshot>(localStorage,`finance-state-draft:${uid}`),cache=readDraft<AppSnapshot>(localStorage,offlineCacheKey(uid));if(!sameSnapshot(draft,snapshot)&&!sameSnapshot(cache,snapshot))return report("unverified");if(!navigator.onLine||localDirtyRef.current||writeInFlightRef.current||persistTimerRef.current)return report("local");const {data:{user},error}=await supabase.auth.getUser();if(error||user?.id!==uid)return report("local");const {data:remote,error:readError}=await supabase.from("finance_state").select("payload,updated_at").eq("user_id",uid).maybeSingle();if(userIdRef.current!==uid||!sameSnapshot(latestSnapshotRef.current,snapshot))return report("unverified");if(pendingSyncConflictRef.current)return report("conflict");if(readError||!remote?.payload||!sameSnapshot(remote.payload,snapshot)||remote.updated_at!==lastCloudUpdatedAtRef.current||localDirtyRef.current||writeInFlightRef.current||persistTimerRef.current)return report("local");return report("verified");}catch{return report("unverified");}}} checkFreshness={async()=>{if(syncConflict)return "Há conflito de sincronização; estes são os dados carregados na tela, não um valor confirmado no servidor.";if(!navigator.onLine||localDirtyRef.current)return "Dados locais, com sincronização não confirmada.";try{const uid=userIdRef.current;const {data:{user},error}=await supabase.auth.getUser();if(error||!uid||user?.id!==uid)return "Não foi possível confirmar a sessão online.";const {data,error:readError}=await supabase.from("finance_state").select("user_id,updated_at").eq("user_id",uid).maybeSingle();if(readError||data?.user_id!==uid||data?.updated_at!==lastCloudUpdatedAtRef.current)return "A revisão online não foi confirmada; confira a sincronização antes de decidir.";return "Dados da revisão sincronizada conferidos.";}catch{return "Não consegui conferir a revisão online; estes são os dados carregados.";} }} />}<AuroraThemeButton /><button className="top-icon" type="button" onClick={(event) => { event.preventDefault(); setShowSettings(true); }} aria-label="Configurações"><Settings2 size={18} /></button></div></header>
+      <div className={`sheet-app aurora-app ${tab === "PAINEL" ? "premium-home" : ""} ${boldText ? "strong-mode" : ""}`}>
+      <header className="sheet-topbar"><button type="button" className="premium-menu-trigger" aria-label="Abrir menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}><Menu size={21}/></button><button className="sheet-brand account-button" type="button" onClick={() => {if(Capacitor.isNativePlatform()){setSettingsTab("Aparência");setShowSettings(true);}else setShowIconPicker(true);}} aria-label="Alterar aparência do aplicativo" title="Alterar aparência"><span className="sheet-logo palette-logo"><img src="/icons/premium-mobile.jpg" alt="Finanças Premium" /></span><span><strong>{selectedPerson || "Wesly"}</strong><small>{currentMonth}{!Capacitor.isNativePlatform()&&<span style={{marginLeft:5,fontSize:9,fontWeight:700,letterSpacing:".06em",border:"1px solid currentColor",borderRadius:4,padding:"1px 3px"}}>WEB</span>}</small></span></button><div className="top-actions"><AuroraThemeButton /><button className="top-icon" type="button" onClick={(event) => { event.preventDefault(); setShowSettings(true); }} aria-label="Configurações"><Settings2 size={18} /></button></div></header>
       <div style={{margin:"4px 12px",padding:"8px 10px",border:"1px solid var(--aurora-border)",borderRadius:16,background:"var(--aurora-surface)",color:"var(--aurora-ink)",display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
         <span role="status" aria-live="polite" style={{display:"flex",alignItems:"center",gap:7,flex:"1 1 140px",minWidth:0,fontSize:12,fontWeight:600}}><span aria-hidden="true" style={{width:10,height:10,flexShrink:0,borderRadius:"50%",background:({green:"#22c55e",amber:"#eab308",red:"#ef4444",gray:"#9ca3af"})[connectionStatus.tone]}}/>{connectionStatus.label}</span>
-        <button type="button" disabled={!networkOnline||isSyncing||autoSyncing||!!syncConflict} onClick={()=>void syncNow()} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,background:"transparent",color:"var(--aurora-ink)",border:"1px solid #9b69e3",borderRadius:20,padding:"7px 10px",fontSize:12,fontWeight:600,opacity:!networkOnline||isSyncing||autoSyncing||syncConflict?.remoteUpdatedAt?0.6:1}}><RefreshCw size={14}/>Sincronizar</button>
+        <button type="button" disabled={!networkOnline||isSyncing||autoSyncing||!!syncConflict} onClick={()=>void syncNow()} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,background:"transparent",color:"var(--aurora-ink)",border:"1px solid var(--theme-primary)",borderRadius:20,padding:"7px 10px",fontSize:12,fontWeight:600,opacity:!networkOnline||isSyncing||autoSyncing||syncConflict?.remoteUpdatedAt?0.6:1}}><RefreshCw size={14}/>Sincronizar</button>
       </div>
       {invoicePrefPending&&<div role="status" style={{margin:"0 12px",fontSize:12,color:"var(--aurora-ink)"}}>Preferência da fatura · aguardando confirmação da conta</div>}
       {menuOpen && <div className="premium-menu-overlay" onClick={()=>setMenuOpen(false)}><aside className="premium-menu" aria-label="Menu de navegação" onClick={e=>e.stopPropagation()}><div className="premium-menu-heading"><strong>FINANÇAS</strong><button type="button" aria-label="Fechar menu" onClick={()=>setMenuOpen(false)}><X size={20}/></button></div><nav>{[["PAINEL",HomeIcon],["REGISTRO",ClipboardList],["HISTÓRICO",History],["CATEGORIAS",BarChart3],["LISTA",ClipboardList],["GRÁFICOS",BarChart3]].map(([name,Icon])=><button key={name as string} className={tab===name?"selected":""} type="button" onClick={()=>{setTab(name as string);setMenuOpen(false)}}><Icon size={19}/><span>{String(name).toLocaleLowerCase("pt-BR").replace(/^./, c => c.toLocaleUpperCase("pt-BR"))}</span></button>)}<button type="button" onClick={()=>{setMenuOpen(false);setShowSettings(true)}}><Settings2 size={19}/>Configurações</button></nav><div className="premium-menu-tools"><button type="button" className={`sync-now-button ${isSyncing ? "is-syncing" : ""}`} onClick={() => { void syncNow(); }} disabled={isSyncing} aria-label="Sincronizar agora" title={isSyncing ? "Sincronizando..." : "Sincronizar agora"}><RefreshCw size={15} /> <span>{isSyncing ? "Salvando" : "Sincronizar"}</span></button><button type="button" className={`bold-toggle ${boldText ? "active" : ""}`} onClick={toggleBoldText} aria-label="Alternar texto em negrito" title="Alternar negrito"><Bold size={15} /><span>Negrito</span></button><button className="undo-button" type="button" onClick={(event) => { event.preventDefault(); undoLastAction(); }} disabled={!canUndo} aria-label="Desfazer última ação" title="Desfazer última ação (Ctrl+Z)"><Undo2 size={16} /><span>Desfazer</span></button><button className="top-icon sign-out-button" type="button" onClick={() => { void handleSignOut(); }} aria-label="Sair da conta" title="Sair"><LogOut size={18} /><span>Sair</span></button></div></aside></div>}
@@ -1802,7 +1783,7 @@ export default function Home() {
 
       {tab === "PAINEL" && isSalaryPerson && <FinanceMascot leftover={leftover} activityKey={selectedExpenses} visible={showMascot && mascotActive} />}
       {showSalaryEditor && <div className="salary-editor-backdrop" role="presentation" onClick={() => setShowSalaryEditor(false)}><div className="salary-editor-modal" role="dialog" aria-modal="true" aria-labelledby="salary-editor-title" onClick={(event) => event.stopPropagation()}><span className="modal-kicker">EDITAR SALÁRIO</span><h2 id="salary-editor-title">Salário de {currentMonth}</h2><p>Altere o valor deste mês. O salário ficará salvo no histórico mensal do Supabase.</p><label className="field-label">VALOR DO SALÁRIO<input className="sheet-input" inputMode="decimal" autoFocus value={salaryDraft} onChange={(event) => setSalaryDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") saveSalary(); }} /></label><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => setShowSalaryEditor(false)}>Cancelar</button><button type="button" className="modal-confirm" onClick={saveSalary}>Salvar salário</button></div></div></div>}
-      {showSettings && <div className="settings-backdrop" role="presentation" onClick={() => setShowSettings(false)}><div className={`settings-modal${settingsTab==="Lembretes"?" settings-reminders-modal":""}`} role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(event) => event.stopPropagation()}><div className="settings-heading"><div><h2 id="settings-title">Configurações</h2></div><button type="button" className="settings-close" onClick={() => setShowSettings(false)} aria-label="Fechar configurações"><X size={18} /></button></div><div className="premium-segments settings-segments">{["Aparência","Indicadores","Lembretes","Backup","Segurança",...(Capacitor.isNativePlatform()?["Atualização"]:[])].map(n=><button key={n} type="button" aria-pressed={settingsTab===n} onClick={()=>setSettingsTab(n)}>{n}</button>)}</div>{settingsTab==="Indicadores" && <><p>Usuário logado possui salário e sobra. Os demais perfis mostram apenas despesas e cartão.</p><div className="settings-list">{configurableIndicators.map(([key, label]) => <label className={`settings-row settings-row-${key}`} key={key}><span>{label}</span><input type="checkbox" checked={settingsForPerson[key]} onChange={(event) => updateIndicator(key, event.target.checked)} /><span className="toggle-track" aria-hidden="true"><span /></span></label>)}</div></>}{settingsTab==="Lembretes" && <div className="reminder-section" key="reminder-settings">{Capacitor.isNativePlatform()?<><section className="reminder-group" aria-labelledby="reminder-permission-title"><h3 className="reminder-group-title" id="reminder-permission-title">Notificações e permissões</h3><div className="reminder-actions"><button type="button" className="palette-reset" onClick={async()=>{try{const p=await NativeReminder.permission();if(!p.granted){notify("Permissão de notificação negada.");return;}await NativeReminder.test();notify("Notificação de teste enviada.");}catch{notify("Confira as permissões do Android.");}}}>Testar notificação</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.settings()}>Permissões do Android</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.exactSettings().catch(()=>notify("Confira Alarmes e lembretes no Android."))}>Autorizar horários exatos</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.batterySettings().catch(()=>notify("Abra as informações do aplicativo."))}>Configurar bateria</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.reliability().then(setNotificationReliability).catch(()=>notify("Não foi possível consultar permissões."))}>Conferir permissões</button></div>{notificationReliability&&<div className="reminder-status" role="status"><div><span>Notificações</span><strong data-ok={notificationReliability.granted}>{notificationReliability.granted?"Permitidas":"Bloqueadas"}</strong></div><div><span>Horários exatos</span><strong data-ok={notificationReliability.exact}>{notificationReliability.exact?"Permitidos":"Pendentes"}</strong></div><div><span>Bateria</span><strong data-ok={notificationReliability.unrestricted}>{notificationReliability.unrestricted?"Sem restrições":"Conferir restrições"}</strong></div></div>}</section><section className="reminder-group" aria-labelledby="reminder-card-title"><h3 className="reminder-group-title" id="reminder-card-title">Lembretes do cartão</h3><p>Informe o dia do mês. Use 0 para desligar o aviso.</p><div className="reminder-card-fields"><label className="field-label reminder-field"><span>FECHAMENTO</span><input className="sheet-input" type="number" min="0" max="31" value={cardClosing} onChange={e=>setCardClosing(Number(e.target.value))}/></label><label className="field-label reminder-field"><span>VENCIMENTO</span><input className="sheet-input" type="number" min="0" max="31" value={cardDue} onChange={e=>setCardDue(Number(e.target.value))}/></label></div><button type="button" className="palette-reset reminder-save-button" onClick={async()=>{try{const p=await NativeReminder.permission();if(!p.granted){notify("Permissão negada.");return;}await NativeReminder.card({closing:cardClosing,due:cardDue});localStorage.setItem("finance-notify-closing",String(cardClosing));localStorage.setItem("finance-notify-due",String(cardDue));notify("Avisos da fatura configurados.");}catch{notify("Confira os dias da fatura.");}}}>Salvar avisos da fatura</button><small className="backup-note">O fechamento usado no cálculo da fatura permanece no dia 6. Lembrete local, mesmo sem internet. O Android pode atrasar a entrega para economizar bateria.</small></section></>:<small className="backup-note">Permita notificações no navegador. O atalho PWA precisa ser aberto pelo menos uma vez.</small>}</div>}{settingsTab==="Aparência" && <div className="premium-appearance"><div className="premium-segments">{[["auto","Automático"],["light","Claro"],["dark","Escuro"]].map(([v,n])=><button type="button" key={v} aria-pressed={mode===v} onClick={()=>setMode(v as "auto"|"light"|"dark")}>{n}</button>)}</div><div className="premium-gradient-preview" style={{background:`linear-gradient(${gradientAngle}deg,${chosenColor},${endColor})`}}><strong>Prévia do tema</strong></div><div className="premium-segments"><button type="button" aria-pressed={!customGradient} onClick={()=>setCustomGradient(false)}>Temas</button><button type="button" aria-pressed={customGradient} onClick={()=>setCustomGradient(true)}>Personalizar</button></div>{!customGradient ? <div className="emerald-presets">{gradientPresets.map(([name,a,b])=><button type="button" key={name} aria-pressed={chosenColor===a&&endColor===b} onClick={()=>setPalette({...smartPalette(a),end:b,angle:135})}><i style={{background:`linear-gradient(135deg,${a},${b})`}}/>{name}</button>)}</div>:<><div className="premium-color-pair">{[["Inicial",chosenColor],["Final",endColor]].map(([label,color],i)=><label key={label} className="premium-color-control"><span>Cor {label}</span><input type="color" value={color} onChange={e=>{const v=e.target.value;setPalette(i===0?{...smartPalette(v),end:endColor,angle:gradientAngle}:{...palette,end:v,angle:gradientAngle})}}/></label>)}</div><div className="premium-segments">{[[90,"Horizontal"],[135,"Diagonal"],[180,"Vertical"]].map(([v,n])=><button type="button" key={v} aria-pressed={gradientAngle===v} onClick={()=>setPalette({...palette,angle:Number(v)})}>{n}</button>)}</div></>}<button type="button" className="palette-reset" onClick={()=>setPalette({...smartPalette("#06543d"),end:"#15966c",angle:135})}>Restaurar Esmeralda</button><label className="premium-mascot-option"><span>Exibir Mascote</span><input type="checkbox" checked={showMascot} onChange={e=>setShowMascot(e.target.checked)} /></label></div>}{settingsTab==="Segurança" && <PasskeySettings/>}{settingsTab==="Atualização" && Capacitor.isNativePlatform() && <AppUpdateSettings/>}{settingsTab==="Backup" && <><button type="button" className="palette-reset month-management-button" onClick={() => { setShowSettings(false); requestNewMonth(); }}>Começar novo mês</button><button type="button" className="palette-reset backup-export-button" onClick={downloadJsonBackup}><Download size={15} /> Baixar backup JSON</button><small className="backup-note">Um backup local também é salvo automaticamente ao fechar ou colocar o app em segundo plano.</small></>}<button type="button" className="settings-done" onClick={closeSettings}>Concluir</button></div></div>}
+      {showSettings && <div className="settings-backdrop" role="presentation" onClick={() => setShowSettings(false)}><div className={`settings-modal${settingsTab==="Lembretes"?" settings-reminders-modal":""}`} role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(event) => event.stopPropagation()}><div className="settings-heading"><div><h2 id="settings-title">Configurações</h2></div><button type="button" className="settings-close" onClick={() => setShowSettings(false)} aria-label="Fechar configurações"><X size={18} /></button></div><div className="premium-segments settings-segments">{["Aparência","Indicadores","Lembretes","Backup","Segurança",...(Capacitor.isNativePlatform()?["Atualização"]:[])].map(n=><button key={n} type="button" aria-pressed={settingsTab===n} onClick={()=>setSettingsTab(n)}>{n}</button>)}</div>{settingsTab==="Indicadores" && <><p>Usuário logado possui salário e sobra. Os demais perfis mostram apenas despesas e cartão.</p><div className="settings-list">{configurableIndicators.map(([key, label]) => <label className={`settings-row settings-row-${key}`} key={key}><span>{label}</span><input type="checkbox" checked={settingsForPerson[key]} onChange={(event) => updateIndicator(key, event.target.checked)} /><span className="toggle-track" aria-hidden="true"><span /></span></label>)}</div></>}{settingsTab==="Lembretes" && <div className="reminder-section" key="reminder-settings">{Capacitor.isNativePlatform()?<><section className="reminder-group" aria-labelledby="reminder-permission-title"><h3 className="reminder-group-title" id="reminder-permission-title">Notificações e permissões</h3><div className="reminder-actions"><button type="button" className="palette-reset" onClick={async()=>{try{const p=await NativeReminder.permission();if(!p.granted){notify("Permissão de notificação negada.");return;}await NativeReminder.test();notify("Notificação de teste enviada.");}catch{notify("Confira as permissões do Android.");}}}>Testar notificação</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.settings()}>Permissões do Android</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.exactSettings().catch(()=>notify("Confira Alarmes e lembretes no Android."))}>Autorizar horários exatos</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.batterySettings().catch(()=>notify("Abra as informações do aplicativo."))}>Configurar bateria</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.reliability().then(setNotificationReliability).catch(()=>notify("Não foi possível consultar permissões."))}>Conferir permissões</button></div>{notificationReliability&&<div className="reminder-status" role="status"><div><span>Notificações</span><strong data-ok={notificationReliability.granted}>{notificationReliability.granted?"Permitidas":"Bloqueadas"}</strong></div><div><span>Horários exatos</span><strong data-ok={notificationReliability.exact}>{notificationReliability.exact?"Permitidos":"Pendentes"}</strong></div><div><span>Bateria</span><strong data-ok={notificationReliability.unrestricted}>{notificationReliability.unrestricted?"Sem restrições":"Conferir restrições"}</strong></div></div>}</section><section className="reminder-group" aria-labelledby="reminder-card-title"><h3 className="reminder-group-title" id="reminder-card-title">Lembretes do cartão</h3><p>Informe o dia do mês. Use 0 para desligar o aviso.</p><div className="reminder-card-fields"><label className="field-label reminder-field"><span>FECHAMENTO</span><input className="sheet-input" type="number" min="0" max="31" value={cardClosing} onChange={e=>setCardClosing(Number(e.target.value))}/></label><label className="field-label reminder-field"><span>VENCIMENTO</span><input className="sheet-input" type="number" min="0" max="31" value={cardDue} onChange={e=>setCardDue(Number(e.target.value))}/></label></div><button type="button" className="palette-reset reminder-save-button" onClick={async()=>{try{const p=await NativeReminder.permission();if(!p.granted){notify("Permissão negada.");return;}await NativeReminder.card({closing:cardClosing,due:cardDue});localStorage.setItem("finance-notify-closing",String(cardClosing));localStorage.setItem("finance-notify-due",String(cardDue));notify("Avisos da fatura configurados.");}catch{notify("Confira os dias da fatura.");}}}>Salvar avisos da fatura</button><small className="backup-note">O fechamento usado no cálculo da fatura permanece no dia 6. Lembrete local, mesmo sem internet. O Android pode atrasar a entrega para economizar bateria.</small></section></>:<small className="backup-note">Permita notificações no navegador. O atalho PWA precisa ser aberto pelo menos uma vez.</small>}</div>}{settingsTab==="Aparência" && <div className="premium-appearance"><div className="premium-segments">{[["auto","Automático"],["light","Claro"],["dark","Escuro"]].map(([v,n])=><button type="button" key={v} aria-pressed={mode===v} onClick={()=>setMode(v as "auto"|"light"|"dark")}>{n}</button>)}</div><div className="premium-gradient-preview" style={{background:`linear-gradient(${gradientAngle}deg,${chosenColor},${endColor})`}}><span className="palette-logo palette-logo-preview"><img src="/icons/premium-mobile.jpg" alt="Logo na paleta atual"/></span><strong>Prévia do tema</strong></div><div className="premium-segments"><button type="button" aria-pressed={!customGradient} onClick={()=>setCustomGradient(false)}>Temas</button><button type="button" aria-pressed={customGradient} onClick={()=>setCustomGradient(true)}>Personalizar</button></div>{!customGradient ? <div className="emerald-presets">{gradientPresets.map(([name,a,b])=><button type="button" key={name} aria-pressed={chosenColor===a&&endColor===b} onClick={()=>setPalette({...smartPalette(a),end:b,angle:135})}><i style={{background:`linear-gradient(135deg,${a},${b})`}}/>{name}</button>)}</div>:<><div className="premium-color-pair">{[["Inicial",chosenColor],["Final",endColor]].map(([label,color],i)=><label key={label} className="premium-color-control"><span>Cor {label}</span><input type="color" value={color} onChange={e=>{const v=e.target.value;setPalette(i===0?{...smartPalette(v),end:endColor,angle:gradientAngle}:{...palette,end:v,angle:gradientAngle})}}/></label>)}</div><div className="premium-segments">{[[90,"Horizontal"],[135,"Diagonal"],[180,"Vertical"]].map(([v,n])=><button type="button" key={v} aria-pressed={gradientAngle===v} onClick={()=>setPalette({...palette,angle:Number(v)})}>{n}</button>)}</div></>}<button type="button" className="palette-reset" onClick={()=>setPalette({...smartPalette("#06543d"),end:"#15966c",angle:135})}>Restaurar Esmeralda</button><label className="premium-mascot-option"><span>Exibir Mascote</span><input type="checkbox" checked={showMascot} onChange={e=>setShowMascot(e.target.checked)} /></label></div>}{settingsTab==="Segurança" && <PasskeySettings/>}{settingsTab==="Atualização" && Capacitor.isNativePlatform() && <AppUpdateSettings/>}{settingsTab==="Backup" && <><button type="button" className="palette-reset month-management-button" onClick={() => { setShowSettings(false); requestNewMonth(); }}>Começar novo mês</button><button type="button" className="palette-reset backup-export-button" onClick={downloadJsonBackup}><Download size={15} /> Baixar backup JSON</button><small className="backup-note">Um backup local também é salvo automaticamente ao fechar ou colocar o app em segundo plano.</small></>}<button type="button" className="settings-done" onClick={closeSettings}>Concluir</button></div></div>}
       {showNewMonthConfirm && <div className="month-modal-backdrop" role="presentation"><div className="month-modal" role="dialog" aria-modal="true" aria-labelledby="new-month-title"><span className="modal-kicker">ARQUIVAR MÊS</span><h2 id="new-month-title">Começar um novo mês?</h2><p>Os lançamentos de <strong>{currentMonth}</strong> serão salvos no histórico e a tela ficará pronta para {nextMonth(currentMonth)}.</p><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => setShowNewMonthConfirm(false)}>Cancelar</button><button type="button" className="modal-confirm" onClick={() => { setShowNewMonthConfirm(false); startNewMonth(); }}>Começar novo mês</button></div></div></div>}
       {syncConflict && <div className="month-modal-backdrop" role="presentation"><div className="month-modal" role="alertdialog" aria-modal="true" aria-labelledby="sync-conflict-title"><span className="modal-kicker">SINCRONIZAÇÃO</span><h2 id="sync-conflict-title">Há duas versões diferentes</h2><p>A cópia local (rascunho ou backup automático) foi preservada. Escolha qual versão manter. Restaurar a cópia local substituirá os dados online; os backups anteriores continuam no aparelho.</p><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => resolveSyncConflict("remote")} disabled={!syncConflict.remotePayload}>{syncConflict.remotePayload ? "Manter versão online" : "Versão online indisponível"}</button><button type="button" className="modal-confirm" onClick={() => resolveSyncConflict("local")}>Restaurar deste aparelho</button></div></div></div>}
     </div>

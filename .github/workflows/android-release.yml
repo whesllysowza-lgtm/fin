@@ -33,7 +33,6 @@ jobs:
       - run: pnpm run check
       - name: Build original Financas Premium interface
         env:
-          VITE_BATATA_CLOUD_AI_ENABLED: "true"
           VITE_SUPABASE_URL: https://wtljuwxyuamuhnhbfbgz.supabase.co
           VITE_SUPABASE_KEY: sb_publishable_RVJ9KesmlCxCv8HTgtLWsA_PfZjG3qi
         run: |
@@ -46,17 +45,6 @@ jobs:
             exit 1
           fi
       - run: pnpm exec cap sync android
-      - name: Package original Portuguese Vosk model
-        run: |
-          set -euo pipefail
-          curl --fail --location --retry 3 --proto '=https' --max-time 180 -o "$RUNNER_TEMP/pt.zip" https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
-          unzip -q "$RUNNER_TEMP/pt.zip" -d "$RUNNER_TEMP/pt"
-          mkdir -p android/app/src/main/assets/model-pt
-          cp -a "$RUNNER_TEMP/pt/vosk-model-small-pt-0.3/." android/app/src/main/assets/model-pt/
-          echo pt-0.3-v2 > android/app/src/main/assets/model-pt/uuid
-          test -s android/app/src/main/assets/model-pt/final.mdl
-          test -s android/app/src/main/assets/model-pt/HCLr.fst
-          test -s android/app/src/main/assets/model-pt/Gr.fst
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-36 build-tools;36.0.0"
@@ -134,7 +122,7 @@ jobs:
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose android/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Compile offline voice instrumentation
+      - name: Compile appearance instrumentation
         working-directory: android
         run: |
           cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/finance-signed.apk"
@@ -150,7 +138,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download android-v70 --repo "$GITHUB_REPOSITORY" --pattern Financas-Premium.apk --output "$RUNNER_TEMP/finance-previous.apk"
+          gh release download android-v88 --repo "$GITHUB_REPOSITORY" --pattern Financas-Premium.apk --output "$RUNNER_TEMP/finance-previous.apk"
       - name: Test in-place upgrade, keyboard and Android instrumentation
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -187,4 +175,4 @@ jobs:
           set -euo pipefail
           apk=android/app/build/outputs/apk/debug/app-debug.apk
           cp "$apk" "$RUNNER_TEMP/Financas-Premium.apk"
-          gh release create "android-v$ANDROID_VERSION_CODE" "$RUNNER_TEMP/Financas-Premium.apk" --target "$GITHUB_SHA" --title "Finanças Premium $ANDROID_VERSION_NAME" --notes "APK assinado para atualização interna. Retomada de voz, saudações, consultas por perfil e confirmação de registros da Batata. Atualização sobre a versão 1.59 testada no emulador."
+          gh release create "android-v$ANDROID_VERSION_CODE" "$RUNNER_TEMP/Financas-Premium.apk" --target "$GITHUB_SHA" --title "Finanças Premium $ANDROID_VERSION_NAME" --notes "APK assinado para atualização interna. Paleta integrada ao login e ao painel, ícone Android por tonalidade e remoção da IA de voz. Atualização sobre a versão 1.77 testada no emulador."

@@ -111,12 +111,9 @@ test("end of registration requests real verification, without speaking receipts"
  for(const q of ["Batata, terminei de registrar","Terminei os registros","Confirme se está tudo salvo".replace("Confirme","Confira"),"Verifique a sincronização","Está tudo sincronizado?"])assert.equal(farewellRequested(q),true,q);
  assert.equal(farewellRequested("Registrei uma despesa"),false);
  const home=readFileSync(new URL("../client/src/pages/Home.tsx",import.meta.url),"utf8");
- assert.ok(!home.includes("batataAlert(registrationConfirmation("));
+ assert.ok(!home.includes("<Batata "));
+ assert.ok(!home.includes("finance-batata-alert"));
  assert.ok(home.includes("Não consegui verificar esse lançamento no armazenamento do aparelho"));
- assert.ok(home.includes("if(localDirtyRef.current&&!writeInFlightRef.current)void syncNow()"));
- assert.ok(home.includes("uid!==checkingUid"));
- assert.ok(home.includes("remote.updated_at!==lastCloudUpdatedAtRef.current"));
- assert.ok(home.includes('return report("verified")'));
 });
 
 test("Wesly opted-in balance deducts only simple expenses and selected personal invoice once",()=>{

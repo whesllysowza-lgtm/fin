@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <queries>
-        <intent><action android:name="android.speech.RecognitionService" /></intent>
-        <intent><action android:name="android.intent.action.TTS_SERVICE" /></intent>
-    </queries>
     <application
         android:allowBackup="false" android:usesCleartextTraffic="false"
         android:icon="@drawable/finance_premium_logo"
@@ -22,12 +18,116 @@
             android:windowSoftInputMode="adjustPan"
             android:exported="true">
 
+        </activity>
+
+        <activity-alias android:name="com.financas.controle.LauncherOriginal"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="true" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_logo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-
-        </activity>
+        </activity-alias>
+        <activity-alias android:name="com.financas.controle.LauncherRed"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_launcher_red">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.financas.controle.LauncherOrange"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_launcher_orange">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.financas.controle.LauncherGold"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_launcher_gold">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.financas.controle.LauncherGreen"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_launcher_green">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.financas.controle.LauncherEmerald"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_launcher_emerald">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.financas.controle.LauncherTeal"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_launcher_teal">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.financas.controle.LauncherBlue"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_launcher_blue">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.financas.controle.LauncherIndigo"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_launcher_indigo">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.financas.controle.LauncherViolet"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_launcher_violet">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.financas.controle.LauncherPink"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_launcher_pink">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <activity-alias android:name="com.financas.controle.LauncherRuby"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="false" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_launcher_ruby">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <service android:name="com.financas.controle.FinanceUpdateJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
         <receiver android:name="com.financas.controle.FinanceReminderReceiver" android:exported="false">
@@ -53,7 +153,6 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

@@ -12,3 +12,7 @@ jobs:
         with:
           node-version: '22'
       - run: node --experimental-strip-types --test tests/finance-safety.test.ts
+
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: node --test tests/presentation-theme.test.mjs
+      - run: pnpm run check
