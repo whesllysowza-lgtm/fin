@@ -2287,3 +2287,81 @@ html, body { background: linear-gradient(135deg, #e8f7ff 0%, #f8fcff 48%, #cfeef
     flex-direction: column;
   }
 }
+
+/* Histórico: o teclado reduz a área visível; a edição mantém os campos roláveis e as ações fixas. */
+.sheet-app .edit-entry-backdrop {
+  inset: auto 0 auto;
+  top: var(--edit-viewport-top, 0px);
+  height: var(--edit-viewport-height, 100dvh);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+.sheet-app .edit-entry-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  box-sizing: border-box;
+  width: min(420px, 100%);
+  max-height: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.edit-entry-header {
+  flex: 0 0 auto;
+  padding: 15px 16px 8px;
+}
+.edit-entry-header h2 {
+  font-size: 18px;
+  line-height: 1.25;
+  margin: 5px 0 0;
+}
+.edit-entry-fields {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 8px;
+  padding: 6px 16px 12px;
+  -webkit-overflow-scrolling: touch;
+}
+.edit-entry-fields > * { flex-shrink: 0; }
+.edit-entry-fields .field-label { display: grid; gap: 5px; min-width: 0; }
+.edit-entry-fields .field-label small {
+  font-size: 11px;
+  line-height: 1.4;
+  text-transform: none;
+  font-weight: 500;
+}
+.sheet-app .edit-entry-fields input,
+.sheet-app .edit-entry-fields select {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid color-mix(in srgb, var(--theme-primary) 24%, transparent);
+  border-radius: 9px;
+  padding: 10px;
+  font-size: 16px;
+  color: var(--theme-text);
+  background: color-mix(in srgb, var(--theme-card) 58%, var(--theme-background));
+}
+.sheet-app .edit-entry-actions {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 9px 16px 12px;
+  border-top: 1px solid color-mix(in srgb, var(--theme-primary) 18%, transparent);
+  background: var(--theme-background);
+}
+.sheet-app .edit-entry-backdrop[data-compact="true"] { padding: 6px 10px; }
+.edit-entry-backdrop[data-compact="true"] .edit-entry-header { padding-top: 8px; padding-bottom: 4px; }
+.edit-entry-backdrop[data-compact="true"] .edit-entry-actions { padding-top: 6px; padding-bottom: 6px; }
