@@ -7,7 +7,7 @@ import "./financeHub.css";
 
 export type Ledger=Book & {control?:Control;people:string[];archivedMonths:string[]};
 export type Copy={snapshot:Ledger;savedAt:string};
-type Props={book:Ledger;month:string;person:string;salary:number;uid:string;copies:Copy[];sync:string;commit:(next:Ledger,label:string,restore?:boolean)=>boolean;back:()=>void;alerts:boolean;toggle:()=>void};
+type Props={book:Ledger;month:string;person:string;salary:number;uid:string;copies:Copy[];sync:string;balance:{expenses:number;salary?:number;discount:number;leftover?:number;person:string;period:string};commit:(next:Ledger,label:string,restore?:boolean)=>boolean;back:()=>void;alerts:boolean;toggle:()=>void};
 function put(b:Ledger,m:string,rows:Row[]){
  if(!isValidMonth(m)) throw Error("Confira o mês.");
  if(m===b.currentMonth)b.entries=rows;
@@ -16,7 +16,7 @@ function put(b:Ledger,m:string,rows:Row[]){
 function rowId(){const a=crypto.getRandomValues(new Uint32Array(2));return (a[0]%1048576)*4294967296+a[1]+1}
 const tabs=["Parcelas","Previsão","Pagamentos","Dividir","Importar","Conferência","Recuperar"];
 const br=(v:number)=>(v/100).toFixed(2).replace(".",",");
-export default function FinanceHub({book,month,person,salary,uid,copies,sync,commit,back,alerts,toggle}:Props){
+export default function FinanceHub({book,month,person,salary,uid,copies,sync,balance,commit,back,alerts,toggle}:Props){
  const [tab,go]=useState(0),[notice,say]=useState(""),[price,setPrice]=useState(""),[count,setCount]=useState("1"),[name,setName]=useState(""),[chosen,setChosen]=useState<string[]>([]),[income,setIncome]=useState(salary?br(cents(salary)):""),[draft,setDraft]=useState<Record<string,string>>({}),[items,setItems]=useState<Candidate[]>([]),[report,setReport]=useState(""),[busy,setBusy]=useState(false),[filter,select]=useState(""),[kind,setKind]=useState("Única"),[part,setPart]=useState("1");
  const ctrl=book.control||empty(),rows=bill(book,month),people=book.people,scope=rows.filter(r=>!filter||r.person===filter);
  const plans=scope.filter(r=>schedule(r).mode!=="once"),cost=amount(price),n=Number(count);
@@ -102,7 +102,7 @@ export default function FinanceHub({book,month,person,salary,uid,copies,sync,com
  {plans.map(r=>{const a=schedule(r),remaining=r.stopBefore?0:a.count-a.part;return <article key={r.id}>
  <div><b>{a.base}</b><strong>{money(cents(r.value))}</strong></div>
  <p>{r.person} · {a.mode==="monthly"?"Assinatura mensal":a.part+" de "+a.count}</p>
- {a.mode==="parts"&&<><progress value={a.part} max={a.count}/><p>{remaining>0?remaining+" restantes · "+money(remaining*cents(r.value))+" · até "+further(month,remaining):"Última parcela"}</p>
+ {a.mode==="parts"&&<><progress value={a.part} max={a.count}/><p>{remaining>0?remaining+(remaining===1?" restante · ":" restantes · ")+money(remaining*cents(r.value))+" · até "+further(month,remaining):"Última parcela"}</p>
  {remaining>0&&<button onClick={()=>advance(r)}>Antecipar restantes</button>}</>}</article>})}</>}
  {tab===1&&<>
  <h2>Próximas 12 faturas</h2>
@@ -122,7 +122,7 @@ export default function FinanceHub({book,month,person,salary,uid,copies,sync,com
  <div><button onClick={()=>pay(p,amount(draft[p]??br(paid)))}>Salvar valor</button><button onClick={()=>pay(p,total)}>Marcar pago</button></div></article>)}</>}
  {tab===3&&<>
  <h2>Dividir compra</h2>
- <label>Nome da compra<input value={name} maxLength={64} onChange={e=>setName(e.target.value)}/></label>
+ <label>Nome da compra<input value={name} maxLength={60} onChange={e=>setName(e.target.value)}/></label>
  <label>Repetição<select value={kind} onChange={e=>setKind(e.target.value)}>{["Única","Parcelada","Mensal"].map(t=><option key={t}>{t}</option>)}</select></label>
  {kind==="Parcelada"&&<div className="fh-pair"><label>Parcela atual<input inputMode="numeric" value={part} maxLength={3} onChange={e=>setPart(e.target.value.replace(/\D/g,""))}/></label>{countField}</div>}
  {amountField}<p>Selecione quem divide o valor total desta cobrança.</p>{checklist(chosen,setChosen)}
@@ -152,6 +152,10 @@ export default function FinanceHub({book,month,person,salary,uid,copies,sync,com
  {!audit.length&&<p>Sem erros de identificador, mês ou valor detectados.</p>}
  {audit.map((a,i)=><p key={i}>{a}</p>)}
  {repeats.map(r=><p key={r.id}>Possível repetição · {r.person} · {r.purchaseName||r.expense} · {money(cents(r.value))}</p>)}</article>
+ <article><b>{balance.person} · {balance.period}</b>
+ <p>Despesas do painel · {money(cents(balance.expenses))}</p>
+ <p>Fatura individual · {money(sum(rows.filter(r=>r.person===balance.person)))}</p>
+ {balance.salary!==undefined&&balance.salary>0&&balance.leftover!==undefined&&<><p>Salário {money(cents(balance.salary))} · Descontos {money(cents(balance.discount))}</p><p>{cents(balance.salary)-cents(balance.discount)===cents(balance.leftover)?"Saldo conferido":"Confira o saldo"} · {money(cents(balance.leftover))}</p></>}</article>
  <h2>Avisos da fatura</h2><p>Últimas parcelas e assinaturas desta fatura. Os avisos do Android usam o mês em aberto ao entrar no aplicativo.</p>
  {plans.filter(r=>{const a=schedule(r);return a.mode==="monthly"||a.part===a.count}).map(r=><p key={r.id}>{r.person} · {schedule(r).base} · {schedule(r).mode==="monthly"?"Renovação":"Última parcela"}</p>)}
  <p>Pagamentos em aberto · {money(pending)}</p><button onClick={toggle}>{alerts?"Desativar resumo no Android":"Ativar resumo no Android"}</button></>}

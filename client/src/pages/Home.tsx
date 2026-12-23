@@ -1268,7 +1268,7 @@ export default function Home() {
       }
       const expectedUpdatedAt = remoteState?.updated_at || null;
       if (expectedUpdatedAt !== lastCloudUpdatedAtRef.current) {
-        if (remotePayload && sameSnapshot(reconcileDerivedSummaries(remotePayload), reconcileDerivedSummaries(payload))) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
+        if (remotePayload && sameFinancialSnapshot(reconcileDerivedSummaries(remotePayload), reconcileDerivedSummaries(payload) as unknown as Record<string,unknown>)) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
         else {
           await refreshSyncConflict(userId, payload as unknown as Record<string, unknown>);
           return;
@@ -1630,7 +1630,7 @@ export default function Home() {
         const expectedUpdatedAt = remoteState?.updated_at || null;
         if (expectedUpdatedAt !== lastCloudUpdatedAtRef.current) {
           const localPayload = payload as unknown as Record<string, unknown>;
-          if (remoteState?.payload && sameSnapshot(reconcileDerivedSummaries(remoteState.payload as Record<string,unknown>), reconcileDerivedSummaries(payload))) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
+          if (remoteState?.payload && sameFinancialSnapshot(reconcileDerivedSummaries(remoteState.payload as Record<string,unknown>), reconcileDerivedSummaries(payload) as unknown as Record<string,unknown>)) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
           else {
             await refreshSyncConflict(userId, localPayload);
             return;
@@ -1983,7 +1983,7 @@ export default function Home() {
       {showIconPicker && <div className="icon-picker-backdrop" role="presentation" onClick={() => setShowIconPicker(false)}><div className="icon-picker-modal" role="dialog" aria-modal="true" aria-labelledby="icon-picker-title" onClick={(event) => event.stopPropagation()}><div className="icon-picker-heading"><strong id="icon-picker-title">Escolher ícone</strong><button type="button" onClick={() => setShowIconPicker(false)} aria-label="Fechar escolha de ícone"><X size={16} /></button></div><div className="icon-picker-options">{appIconOptions.map((option) => <button type="button" className={appIcon === option.id ? "selected" : ""} key={option.id} onClick={() => chooseAppIcon(option.id)}><img src={`/icons/${option.id}.svg`} alt="" /><span>{option.label}</span></button>)}</div><small>Salvo automaticamente nesta conta.</small></div></div>}
       <main className="sheet-main">
         {backupWarn&&<p role="alert">Sem espaço para o backup diário. Confira o armazenamento.</p>}
-        {tab==="CENTRAL DA FATURA"&&hubUid&&cloudLoaded&&<FinanceHub key={hubUid+invoiceMonth+currentMonth} uid={hubUid} book={{entries,archivedData,archivedMonths,currentMonth,people,control}} month={invoiceMonth} person={selectedPerson} salary={selectedSalary} copies={copiesFor(hubUid)} sync={connectionStatus.label} commit={commitHub} back={()=>setTab("PAINEL")} alerts={alerts} toggle={()=>void toggleAlerts()}/>} 
+        {tab==="CENTRAL DA FATURA"&&hubUid&&cloudLoaded&&<FinanceHub key={hubUid+invoiceMonth+currentMonth} uid={hubUid} book={{entries,archivedData,archivedMonths,currentMonth,people,control}} month={invoiceMonth} person={selectedPerson} salary={showSalary?selectedSalary:0} copies={copiesFor(hubUid)} sync={connectionStatus.label} balance={{expenses:dashboardExpenses,salary:showSalary?selectedSalary:undefined,discount:selectedExpenses,leftover:showSalary?leftover:undefined,person:selectedPerson,period:currentMonth}} commit={commitHub} back={()=>setTab("PAINEL")} alerts={alerts} toggle={()=>void toggleAlerts()}/>} 
         {message && <div className="sheet-message" role="status">{message}</div>}
         {availableUpdate && <button type="button" className="premium-passkey-button" onClick={()=>{setSettingsTab("Atualização");setShowSettings(true);}}><Download size={17}/> Atualização disponível: {availableUpdate}</button>}
         {integrityIssues.length > 0 && <div className="sheet-message" role="alert">Inconsistência financeira detectada ({integrityIssues.length}). Nenhum registro foi corrigido automaticamente. {integrityIssues[0].month}: {integrityIssues[0].kind}.</div>}
