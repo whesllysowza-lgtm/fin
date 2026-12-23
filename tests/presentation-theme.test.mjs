@@ -41,17 +41,17 @@ test("launch aliases are one default, same activity and same logo artwork, no vo
  assert.ok(discoverable[0].includes('android:enabled="true"'));
  for(const alias of aliases){
    assert.ok(alias.includes('android:targetActivity="com.financas.controle.MainActivity"'));
-   assert.ok(alias.includes('android:icon="@drawable/finance_premium_launcher_original"'));
-   assert.ok(alias.includes('android:roundIcon="@drawable/finance_premium_launcher_original"'));
+   assert.ok(alias.includes('android:icon="@drawable/finance_premium_petrol"'));
+   assert.ok(alias.includes('android:roundIcon="@drawable/finance_premium_petrol"'));
  }
  for(const tone of launcherTones){
    const alias=aliases.find(x=>x.includes('Launcher'+tone+'"'));assert.ok(alias,tone);
    assert.doesNotMatch(alias,/android.intent.category.LAUNCHER/);
  }
- const nativeLogo=readFileSync(new URL("../android/app/src/main/res/drawable-nodpi/finance_premium_launcher_original.jpg",import.meta.url));
+ const nativeLogo=readFileSync(new URL("../android/app/src/main/res/drawable-nodpi/finance_premium_petrol.png",import.meta.url));
  const webLogo=readFileSync(new URL("../client/public/icons/premium-mobile.jpg",import.meta.url));
- assert.equal(nativeLogo.subarray(0,2).toString("hex"),"ffd8");
- assert.deepEqual(nativeLogo,webLogo,"Android and app use the same original artwork");
+ assert.equal(nativeLogo.subarray(0,4).toString("hex"),"89504e47");
+ assert.equal(webLogo.subarray(0,2).toString("hex"),"ffd8");
  assert.doesNotMatch(plugin,/LauncherAppearance\.select|setComponentEnabledSetting/);
  assert.doesNotMatch(manifest,/RECORD_AUDIO/);
  assert.doesNotMatch(app,/<Batata\b|finance-batata-alert|#9b69e3/);
@@ -69,6 +69,7 @@ test("rendered login and dashboard accents match persisted palette in both modes
  const chrome=[process.env.CHROME_BIN,"google-chrome","google-chrome-stable","chromium","chromium-browser"].filter(Boolean).map(name=>spawnSync("which",[name],{encoding:"utf8"})).find(result=>result.status===0)?.stdout.trim();
  assert.ok(chrome,"Chrome required for palette UI regression");
  const artwork=readFileSync(new URL("../client/public/icons/premium-mobile.jpg",import.meta.url)).toString("base64");
+ const launcher=readFileSync(new URL("../android/app/src/main/res/drawable-nodpi/finance_premium_petrol.png",import.meta.url)).toString("base64");
  const fixture=`
  import {applyPresentationTheme,presentationTokens,readDevicePalette,saveDevicePalette} from "./client/src/lib/presentationTheme";
  function check(ok,msg){if(!ok)throw Error(msg)}
@@ -80,10 +81,37 @@ test("rendered login and dashboard accents match persisted palette in both modes
    const canvas=document.createElement("canvas");canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
    const ctx=canvas.getContext("2d");ctx.drawImage(image,0,0);
    const rgba=ctx.getImageData(0,0,canvas.width,canvas.height).data;
-   let purple=0;
-   for(let i=0;i<rgba.length;i+=4){if(rgba[i+2]>rgba[i+1]+20&&rgba[i]>rgba[i+1]+12)purple++;}
-   check(purple>100,"Original purple artwork missing");
-   for(const p of [{start:"#240000",end:"#d51c15",angle:135},{start:"#06543d",end:"#15966c",angle:90},{start:"#522099",end:"#d4a0ff",angle:180}]){
+   const nativeImage=new Image();
+   nativeImage.src="data:image/png;base64,${launcher}";
+   await nativeImage.decode();
+   ctx.clearRect(0,0,canvas.width,canvas.height);
+   ctx.drawImage(nativeImage,0,0,canvas.width,canvas.height);
+   const native=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+   let purple=0,petrol=0,silver=0,diff=0,count=0;
+   for(let i=0;i<rgba.length;i+=4){
+     if(native[i+3]<250)continue;
+     count++;
+     const [r,g,b]=[rgba[i],rgba[i+1],rgba[i+2]];
+     if(b>g+20&&r>g+12)purple++;
+     if(g>r+40&&b>r+40&&Math.abs(g-b)<30)petrol++;
+     if(Math.min(r,g,b)>190)silver++;
+     diff+=Math.abs(r-native[i])+Math.abs(g-native[i+1])+Math.abs(b-native[i+2]);
+   }
+   check(count>canvas.width*canvas.height*.8 && diff/count<18,"Launcher and login artwork differ");
+   check(purple<count*.01 && petrol>count*.45 && silver>count*.1,"Expected petrol and silver logo");
+   const view=document.createElement("div");
+   view.className="sheet-app aurora-app";
+   document.body.append(view);
+   view.innerHTML='<section class="register-view"><form class="register-card"><div class="expense-section"><h2>Dados da compra</h2><label class="field-label">Pessoa<input class="sheet-input" value="Wesly"></label><label class="field-label">Origem<input class="sheet-input" value="Cartão"></label><label class="field-label">Nome da compra<input class="sheet-input" placeholder="Ex.: Netflix ou Shopee"></label><label class="field-label">Tipo de compra<select class="sheet-input"><option>Compras online</option></select></label><div class="payment-frequency"><div><button>Única</button><button>Parcelada</button><button>Assinatura</button></div></div></div></form></section>';
+   for(const width of [300,340,392]){
+     view.style.width=width+"px";
+     const form=view.querySelector("form");
+     check(form.scrollWidth<=form.clientWidth+1,"Form overflow at "+width);
+     for(const button of form.querySelectorAll("button"))check(button.scrollWidth<=button.clientWidth+1,"Clipped repetition at "+width);
+     check(form.querySelector("select").clientWidth>width*.7,"Category field too narrow");
+   }
+   view.remove();
+   for(const p of [{start:"#08756f",end:"#08756f",angle:135},{start:"#240000",end:"#d51c15",angle:135},{start:"#06543d",end:"#15966c",angle:90},{start:"#522099",end:"#d4a0ff",angle:180}]){
      saveDevicePalette(localStorage,p);applyPresentationTheme(root,readDevicePalette(localStorage));
      const tokens=presentationTokens(p);
      for(const dark of [false,true]){
