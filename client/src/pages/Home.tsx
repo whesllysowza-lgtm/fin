@@ -1050,7 +1050,7 @@ export default function Home() {
   const projected=useMemo(()=>{
     const active=invoiceProjection(entries,archivedData,currentMonth,currentMonth).rows;
     const archive={...archivedData};
-    for(const target of new Set([...Object.keys(archivedData),invoiceMonth])){
+    for(const target of Array.from(new Set([...Object.keys(archivedData),invoiceMonth]))){
       if(target!==currentMonth && isValidMonth(target)) archive[target]=invoiceProjection(entries,archivedData,currentMonth,target).rows;
     }
     return {active,archive};
