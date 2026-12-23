@@ -21,7 +21,7 @@
         </activity>
 
         <!-- Permanent launcher identity: do not switch components when changing appearance. -->
-        <activity-alias android:name="com.financas.controle.LauncherPremium"
+        <activity-alias android:name="com.financas.controle.LauncherPremiumPetrol"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="true" android:exported="true"
             android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
@@ -32,6 +32,11 @@
         </activity-alias>
 
         <!-- Compatibility components for explicit launches from previously pinned icons; not discoverable by the launcher. -->
+        <activity-alias android:name="com.financas.controle.LauncherPremium"
+            android:targetActivity="com.financas.controle.MainActivity"
+            android:enabled="true" android:exported="true"
+            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+        </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherOriginal"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="true" android:exported="true"

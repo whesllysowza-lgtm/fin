@@ -551,7 +551,7 @@ async function showMonthEndReminder(userId: string, month: string) {
   const key = monthEndReminderKey(userId, month);
   if (localStorage.getItem(key) === "sent") return;
   const title = "Lembrete de pagamento";
-  const options: NotificationOptions = { body: `Confira e marque as contas pagas de ${month}.`, icon: "/icons/finance-wallet-192.png", badge: "/icons/finance-wallet-192.png", tag: `finance-month-end-${month}` };
+  const options: NotificationOptions = { body: `Confira e marque as contas pagas de ${month}.`, icon: "/icons/premium-petrol-192.png", badge: "/icons/premium-petrol-192.png", tag: `finance-month-end-${month}` };
   try {
     const registration = await navigator.serviceWorker?.ready;
     if (registration?.showNotification) await registration.showNotification(title, options);
@@ -753,10 +753,10 @@ export default function Home() {
   }, [accountLabel]);
 
   useEffect(() => {
-    const iconPath = Capacitor.isNativePlatform()?`/icons/${appIcon}.svg?v=2`:"/icons/premium-mobile.jpg?v=26";
+    const iconPath = "/icons/premium-petrol-192.png";
     document.querySelector<HTMLLinkElement>('link[rel="icon"]')?.setAttribute("href", iconPath);
     document.querySelector<HTMLLinkElement>('link[rel="apple-touch-icon"]')?.setAttribute("href", iconPath);
-    document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.setAttribute("href", `/manifests/${appIcon}.webmanifest?v=4`);
+    document.querySelector<HTMLLinkElement>('link[rel="manifest"]')?.setAttribute("href", `/manifests/${appIcon}.webmanifest?v=27`);
   }, [appIcon]);
   useEffect(() => {
     let active = true;

@@ -23,8 +23,8 @@ public class LauncherAppearanceTest {
    Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
    PackageManager pm=context.getPackageManager();
    Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.getPackageName());
-   String[] legacy={"Original","Red","Orange","Gold","Green","Emerald","Teal","Blue","Indigo","Violet","Pink","Ruby"};
-   android.content.ComponentName canonical=new android.content.ComponentName(context.getPackageName(),"com.financas.controle.LauncherPremium");
+   String[] legacy={"Premium","Original","Red","Orange","Gold","Green","Emerald","Teal","Blue","Indigo","Violet","Pink","Ruby"};
+   android.content.ComponentName canonical=new android.content.ComponentName(context.getPackageName(),"com.financas.controle.LauncherPremiumPetrol");
    try{
      assertPermanentLauncher(context,pm,query,canonical);
      for(String tone:legacy){

@@ -34,17 +34,17 @@ test("launch aliases are one default, same activity and same logo artwork, no vo
  const app=read("client/src/pages/Home.tsx");
  const auth=read("client/src/components/AuthGate.tsx");
  const aliases=[...manifest.matchAll(/<activity-alias\b[\s\S]*?<\/activity-alias>/g)].map(m=>m[0]);
- assert.equal(aliases.length,launcherTones.length+1);
+ assert.equal(aliases.length,launcherTones.length+2);
  const discoverable=aliases.filter(x=>x.includes("android.intent.category.LAUNCHER"));
  assert.equal(discoverable.length,1);
- assert.ok(discoverable[0].includes('LauncherPremium"'));
+ assert.ok(discoverable[0].includes('LauncherPremiumPetrol"'));
  assert.ok(discoverable[0].includes('android:enabled="true"'));
  for(const alias of aliases){
    assert.ok(alias.includes('android:targetActivity="com.financas.controle.MainActivity"'));
    assert.ok(alias.includes('android:icon="@drawable/finance_premium_petrol"'));
    assert.ok(alias.includes('android:roundIcon="@drawable/finance_premium_petrol"'));
  }
- for(const tone of launcherTones){
+ for(const tone of [...launcherTones,"Premium"]){
    const alias=aliases.find(x=>x.includes('Launcher'+tone+'"'));assert.ok(alias,tone);
    assert.doesNotMatch(alias,/android.intent.category.LAUNCHER/);
  }
@@ -147,4 +147,17 @@ test("rendered login and dashboard accents match persisted palette in both modes
    assert.equal(result.status,0,result.error?.message||result.stderr.slice(-1000));
    assert.match(result.stdout,/data-qa="passed"/,result.stdout.slice(-2500));
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("Every install manifest and shortcut points at the petrol PNG files",()=>{
+ for(const name of ["manifest",...["wallet","chart","coin","piggy"].map(id=>"manifests/finance-"+id)]){
+   const m=JSON.parse(read("client/public/"+name+".webmanifest"));
+   assert.ok(m.icons.some(icon=>icon.purpose==="maskable"));
+   for(const icon of [...m.icons,...(m.shortcuts||[]).flatMap(s=>s.icons)]){
+     assert.ok(icon.src.startsWith("/icons/premium-petrol-"));
+     assert.ok(read("client/public/sw.js").includes(icon.src));
+     const png=readFileSync(new URL("../client/public"+icon.src,import.meta.url));
+     assert.equal(png.readUInt32BE(16)+"x"+png.readUInt32BE(20),icon.sizes);
+   }
+ }
 });

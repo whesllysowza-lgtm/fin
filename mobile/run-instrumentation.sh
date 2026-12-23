@@ -22,10 +22,10 @@ else
 fi
 adb install -r "$signed_apk"
 # New APK must expose the unique new component before any activity opens, despite persisted state.
-adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$app" | grep -F 'LauncherPremium'
+adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$app" | grep -F 'LauncherPremiumPetrol'
 adb shell cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$app" | tee mobile/qa-output/launcher-after-upgrade.txt
 test "$(grep -c 'com.financas.controle.Launcher' mobile/qa-output/launcher-after-upgrade.txt)" -eq 1
-adb shell am start -W -n "$app/com.financas.controle.LauncherPremium"
+adb shell am start -W -n "$app/com.financas.controle.LauncherPremiumPetrol"
 after_upgrade=$(adb shell dumpsys package "$app" | sed -n 's/^[[:space:]]*firstInstallTime=//p' | tr -d '\r')
 test "$first_install" = "$after_upgrade"
 echo '::notice::Official APK updated the previous signed version in place.'
