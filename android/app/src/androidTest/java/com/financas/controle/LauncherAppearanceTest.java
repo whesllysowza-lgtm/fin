@@ -40,7 +40,7 @@ public class LauncherAppearanceTest {
    }catch(PackageManager.NameNotFoundException e){throw new AssertionError(e);}
  }
  private void assertPermanentLauncher(Context context,PackageManager pm,Intent query,android.content.ComponentName canonical){
-   int expected=R.drawable.finance_premium_launcher_original;
+   int expected=R.drawable.finance_premium_petrol;
    List<ResolveInfo> results=pm.queryIntentActivities(query,0);
    assertEquals("Only one discoverable launcher",1,results.size());
    assertEquals(canonical.getClassName(),results.get(0).activityInfo.name);
@@ -52,7 +52,7 @@ public class LauncherAppearanceTest {
    assertEquals(canonical,activities.get(0).getComponentName());
    Bitmap launcherIcon=render(activities.get(0).getIcon(0));
    assertTrue(launcherIcon.sameAs(render(context.getDrawable(expected))));
-   assertOriginalPurple(launcherIcon);
+   assertPetrolAndSilver(launcherIcon);
  }
  private Bitmap render(Drawable drawable){
    assertNotNull(drawable);
@@ -61,12 +61,18 @@ public class LauncherAppearanceTest {
    drawable.draw(new Canvas(bitmap));
    return bitmap;
  }
- private void assertOriginalPurple(Bitmap bitmap){
-   int purple=0;
+ private void assertPetrolAndSilver(Bitmap bitmap){
+   int petrol=0, silver=0, purple=0;
    for(int y=0;y<bitmap.getHeight();y++)for(int x=0;x<bitmap.getWidth();x++){
      int color=bitmap.getPixel(x,y);
-     if(Color.blue(color)>Color.green(color)+20 && Color.red(color)>Color.green(color)+12)purple++;
+     if(Color.alpha(color)<200)continue;
+     int r=Color.red(color),g=Color.green(color),b=Color.blue(color);
+     if(g>r+40 && b>r+40 && Math.abs(b-g)<30)petrol++;
+     if(r>190 && g>190 && b>190)silver++;
+     if(b>g+20 && r>g+12)purple++;
    }
-   assertTrue("Original purple pixels must remain",purple>100);
+   assertTrue("Petrol background",petrol>12000);
+   assertTrue("Silver mark",silver>3000);
+   assertTrue("No legacy purple",purple<100);
  }
 }

@@ -737,7 +737,7 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
 :root.dark{--palette-accent:var(--palette-dark-accent,#8fd3ff);--emerald-active:var(--palette-accent);--emerald-active-bg:color-mix(in srgb,var(--palette-accent) 16%,var(--aurora-surface));}
 .sheet-app.aurora-app,.dark .sheet-app.aurora-app{--theme-primary:var(--palette-accent)!important;--aurora-account-accent:var(--palette-accent);--theme-shadow-soft:color-mix(in srgb,var(--palette-accent) 16%,transparent);}
 .sheet-app.aurora-app .sheet-logo.palette-logo,.auth-screen.palette-auth .auth-logo.palette-logo,html.android-native .violet-auth.palette-auth .auth-logo.palette-logo,.palette-logo-preview{
- isolation:isolate;background:#08050d!important;overflow:hidden;border:0!important;box-shadow:none!important;
+ isolation:isolate;background:#075761!important;overflow:hidden;border:0!important;box-shadow:none!important;
 }
 /* Brand artwork is fixed: no tint, blend, grayscale, or palette border. */
 .sheet-app.aurora-app .sheet-logo.palette-logo img,.auth-screen.palette-auth .auth-logo.palette-logo img,.palette-logo-preview img{
@@ -776,4 +776,38 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
 .auth-screen.palette-auth .auth-card .native-password-toggle{color:var(--login-accent)!important;}
 .auth-screen.palette-auth .auth-card .auth-message{background:var(--login-soft)!important;color:var(--login-accent)!important;}
 .auth-screen.palette-auth .auth-card .auth-error{background:color-mix(in srgb,var(--aurora-danger) 12%,var(--login-panel))!important;color:var(--aurora-danger)!important;}
-html.android-native .auth-logo[data-logo-error=true]::after{background:#572aa1!important;}
+html.android-native .auth-logo[data-logo-error=true]::after{background:#075761!important;}
+
+/* Petrol brand, including the shared purchase fields in the edit dialog. */
+:root { --aurora-base:#f0f5f6;--aurora-surface:#fff;--aurora-glass:#fff;--aurora-border:#cbdadc;--aurora-ink:#132c34;--aurora-muted:#50636a }
+:root.dark { --aurora-base:#0f191f;--aurora-surface:#17262e;--aurora-glass:#17262e;--aurora-border:#324750;--aurora-ink:#f1f6f8;--aurora-muted:#b4c7ce }
+.dark .sheet-app.aurora-app .premium-menu,.sheet-app.aurora-app .sheet-topbar {background:var(--aurora-surface)!important}
+.sheet-app.aurora-app .sync-strip {padding:0 4px!important;background:transparent!important;border:0!important;color:var(--aurora-muted)!important}
+.sheet-app.aurora-app .sync-strip button {border:0!important;min-width:44px;min-height:44px;color:var(--theme-primary)!important}
+.sheet-app.aurora-app .register-view {width:100%;max-width:600px;margin:auto;min-width:0}
+.sheet-app.aurora-app .register-view .section-title h1 {text-transform:none!important;font-size:1.48rem!important;font-weight:700!important;margin:0 0 15px}
+.sheet-app.aurora-app .register-view .register-card {display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:14px!important;background:transparent!important;border:none!important;padding:0!important;box-shadow:none!important}
+.sheet-app.aurora-app .register-view .register-card > * {grid-column:1/-1!important;min-width:0;width:100%;margin:0!important}
+.sheet-app.aurora-app .register-card :is(.fh-value,.expense-section) {background:var(--aurora-surface)!important;border:1px solid var(--aurora-border);border-radius:17px;padding:16px!important}
+.sheet-app.aurora-app .register-card .expense-section {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px;align-items:start}
+.sheet-app.aurora-app .register-card .expense-section > * {grid-column:1/-1!important;min-width:0;margin:0!important}
+.sheet-app.aurora-app .register-card .expense-section h2 {font-size:1rem!important;text-transform:none!important;font-weight:650!important;color:var(--aurora-ink)!important}
+.sheet-app.aurora-app .register-view .register-card .field-label,.sheet-app.aurora-app .payment-frequency {display:flex!important;flex-direction:column!important;gap:7px!important;align-items:stretch!important;text-transform:none!important;font-size:.83rem!important;font-weight:500!important;letter-spacing:0!important;color:var(--aurora-muted)!important}
+.sheet-app.aurora-app .register-view .register-card :is(.sheet-input,.emerald-select) {box-sizing:border-box;width:100%!important;min-width:0!important;min-height:46px!important;height:auto!important;border:1px solid var(--aurora-border)!important;border-radius:11px!important;background:var(--aurora-base)!important;color:var(--aurora-ink)!important;margin:0!important;padding:10px 12px!important;line-height:1.35!important;font-size:1rem!important;font-weight:550!important;text-transform:none!important}
+.sheet-app.aurora-app .register-view .register-card .emerald-select>span:first-child {white-space:normal!important;overflow-wrap:anywhere!important;text-align:left}
+.sheet-app.aurora-app .register-view .register-card .fh-value .sheet-input {font-size:1.85rem!important;background:transparent!important;padding:0!important;border:0!important;font-variant-numeric:tabular-nums}
+.sheet-app.aurora-app .register-view .billing-toggle {display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:.88rem;font-weight:500;min-height:38px;cursor:pointer}
+.sheet-app.aurora-app .register-view .billing-toggle input {appearance:none;flex:none;width:42px;height:24px;border-radius:20px;background:var(--aurora-muted);padding:3px;border:none;cursor:pointer}
+.sheet-app.aurora-app .register-view .billing-toggle input::before {content:"";display:block;background:white;border-radius:50%;width:18px;height:18px}
+.sheet-app.aurora-app .register-view .billing-toggle input:checked {background:var(--palette-button-end)}
+.sheet-app.aurora-app .register-view .billing-toggle input:checked::before {transform:translateX(18px)}
+.sheet-app.aurora-app .payment-frequency {grid-column:1/-1!important;min-width:0}
+.sheet-app.aurora-app .payment-frequency>div {display:flex;flex-wrap:wrap;gap:4px;background:var(--aurora-base);border-radius:12px;padding:4px}
+.sheet-app.aurora-app .payment-frequency button {flex:1 0 auto!important;min-height:44px!important;width:auto!important;padding:6px!important;border:0!important;border-radius:9px!important;background:transparent!important;color:var(--aurora-muted)!important;font-size:.82rem!important;text-transform:none!important}
+.sheet-app.aurora-app .payment-frequency button[aria-pressed=true] {background:var(--premium-readable)!important;color:#fff!important}
+.sheet-app.aurora-app .expense-section small {font-size:.82rem!important;line-height:1.5;color:var(--aurora-muted)}
+.sheet-app.aurora-app .register-view .register-button {min-height:52px!important;font-size:1rem!important;border-radius:14px!important;text-transform:none!important}
+@media(min-width:350px){
+ .sheet-app.aurora-app .register-card .expense-section:not(.billing-section) > label:nth-child(-n+3),
+ .sheet-app.aurora-app .register-card .billing-section > .payment-frequency ~ label {grid-column:auto!important}
+}

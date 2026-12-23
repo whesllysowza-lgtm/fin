@@ -17,7 +17,7 @@ public class FinanceAppearancePlugin extends Plugin {
    boolean dark=Boolean.TRUE.equals(call.getBoolean("dark",true));
    getActivity().runOnUiThread(()->{
      try{
-       int color=dark?Color.BLACK:Color.rgb(230,235,236);
+       int color=dark?Color.rgb(15,25,31):Color.rgb(240,245,246);
        getActivity().getWindow().getDecorView().setBackgroundColor(color);
        getActivity().getWindow().setStatusBarColor(color);
        getActivity().getWindow().setNavigationBarColor(color);

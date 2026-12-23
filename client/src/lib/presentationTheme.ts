@@ -1,7 +1,7 @@
 // Only presentation preferences are stored here; no account identifiers or financial data.
 export type DevicePalette = { start: string; end: string; angle: number };
-export const devicePaletteKey = "finance-device-palette-v1";
-export const defaultDevicePalette: DevicePalette = {start:"#38a9e8",end:"#1486c7",angle:135};
+export const devicePaletteKey = "finance-device-palette-v2";
+export const defaultDevicePalette: DevicePalette = {start:"#08756f",end:"#08756f",angle:135};
 const validHex = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 export function normalizeDevicePalette(value: unknown): DevicePalette {
   const v = value as Partial<DevicePalette> | null;
@@ -56,7 +56,7 @@ export function presentationTokens(value:DevicePalette) {
   return {"--gradient-start":p.start,"--gradient-end":p.end,"--gradient-angle":p.angle+"deg",
     "--custom-hue":String(Math.round(h)),"--custom-saturation":Math.round(s*100)+"%",
     "--palette-light-accent":readable(accent,"#f5f7f7","#000000"),
-    "--palette-dark-accent":readable(accent,"#101010","#ffffff"),
+    "--palette-dark-accent":accent==="#08756f"?"#6adace":readable(accent,"#17262e","#ffffff"),
     "--palette-button-start":readable(p.start,"#ffffff","#000000"),
     "--palette-button-end":readable(p.end,"#ffffff","#000000")};
 }
