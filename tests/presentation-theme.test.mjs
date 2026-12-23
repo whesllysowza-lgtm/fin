@@ -154,7 +154,7 @@ test("Every install manifest and shortcut points at the petrol PNG files",()=>{
    const m=JSON.parse(read("client/public/"+name+".webmanifest"));
    assert.ok(m.icons.some(icon=>icon.purpose==="maskable"));
    for(const icon of [...m.icons,...(m.shortcuts||[]).flatMap(s=>s.icons)]){
-     assert.ok(icon.src.startsWith("/icons/premium-petrol-"));
+     assert.ok(icon.src.startsWith("/icons/premium-petrol-web-"));
      assert.ok(read("client/public/sw.js").includes(icon.src));
      const png=readFileSync(new URL("../client/public"+icon.src,import.meta.url));
      assert.equal(png.readUInt32BE(16)+"x"+png.readUInt32BE(20),icon.sizes);
