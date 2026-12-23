@@ -12,7 +12,7 @@ import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline, clearOfflin
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { NativeReminder } from "@/lib/nativeReminder";
-import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups, parseMoney, sumMoney, changeRecordedEntry, isValidMonth, financialPeriod, auditPeriodIntegrity, uniqueRecordedEntries, recordedEntriesForMonth, isRecordedCard, isRecordedInvoice, weslySimpleExpenseTotal, bindInvoiceOwner, reconcileDerivedSummaries } from "@/lib/financeSafety";
+import { months as periodNames, moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups, parseMoney, sumMoney, changeRecordedEntry, isValidMonth, financialPeriod, auditPeriodIntegrity, uniqueRecordedEntries, recordedEntriesForMonth, isRecordedCard, isRecordedInvoice, weslySimpleExpenseTotal, bindInvoiceOwner, reconcileDerivedSummaries } from "@/lib/financeSafety";
 import FinanceMascot from "@/components/FinanceMascot";
 import AppUpdateSettings from "@/components/AppUpdateSettings";
 import PasskeySettings from "@/components/PasskeySettings";
@@ -23,7 +23,80 @@ import { isPaidExpense, normalizePaidExpenses, paidExpenseKey, renamePaidExpense
 import { useTheme } from "@/contexts/ThemeContext";
 import { Menu, BarChart3, ChevronDown, CirclePlus, ClipboardList, History, Home as HomeIcon, Plus, Search, Settings2, Download, X, Pencil, Trash2, Undo2, LogOut, Eye, EyeOff, Bold, RefreshCw, MessageCircle } from "lucide-react";
 
-type PurchaseInfo = { purchaseType?: string; purchaseName?: string };
+type PurchaseInfo = {
+  purchaseType?: string; purchaseName?: string;
+  repeatMode?: "once" | "monthly" | "parts";
+  partNumber?: string; partCount?: string;
+  stopBefore?: string;
+};
+const partSuffix = /(?:\s*[-–—]?\s*parcela\s+|\s+|^)(\d{1,3})\s*\/\s*(\d{1,3})\s*$/i;
+function schedule(row: PurchaseInfo) {
+  const name = row.purchaseName?.trim() || "";
+  const match = name.match(partSuffix);
+  const mode = row.repeatMode || (match ? "parts" :
+    /^(netflix|netflix entretenimento)$/i.test(name) || row.purchaseType === "Assinaturas" ? "monthly" : "once");
+  const part = Number(row.partNumber ?? match?.[1] ?? 1);
+  const count = Number(row.partCount ?? match?.[2] ?? 0);
+  const base = mode === "parts" ? name.replace(partSuffix, "").trim() : name;
+  return {mode, base, part, count};
+}
+function scheduleError(row: PurchaseInfo & {origin:string;expense:string}) {
+  if (!isCardOrigin(row.origin) || !isInvoiceExpense(row.expense)) return "";
+  const {mode,part,count,base} = schedule(row);
+  if (mode === "once") return "";
+  if (!base) return "Informe o nome da compra que vai se repetir.";
+  if (mode === "parts" && !(Number.isInteger(part) && Number.isInteger(count) && part >= 1 && count >= 2 && part <= count && count <= 999))
+    return "Confira a parcela atual e o total de parcelas (2 a 999).";
+  return "";
+}
+function monthIndex(label:string) {
+  const [m,y] = label.split(" ");
+  return Number(y)*12 + periodNames.indexOf(m);
+}
+function seriesKey(row:Entry, month:string) {
+  const {base,mode,part,count}=schedule(row);
+  return JSON.stringify([normalizedLabel(row.person),normalizedLabel(base).replace(/^NETFLIX ENTRETENIMENTO$/, "NETFLIX"),
+    mode==="parts" ? [monthIndex(month)-part,count] : "monthly"]);
+}
+// Materialize only the requested view. Never sync generated rows as new purchases.
+function invoiceProjection(active:Entry[],archive:Record<string,Entry[]>,current:string,target:string) {
+  const originals=recordedEntriesForMonth(active,archive,current,target);
+  const sources=new Map<number,{month:string;row:Entry}>();
+  const rows=[...originals];
+  const card=(r:Entry)=>isCardOrigin(r.origin)&&isInvoiceExpense(r.expense);
+  const seen=new Set(originals.filter(card).map(r=>seriesKey(r,target)));
+  const ids=new Set(originals.map(r=>r.id));
+  const groups=recordedMonthGroups(active,archive,current)
+    .filter(g=>isValidMonth(g.month)&&monthIndex(g.month)<monthIndex(target))
+    .sort((a,b)=>monthIndex(b.month)-monthIndex(a.month));
+  for(const group of groups) {
+    const delta=monthIndex(target)-monthIndex(group.month);
+    const occupied=new Set(seen);
+    for(const row of group.entries) {
+      if(!card(row)||scheduleError(row)) continue;
+      const {mode,base,part,count}=schedule(row);
+      const key=seriesKey(row,group.month);
+      if(occupied.has(key) || mode==="once") continue;
+      seen.add(key);
+      if(row.stopBefore && monthIndex(target)>=monthIndex(row.stopBefore)) continue;
+      if(mode==="parts" && part+delta>count) continue;
+      let id=-Math.abs(row.id || 1);
+      while(ids.has(id)) id = id <= Number.MIN_SAFE_INTEGER ? -1 : id-1;
+      ids.add(id);
+      sources.set(id,{month:group.month,row});
+      const next:Entry={...row,id,repeatMode:mode};
+      delete next.purchaseDate;
+      if(mode==="parts") {
+        next.partNumber=String(part+delta);
+        next.partCount=String(count);
+        next.purchaseName=base+" - Parcela "+next.partNumber+"/"+count;
+      }
+      rows.push(next);
+    }
+  }
+  return {rows,sources};
+}
+
 const purchaseTypes = [
   "Alimentação", "Assinaturas", "Combustível", "Compras online", "Educação",
   "Eletrônicos", "Farmácia", "Lazer", "Mercado", "Moradia", "Roupas",
@@ -34,12 +107,20 @@ function purchaseInfo(row: PurchaseInfo & { origin: string; expense: string }): 
   if (!isCardOrigin(row.origin) || !isInvoiceExpense(row.expense)) return {};
   const purchaseType = row.purchaseType?.trim();
   const purchaseName = row.purchaseName?.trim();
-  return { ...(purchaseType && { purchaseType }), ...(purchaseName && { purchaseName }) };
+  const plan=schedule(row);
+  const details:PurchaseInfo={...(purchaseType && {purchaseType}),...(purchaseName && {purchaseName})};
+  if(row.repeatMode || plan.mode!=="once") details.repeatMode=plan.mode;
+  if(plan.mode==="parts"){
+    details.partNumber=String(plan.part);
+    details.partCount=String(plan.count);
+    details.purchaseName=plan.base+" - Parcela "+plan.part+"/"+plan.count;
+  }
+  return details;
 }
 
 function purchaseLabel(row: PurchaseInfo & { origin: string; expense: string }) {
   const { purchaseType, purchaseName } = purchaseInfo(row);
-  return [purchaseType, purchaseName].filter(Boolean).join(" · ");
+  return [purchaseType, purchaseName, schedule(row).mode==="monthly"?"Mensal":""].filter(Boolean).join(" · ");
 }
 
 function PurchaseFields({ row, onChange }: {
@@ -47,6 +128,7 @@ function PurchaseFields({ row, onChange }: {
   onChange: (patch: PurchaseInfo) => void;
 }) {
   if (!isCardOrigin(row.origin) || !isInvoiceExpense(row.expense)) return null;
+  const plan=schedule(row);
   return <>
     <Field label="TIPO DE COMPRA">
       <select className="sheet-input" aria-label="Tipo de compra" value={row.purchaseType || ""}
@@ -60,6 +142,23 @@ function PurchaseFields({ row, onChange }: {
         placeholder="Ex.: Netflix ou Shopee 2/3" value={row.purchaseName || ""}
         onChange={e => onChange({ purchaseName: e.currentTarget.value })} />
     </Field>
+    <Field label="REPETIÇÃO">
+      <select className="sheet-input" aria-label="Repetição" value={plan.mode}
+        onChange={e=>onChange({repeatMode:e.currentTarget.value as PurchaseInfo["repeatMode"],partNumber:undefined,partCount:undefined})}>
+        <option value="once">Só nesta fatura</option>
+        <option value="parts">Compra parcelada</option>
+        <option value="monthly">Assinatura mensal</option>
+      </select>
+    </Field>
+    {plan.mode==="parts" && <>
+      <Field label="PARCELA ATUAL"><input className="sheet-input" inputMode="numeric" maxLength={3}
+        value={row.partNumber ?? String(plan.part)} onChange={e=>onChange({partNumber:e.currentTarget.value.replace(/\D/g,"")})}/></Field>
+      <Field label="TOTAL DE PARCELAS"><input className="sheet-input" inputMode="numeric" maxLength={3} placeholder="Ex.: 10"
+        value={row.partCount ?? (plan.count ? String(plan.count) : "")} onChange={e=>onChange({partCount:e.currentTarget.value.replace(/\D/g,"")})}/></Field>
+      <small>Informe o valor de uma parcela. A última encerra a compra automaticamente.</small>
+    </>}
+    {plan.mode==="monthly" && <small>Repete todo mês. Para encerrar, selecione “Só nesta fatura” na última cobrança.</small>}
+    {row.stopBefore && <small>Repetição encerrada antes de {row.stopBefore}.</small>}
   </>;
 }
 
@@ -944,11 +1043,21 @@ export default function Home() {
   const summary = useMemo(() => summaries[currentMonth] || emptyMonthlySummary(), [summaries, currentMonth]);
   const visibleExpenses = useMemo(() => expenses.filter((expense) => !(hiddenExpensesByMonth[currentMonth] || []).includes(expense)), [expenses, hiddenExpensesByMonth, currentMonth]);
   // Single read model: only the selected recorded period, never a date-derived cycle.
-  const period = useMemo(() => financialPeriod(entries, archivedData, currentMonth, currentMonth, selectedPerson), [entries, archivedData, currentMonth, selectedPerson]);
-  const selectedEntries = period.profileEntries;
+
+
   const invoiceMonth=useInvoiceMonth?(panelInvoiceMonth||openInvoiceMonth(new Date())):currentMonth;
   const balanceInvoiceMonth=useInvoiceMonth?invoiceMonth:undefined;
-  const financeData = {people,accountId:userIdRef.current||"",person:selectedPerson,salaryPerson,currentMonth,entries,archivedData,summaries,paidExpenses,balanceInvoiceMonth};
+  const projected=useMemo(()=>{
+    const active=invoiceProjection(entries,archivedData,currentMonth,currentMonth).rows;
+    const archive={...archivedData};
+    for(const target of new Set([...Object.keys(archivedData),invoiceMonth])){
+      if(target!==currentMonth && isValidMonth(target)) archive[target]=invoiceProjection(entries,archivedData,currentMonth,target).rows;
+    }
+    return {active,archive};
+  },[entries,archivedData,currentMonth,invoiceMonth]);
+  const period=useMemo(()=>financialPeriod(projected.active,projected.archive,currentMonth,currentMonth,selectedPerson),[projected,currentMonth,selectedPerson]);
+  const selectedEntries=period.profileEntries;
+  const financeData = {people,accountId:userIdRef.current||"",person:selectedPerson,salaryPerson,currentMonth,entries:projected.active,archivedData:projected.archive,summaries,paidExpenses,balanceInvoiceMonth};
   const dashboardRead = useMemo(()=>dashboardFinance(financeData,currentMonth),[entries,archivedData,currentMonth,selectedPerson,salaryPerson,summaries,userIdRef.current,balanceInvoiceMonth]);
   const selectedExpenses = dashboardRead.balanceExpenses;
   const dashboardExpenses = dashboardRead.dashboardExpenses;
@@ -1671,6 +1780,7 @@ export default function Home() {
       setEntries(next.entries);
       setSummaries(next.summaries);
       setCurrentMonth(next.currentMonth);
+      setPanelInvoiceMonth(targetMonth===calendarMonth() ? "" : targetMonth);
       setSearch("");
       setForm(emptyRegistrationForm());
       setTab("PAINEL");
@@ -1693,9 +1803,26 @@ export default function Home() {
     try {
       if (updated && (!Number.isFinite(updated.value) || updated.value <= 0 || !updated.person.trim() || !updated.origin.trim() || !updated.expense.trim())) throw new Error("Lançamento inválido.");
       if(updated){const invalid=originValidation(updated.origin,updated.expense);if(invalid)throw new Error(invalid);}
-       const original = (month === snapshot.currentMonth ? snapshot.entries : (snapshot.archivedData[month] || [])).find(entry => entry.id === id);
+      let baseState=snapshot;
+      const source=invoiceProjection(snapshot.entries,snapshot.archivedData,snapshot.currentMonth,month).sources.get(id);
+      let editId=id;
+      if(source){
+        if(destination!==month)throw new Error("Ajuste a repetição no mês de origem antes de mover esta compra.");
+        baseState=changeRecordedEntry<Entry,AppSnapshot>(snapshot,source.month,source.row.id,{...source.row,stopBefore:month});
+        if(updated){
+          editId=Date.now()*4096+crypto.getRandomValues(new Uint16Array(1))[0]%4096;
+          updated={...updated,id:editId};
+          const bucket=insertRegistration(baseState.entries,baseState.archivedData,baseState.currentMonth,month,updated);
+          if(month===baseState.currentMonth) baseState.entries=bucket;
+          else {
+            baseState.archivedData[month]=bucket;
+            baseState.archivedMonths=Array.from(new Set([month,...baseState.archivedMonths]));
+          }
+        }
+      }
+      const original = (month===baseState.currentMonth?baseState.entries:baseState.archivedData[month]||[]).find(e=>e.id===editId);
       const attributed = updated ? bindInvoiceOwner(updated, uid, original) : null;
-      const next = changeRecordedEntry<Entry, AppSnapshot>(snapshot, month, id, attributed, destination);
+      const next = source && !updated ? baseState : changeRecordedEntry<Entry, AppSnapshot>(baseState, month, editId, attributed, destination);
       let summaries = recalculateMonth(month, month === next.currentMonth ? next.entries : (next.archivedData[month] || []), snapshot.summaries);
       if (destination !== month && updated) summaries = recalculateMonth(destination, destination === next.currentMonth ? next.entries : (next.archivedData[destination] || []), summaries);
       next.summaries = summaries;
@@ -1715,7 +1842,11 @@ export default function Home() {
     } catch (error) { rejectRegistration(error instanceof Error ? error.message : "Não foi possível salvar a alteração."); return false; }
   };
   const editEntry = (month: string, updated: Entry, requestedMonth?: string) => commitEntryChange(month, updated.id, updated, requestedMonth);
-  const deleteEntry = (month: string, id: number) => { commitEntryChange(month, id, null); };
+  const deleteEntry = (month:string,id:number) => {
+    const item=recordedEntriesForMonth(projected.active,projected.archive,currentMonth,month).find(e=>e.id===id);
+    if(item && schedule(item).mode!=="once" && !window.confirm("Excluir esta cobrança e encerrar as repetições a partir de "+month+"? Os meses anteriores serão mantidos.")) return;
+    commitEntryChange(month,id,null);
+  };
 
   const register = (event: FormEvent) => {
     event.preventDefault();
@@ -1746,7 +1877,13 @@ export default function Home() {
     try{entryMonth=registrationMonth(useInvoiceMonth,origin,expense,form.invoiceMonth||"",currentMonth,new Date());}catch{rejectRegistration("Escolha um mês de fatura válido.");return;}
     const snapshot=latestSnapshotRef.current,uid=userIdRef.current;
     if(!snapshot||!uid||snapshot.currentMonth!==currentMonth){rejectRegistration("Não foi possível confirmar a conta e o mês selecionado. Tente novamente.");return;}
+    const problem=scheduleError(form);
+    if(problem){rejectRegistration(problem);return;}
     const newEntry: Entry = bindInvoiceOwner({ id: Date.now()*4096+crypto.getRandomValues(new Uint16Array(1))[0]%4096, person, origin, expense, value, ...purchaseInfo(form), ...(usesBillingCycle && !separateInvoice ? { purchaseDate } : {}) },uid);
+    if(schedule(newEntry).mode!=="once" && invoiceProjection(snapshot.entries,snapshot.archivedData,currentMonth,entryMonth).rows.some(r=>
+      isCardOrigin(r.origin)&&isInvoiceExpense(r.expense)&&seriesKey(r,entryMonth)===seriesKey(newEntry,entryMonth))){
+      rejectRegistration("Esta compra já aparece na fatura. Edite o lançamento existente.");return;
+    }
     if(!Number.isSafeInteger(newEntry.id) || [snapshot.entries,...Object.values(snapshot.archivedData)].some(rows=>rows.some(row=>row.id===newEntry.id))){rejectRegistration("Identificador em conflito. Tente registrar novamente.");return;}
     const nextMonthRows = insertRegistration(snapshot.entries,snapshot.archivedData,currentMonth,entryMonth,newEntry);
     const draft:AppSnapshot={...snapshot,entries:entryMonth===currentMonth?nextMonthRows:snapshot.entries,archivedData:entryMonth===currentMonth?snapshot.archivedData:{...snapshot.archivedData,[entryMonth]:nextMonthRows},archivedMonths:entryMonth===currentMonth?snapshot.archivedMonths:Array.from(new Set([entryMonth,...snapshot.archivedMonths])),summaries:recalculateMonth(entryMonth,nextMonthRows,snapshot.summaries)};
@@ -1806,10 +1943,10 @@ export default function Home() {
         {availableUpdate && <button type="button" className="premium-passkey-button" onClick={()=>{setSettingsTab("Atualização");setShowSettings(true);}}><Download size={17}/> Atualização disponível: {availableUpdate}</button>}
         {integrityIssues.length > 0 && <div className="sheet-message" role="alert">Inconsistência financeira detectada ({integrityIssues.length}). Nenhum registro foi corrigido automaticamente. {integrityIssues[0].month}: {integrityIssues[0].kind}.</div>}
       {tab === "PAINEL" && <Dashboard invoiceMonth={useInvoiceMonth?invoiceMonth:undefined} invoiceOptions={invoiceMonthOptions(new Date(),currentMonth,invoiceMonth)} onInvoiceMonthChange={setPanelInvoiceMonth} insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} dashboardExpenses={dashboardExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} onShareInvoice={()=>setShowInvoiceShare(true)} />}
-        {tab==="PAINEL"&&showInvoiceShare&&<InvoiceSharePanel people={people} selectedPerson={selectedPerson} month={invoiceMonth} active={entries} archive={archivedData} currentMonth={currentMonth} blocked={!cloudLoaded||!!cloudLoadError||!!syncConflict||integrityIssues.some(issue=>issue.month===invoiceMonth)} onClose={()=>setShowInvoiceShare(false)}/>}
+        {tab==="PAINEL"&&showInvoiceShare&&<InvoiceSharePanel people={people} selectedPerson={selectedPerson} month={invoiceMonth} active={projected.active} archive={projected.archive} currentMonth={currentMonth} blocked={!cloudLoaded||!!cloudLoadError||!!syncConflict||integrityIssues.some(issue=>issue.month===invoiceMonth)} onClose={()=>setShowInvoiceShare(false)}/>}
         {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={selectedEntries}/></section>}
         {tab === "REGISTRO" && <Register month={currentMonth} invoiceModeEnabled={useInvoiceMonth} onInvoiceModeChange={enabled=>{const uid=userIdRef.current;if(!uid)return;try{localStorage.setItem(invoicePendingKey(uid),String(enabled));localStorage.setItem(invoicePreferenceKey(uid),String(enabled));setUseInvoiceMonth(enabled);setInvoicePrefPending(true);setInvoicePrefRequest(n=>n+1);setForm(f=>({...f,invoiceMonth:undefined}));}catch{notify("Não foi possível salvar a preferência.");}}} form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
-        {tab === "HISTÓRICO" && <HistoryView invoiceModeEnabled={useInvoiceMonth} entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={invoiceMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={archivedData} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
+        {tab === "HISTÓRICO" && <HistoryView invoiceModeEnabled={useInvoiceMonth} entries={filteredEntries} allEntries={selectedEntries} invoiceMonth={invoiceMonth} generalInvoiceEntries={generalInvoiceEntries} search={search} setSearch={setSearch} month={currentMonth} archivedMonths={archivedMonths} archivedData={projected.archive} summaries={summaries} person={selectedPerson} onEdit={editEntry} onDelete={deleteEntry} onMonthChange={switchMonth} />}
         {tab === "CATEGORIAS" && <CategoriesView people={people} origins={origins} expenses={expenses} hiddenExpenses={hiddenExpensesByMonth[currentMonth] || []} onRename={updateCategory} onAdd={addCategory} onRemove={removeCategory} />}
       {tab === "LISTA" && <ExpenseListView month={currentMonth} salary={isSalaryPerson ? summary.salary : 0} entries={selectedEntries} invoiceCycles={visibleWeslyInvoiceCycles} currentInvoiceMonth={invoiceMonth} selectedPerson={selectedPerson} expenses={visibleExpenses} paidExpenses={paidExpenses} onTogglePaid={togglePaidExpense} onToggleInvoicePaid={toggleInvoicePaid} />}
       </main>
@@ -1927,7 +2064,7 @@ function Register({ month, form, setForm, onSubmit, people, origins, expenses,in
   const destination=registrationMonth(invoiceModeEnabled,form.origin,form.expense,form.invoiceMonth||"",month,now);
   return (
     <section className="register-view">
-      <div className="section-title"><span>REGISTRO</span><h1>Adicionar despesa</h1><p>Cartão combina com FATURA/FUTURA; outras despesas usam conta simples. Cada lançamento permanece no mês selecionado.</p></div>
+      <div className="section-title"><span>REGISTRO</span><h1>Adicionar despesa</h1><p>Cartão combina com FATURA/FUTURA; outras despesas usam conta simples. Para parcelar, informe o valor de uma parcela e escolha a repetição.</p></div>
       <label className="field-label" style={{display:"flex",flexDirection:"row",alignItems:"center",gap:8}}><input type="checkbox" checked={invoiceModeEnabled} onChange={e=>onInvoiceModeChange(e.target.checked)}/> Usar mês da fatura nesta conta</label>
       <form className="register-card" onSubmit={onSubmit}>
         <Field label="PESSOA"><Select value={form.person} placeholder="Selecionar" label="Pessoa" options={people} onChange={(value) => choose("person", value)} /></Field>
@@ -1982,9 +2119,14 @@ function HistoryView({ invoiceModeEnabled,entries, allEntries, invoiceMonth, gen
   const saveEdit = () => {
     const value = parseAmount(valueDraft);
     if (editing && draft && draft.person.trim() && draft.origin.trim() && draft.expense.trim() && Number.isFinite(value) && value > 0) {
+      const problem=scheduleError(draft);
+      if(problem){setEditError(problem);return;}
       const updated = { ...draft, value, person: draft.person.trim(), origin: draft.origin.trim(), expense: draft.expense.trim() };
       delete updated.purchaseType;
       delete updated.purchaseName;
+      delete updated.partNumber;
+      delete updated.partCount;
+      delete updated.repeatMode;
       Object.assign(updated, purchaseInfo(draft));
       if (isWeslyFaturaEntry(updated.person, updated.origin, updated.expense) && updated.purchaseDate && !validPurchaseDate(updated.purchaseDate)) {
         setEditError("Informe uma data de compra válida.");
@@ -2017,7 +2159,7 @@ function HistoryView({ invoiceModeEnabled,entries, allEntries, invoiceMonth, gen
   // partial archive, while preserving the current month first.
   const monthOptions = Array.from(new Set([
     month,
-    ...(isWeslySelected ? [invoiceMonth] : []),
+    invoiceMonth,
     ...archivedMonths,
     ...Object.keys(archivedData),
     ...Object.keys(summaries),
@@ -2070,11 +2212,12 @@ function HistoryView({ invoiceModeEnabled,entries, allEntries, invoiceMonth, gen
           {nativeEntryEditor && amountPadOpen ? <EntryAmountPad initialValue={parseAmount(valueDraft)} onCancel={() => setAmountPadOpen(false)} onConfirm={(value) => { setValueDraft(value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); setEditError(""); setAmountPadOpen(false); }} /> : <>
           <div ref={editFieldsRef} className="edit-entry-fields">
             {nativeEntryEditor && <div className="edit-entry-value-wrap"><span className="field-label">VALOR</span><button type="button" className="edit-entry-value-button" onClick={openAmountPad} aria-label={`Editar valor: R$ ${valueDraft}`}><strong>R$ {valueDraft}</strong><Pencil size={18} aria-hidden="true" /></button></div>}
-            <label className="field-label">MÊS DO LANÇAMENTO<select value={editMonth} onChange={e=>setEditMonth(e.target.value)}>{Array.from(new Set([editing.month,previousMonth(editing.month),nextMonth(editing.month),...monthOptions])).map(m=><option key={m} value={m}>{m}</option>)}</select><small>Confira o mês correto antes de salvar. Nenhum valor será apagado.</small></label>
+            <label className="field-label">MÊS DO LANÇAMENTO<select disabled={draft.id<0} value={editMonth} onChange={e=>setEditMonth(e.target.value)}>{Array.from(new Set([editing.month,previousMonth(editing.month),nextMonth(editing.month),...monthOptions])).map(m=><option key={m} value={m}>{m}</option>)}</select><small>Confira o mês correto antes de salvar. Nenhum valor será apagado.</small></label>
             <input value={draft.person} onChange={(event) => { setDraft({ ...draft, person: event.target.value }); setEditError(""); }} aria-label="Pessoa" />
             <input value={draft.origin} onChange={(event) => { setDraft({ ...draft, origin: event.target.value }); setEditError(""); }} aria-label="Origem" />
             <input value={draft.expense} onChange={(event) => { setDraft({ ...draft, expense: event.target.value }); setEditError(""); }} aria-label="Despesa" />
             <PurchaseFields row={draft} onChange={patch => setDraft({ ...draft, ...patch })} />
+            {draft.id<0 && <small>As alterações valem para esta fatura e as próximas. Os meses anteriores ficam iguais.</small>}
             {!(invoiceModeEnabled&&isCardOrigin(draft.origin)&&isInvoiceExpense(draft.expense))&&(draft.purchaseDate || isWeslyFaturaEntry(draft.person, draft.origin, draft.expense)) && <><input type="date" value={draft.purchaseDate || ""} onChange={(event) => { setDraft({ ...draft, purchaseDate: event.target.value }); setEditError(""); }} aria-label="Data da compra" />{isWeslyFaturaEntry(draft.person, draft.origin, draft.expense) && validPurchaseDate(draft.purchaseDate || "") && <small className="card-cycle-note">Esta compra permanece no mês escolhido: {editMonth}.</small>}</>}
             {editError && <p role="alert">{editError}</p>}
             {!nativeEntryEditor && <label className="field-label">VALOR<input inputMode="decimal" value={valueDraft} onChange={(event) => setValueDraft(event.target.value)} onBlur={() => { const parsed = parseAmount(valueDraft); if (Number.isFinite(parsed)) setValueDraft(parsed.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })); }} aria-label="Valor" /></label>}
