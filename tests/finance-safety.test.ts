@@ -423,3 +423,26 @@ test("Identical amounts stay separate by person, saved installments supersede pr
   assert.equal(rows[0].id,20);
   assert.equal(rows[1].purchaseName,manual.purchaseName);
 });
+
+import {split,amount,readLines,suggest,checkChange,bill,sum,further} from "../client/src/lib/financeCenter.ts";
+test("Split shares reconcile in cents, including future installments",()=>{
+ for(let i=3;i<2000;i++){
+ const shares=split(i,["A","Pai","B"]);
+ assert.equal(shares.reduce((s,x)=>s+x.cost,0),i);
+ }
+ assert.equal(split(25000,["A","Pai","B"]).find(s=>s.person==="Pai")?.cost,8334);
+ assert.deepEqual(split(1,["A","B"]),[]);
+ const currentMonth="Dezembro 2026",entries=split(25000,["A","Pai","B"]).map((s,id)=>({id:id+1,person:s.person,value:s.cost/100,origin:"Cartão",expense:"Fatura",purchaseName:"Loja - Parcela 3/10"}));
+ const book={entries,currentMonth,archivedData:{}};
+ for(let i=0;i<8;i++)assert.equal(sum(bill(book,further(currentMonth,i))),25000);
+ assert.equal(sum(bill(book,further(currentMonth,8))),0);
+ assert(suggest("Loja - Parcela 4/10",25000,book,"Janeiro 2027",["A","Pai","B"]).duplicate);
+ assert.throws(()=>checkChange(book,{...book,entries:[...entries,entries[0]]}));
+});
+test("Local import reads decimal comma and quoted CSV and excludes credits",()=>{
+ assert.equal(amount("1.234,56"),123456);
+ assert.equal(amount("42.09"),4209);
+ assert(Number.isNaN(amount("-12,00")));
+ assert.deepEqual(readLines(['date,title,amount','2027-01-02,"Nome, Loja",25.90','2027-01-03,Estorno,-25.90'],false).out,[{title:"Nome, Loja",cost:2590}]);
+ assert.equal(readLines(["title amount","Netflix Entretenimento 25,9","Total 25,9"],true).out.length,1);
+});

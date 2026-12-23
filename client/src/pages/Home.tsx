@@ -1,3 +1,6 @@
+import FinanceHub,{type Ledger,type Copy} from "@/components/FinanceHub";
+import {type Control,type Book,empty,checkChange,comparison,bill,sum,key as paymentKey,all,card as isCardRow} from "@/lib/financeCenter";
+import {openInvoiceMonth} from "@/lib/invoiceRegistration";
 import { bindEditViewport } from "@/lib/editViewport";
 import EntryAmountPad from "@/components/EntryAmountPad";
 import {renderInvoicePoster} from "@/lib/invoicePoster";
@@ -118,7 +121,7 @@ function smartPalette(primary: string): ThemePalette {
     text: hslToHex(h, Math.min(0.42, intensity * 0.7), 0.18),
   };
 }
-type AppSnapshot = { boldText: boolean; appIcon: AppIcon; people: string[]; origins: string[]; expenses: string[]; hiddenExpensesByMonth: Record<string, string[]>; paidExpenses: Record<string, boolean>; entries: Entry[]; archivedMonths: string[]; archivedData: Record<string, Entry[]>; summaries: Record<string, MonthlySummary>; indicatorSettings: Record<string, IndicatorSettings>; palette: ThemePalette; currentMonth: string; alertEmail: string; selectedPerson: string; reminderEnabled: boolean; billingCycleMigrationVersion?: number;
+type AppSnapshot = { control?:Control; boldText: boolean; appIcon: AppIcon; people: string[]; origins: string[]; expenses: string[]; hiddenExpensesByMonth: Record<string, string[]>; paidExpenses: Record<string, boolean>; entries: Entry[]; archivedMonths: string[]; archivedData: Record<string, Entry[]>; summaries: Record<string, MonthlySummary>; indicatorSettings: Record<string, IndicatorSettings>; palette: ThemePalette; currentMonth: string; alertEmail: string; selectedPerson: string; reminderEnabled: boolean; billingCycleMigrationVersion?: number;
  reminderTime: string; reminderDay: number };
 
 const localBackupKey = (userId: string) => `finance-json-backups:${userId}`;
@@ -127,6 +130,26 @@ const offlineCacheKey = (userId:string) => `finance-offline-cache:${userId}`;
 const offlineBaseKey = (userId:string) => `finance-offline-base:${userId}`;
 const localBackupResolvedKey = (userId: string) => `finance-json-backup-resolved:${userId}`;
 const localDraftSavedAtKey = (userId: string) => `finance-state-draft-saved-at:${userId}`;
+function journal(c:Control|undefined,label:string):Control{
+ const prev=c||empty();
+ return {...prev,log:[new Date().toLocaleString("pt-BR")+" · "+label,...prev.log].slice(0,60)};
+}
+function copiesFor(uid:string):Copy[]{
+ if(!uid)return [];
+ try{
+  const k=localBackupKey(uid);
+  return [...JSON.parse(localStorage.getItem(k)||"[]"),...JSON.parse(localStorage.getItem(k+":daily")||"[]")]
+   .filter((c,i,a)=>c?.savedAt && c.snapshot && isSnapshotComplete(c.snapshot) && a.findIndex(x=>x.savedAt===c.savedAt)===i);
+ }catch{return []}
+}
+function dailyBackup(uid:string,snapshot:AppSnapshot){
+ if(!uid||!isSnapshotComplete(snapshot as unknown as Record<string,unknown>))return;
+ const k=localBackupKey(uid)+":daily";
+ const today=new Date().toDateString();
+ const previous:Copy[]=JSON.parse(localStorage.getItem(k)||"[]");
+ if(previous.some(c=>new Date(c.savedAt).toDateString()===today))return;
+ writeVerified(localStorage,k,[{savedAt:new Date().toISOString(),snapshot},...previous].slice(0,7));
+}
 function saveLocalJsonBackup(userId: string, snapshot: AppSnapshot) {
   if (!isSnapshotComplete(snapshot as unknown as Record<string, unknown>)) return;
   try {
@@ -314,7 +337,18 @@ function sameSnapshot(left: unknown, right: unknown) {
 function sameFinancialSnapshot(left: Record<string, unknown>, right: Record<string, unknown>) {
   // Excluir apenas preferências de aparência, navegação e lembretes.
   const presentation = new Set(["boldText","appIcon","palette","currentMonth","selectedPerson","alertEmail","reminderEnabled","reminderTime","reminderDay"]);
-  const financial = (v: Record<string, unknown>) => Object.fromEntries(Object.entries(v).filter(([key])=>!presentation.has(key)));
+  const financial = (v:Record<string,unknown>)=>{
+    const data=Object.fromEntries(Object.entries(v).filter(([k])=>!presentation.has(k)));
+    if(Array.isArray(data.entries)&&data.archivedData&&typeof data.currentMonth==="string"&&isValidMonth(data.currentMonth)){
+      const archive=data.archivedData as Record<string,Entry[]>;
+      if(!archive[data.currentMonth]){
+        data.archivedData={...archive,[data.currentMonth]:data.entries};
+        delete data.entries;
+        if(Array.isArray(data.archivedMonths))data.archivedMonths=Array.from(new Set([...data.archivedMonths,v.currentMonth])).sort();
+      }
+    }
+    return data;
+  };
   return sameSnapshot(financial(left), financial(right));
 }
 function emptyRegistrationForm(): ExpenseForm {
@@ -621,6 +655,9 @@ export default function Home() {
   const [expenses, setExpenses] = useState<string[]>(defaultExpenses);
   const [hiddenExpensesByMonth, setHiddenExpensesByMonth] = useState<Record<string, string[]>>({});
   const [paidExpenses, setPaidExpenses] = useState<Record<string, boolean>>({});
+  const [control,setControl]=useState<Control|undefined>();
+  const [alertTick,bumpAlert]=useState(0);
+  const [backupWarn,setBackupWarn]=useState(false);
   const [selectedPerson, setSelectedPerson] = useState("");
   const [showInvoiceShare,setShowInvoiceShare]=useState(false);
   const [currentMonth, setCurrentMonth] = useState(calendarMonth);
@@ -684,7 +721,7 @@ export default function Home() {
   const localDirtyRef = useRef(false);
   const pendingSyncConflictRef = useRef<PendingSyncConflict | null>(null);
   const legacyImportPendingRef = useRef(false);
-  latestSnapshotRef.current = { boldText, appIcon, people, origins, expenses, hiddenExpensesByMonth, paidExpenses, entries, archivedMonths, archivedData, summaries, indicatorSettings, palette, currentMonth, alertEmail, selectedPerson, reminderEnabled, reminderTime, reminderDay, billingCycleMigrationVersion: WESLY_FATURA_MIGRATION_VERSION };
+  latestSnapshotRef.current = { boldText, appIcon, people, origins, expenses, hiddenExpensesByMonth, paidExpenses, control, entries, archivedMonths, archivedData, summaries, indicatorSettings, palette, currentMonth, alertEmail, selectedPerson, reminderEnabled, reminderTime, reminderDay, billingCycleMigrationVersion: WESLY_FATURA_MIGRATION_VERSION };
 
   useEffect(() => {
     const saveBeforeLeaving = () => {
@@ -827,7 +864,7 @@ export default function Home() {
           return;
         }
       }
-      if (localDraft && cloudStateNormalized && sameSnapshot(migrateLegacyWeslyFaturaEntries(localDraft).payload, cloudStateNormalized)) {
+      if (localDraft && cloudStateNormalized && sameFinancialSnapshot(migrateLegacyWeslyFaturaEntries(localDraft).payload, cloudStateNormalized)) {
         localStorage.removeItem(localDraftKey);
         localStorage.removeItem(localDraftSavedAtKey(user.id));
         localDraft = null;
@@ -877,7 +914,7 @@ export default function Home() {
       return;
     }
     if (pendingSyncConflictRef.current) return;
-    const payload: AppSnapshot = { boldText, appIcon, people, origins, expenses, hiddenExpensesByMonth, paidExpenses, entries, archivedMonths, archivedData, summaries, indicatorSettings, palette, currentMonth, alertEmail, selectedPerson, reminderEnabled, reminderTime, reminderDay, billingCycleMigrationVersion: WESLY_FATURA_MIGRATION_VERSION };
+    const payload: AppSnapshot = { boldText, appIcon, people, origins, expenses, hiddenExpensesByMonth, paidExpenses, control, entries, archivedMonths, archivedData, summaries, indicatorSettings, palette, currentMonth, alertEmail, selectedPerson, reminderEnabled, reminderTime, reminderDay, billingCycleMigrationVersion: WESLY_FATURA_MIGRATION_VERSION };
     if (skipHistoryRef.current) {
       skipHistoryRef.current = false;
       undoSnapshotRef.current = null;
@@ -921,7 +958,7 @@ export default function Home() {
       }
       const expectedUpdatedAt = remoteState?.updated_at || null;
       if (expectedUpdatedAt !== lastCloudUpdatedAtRef.current) {
-        if (remotePayload && sameSnapshot(reconcileDerivedSummaries(remotePayload), reconcileDerivedSummaries(payload))) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
+        if (remotePayload && sameFinancialSnapshot(reconcileDerivedSummaries(remotePayload), reconcileDerivedSummaries(payload) as unknown as Record<string,unknown>)) lastCloudUpdatedAtRef.current = expectedUpdatedAt;
         else {
           await refreshSyncConflict(user.id, payload as unknown as Record<string, unknown>);
           return;
@@ -965,7 +1002,7 @@ export default function Home() {
       })();
     }, 350);
     return () => { if (persistTimerRef.current !== null) { window.clearTimeout(persistTimerRef.current); persistTimerRef.current = null; } };
-  }, [cloudLoaded, cloudLoadError, boldText, appIcon, people, origins, expenses, hiddenExpensesByMonth, paidExpenses, entries, archivedMonths, archivedData, summaries, indicatorSettings, palette, currentMonth, alertEmail, selectedPerson, reminderEnabled, reminderTime, reminderDay, syncConflict]);
+  }, [cloudLoaded, cloudLoadError, boldText, appIcon, people, origins, expenses, hiddenExpensesByMonth, paidExpenses, control, entries, archivedMonths, archivedData, summaries, indicatorSettings, palette, currentMonth, alertEmail, selectedPerson, reminderEnabled, reminderTime, reminderDay, syncConflict]);
   const salaryPerson = people[0] || "";
   const isSalaryPerson = Boolean(selectedPerson) && selectedPerson === salaryPerson;
   const summary = useMemo(() => summaries[currentMonth] || emptyMonthlySummary(), [summaries, currentMonth]);
@@ -1044,7 +1081,7 @@ export default function Home() {
     setMessage(text);
     window.setTimeout(() => setMessage(""), 2400);
   };
-  const applyPayloadToState = (payload: Record<string, unknown>) => applyCloudState(payload, { setPeople, setOrigins, setExpenses, setHiddenExpensesByMonth, setPaidExpenses, setEntries, setArchivedMonths, setArchivedData, setSummaries, setIndicatorSettings, setPalette, setCurrentMonth, setAlertEmail, setSelectedPerson, setReminderEnabled, setReminderTime, setReminderDay, setBoldText, setAppIcon });
+  const applyPayloadToState = (payload: Record<string, unknown>) => { setControl(payload.control as Control|undefined);applyCloudState(payload, { setPeople, setOrigins, setExpenses, setHiddenExpensesByMonth, setPaidExpenses, setEntries, setArchivedMonths, setArchivedData, setSummaries, setIndicatorSettings, setPalette, setCurrentMonth, setAlertEmail, setSelectedPerson, setReminderEnabled, setReminderTime, setReminderDay, setBoldText, setAppIcon }); };
   const queueSyncConflict = (conflict: PendingSyncConflict, allowCurrentDeletion = false) => {
     const existing = pendingSyncConflictRef.current;
     if (existing?.remoteUpdatedAt) {
@@ -1083,7 +1120,7 @@ export default function Home() {
     const remotePayload = data?.payload && typeof data.payload === "object" && !Array.isArray(data.payload) ? data.payload as Record<string, unknown> : null;
     const remoteUpdatedAt = typeof data?.updated_at === "string" ? data.updated_at : null;
     const currentLocalPayload = (latestSnapshotRef.current as unknown as Record<string, unknown> | null) || localPayload;
-    if (remotePayload && sameSnapshot(remotePayload, currentLocalPayload)) {
+    if (remotePayload && sameFinancialSnapshot(remotePayload, currentLocalPayload)) {
       lastCloudUpdatedAtRef.current = remoteUpdatedAt;
       localDirtyRef.current = false;
       localStorage.removeItem(`finance-state-draft:${userId}`);
@@ -1115,7 +1152,7 @@ export default function Home() {
       syncConflictRefreshSequenceRef.current += 1;
       const remoteState = remotePayload as Record<string, unknown>;
       const currentSnapshot = latestSnapshotRef.current;
-      if (currentSnapshot && sameSnapshot(currentSnapshot, remoteState)) {
+      if (currentSnapshot && sameFinancialSnapshot(currentSnapshot, remoteState)) {
         lastCloudUpdatedAtRef.current = remoteUpdatedAt;
         localDirtyRef.current = false;
         localStorage.removeItem(localDraftKey);
@@ -1356,6 +1393,7 @@ export default function Home() {
     setExpenses(snapshot.expenses);
     setHiddenExpensesByMonth(snapshot.hiddenExpensesByMonth || {});
     setPaidExpenses(snapshot.paidExpenses);
+    setControl(snapshot.control);
     setEntries(snapshot.entries);
     setArchivedMonths(snapshot.archivedMonths);
     setArchivedData(snapshot.archivedData);
@@ -1503,6 +1541,7 @@ export default function Home() {
     setExpenses([]);
     setHiddenExpensesByMonth({});
     setPaidExpenses({});
+    setControl(undefined);
     setSelectedPerson("");
     setCurrentMonth(calendarMonth());
     setArchivedMonths([]);
@@ -1576,7 +1615,7 @@ export default function Home() {
     const userId = userIdRef.current;
     if (persistTimerRef.current) window.clearTimeout(persistTimerRef.current);
     if (userId) {
-      const payload: AppSnapshot = { boldText, appIcon, people, origins, expenses, hiddenExpensesByMonth, paidExpenses, entries, archivedMonths, archivedData, summaries, indicatorSettings, palette, currentMonth, alertEmail, selectedPerson, reminderEnabled, reminderTime, reminderDay, billingCycleMigrationVersion: WESLY_FATURA_MIGRATION_VERSION };
+      const payload: AppSnapshot = { boldText, appIcon, people, origins, expenses, hiddenExpensesByMonth, paidExpenses, control, entries, archivedMonths, archivedData, summaries, indicatorSettings, palette, currentMonth, alertEmail, selectedPerson, reminderEnabled, reminderTime, reminderDay, billingCycleMigrationVersion: WESLY_FATURA_MIGRATION_VERSION };
       const localDraftKey = `finance-state-draft:${userId}`;
       localDirtyRef.current = true;
       localStorage.setItem(localDraftKey, JSON.stringify(payload));
@@ -1771,6 +1810,11 @@ export default function Home() {
       let summaries = recalculateMonth(month, month === next.currentMonth ? next.entries : (next.archivedData[month] || []), snapshot.summaries);
       if (destination !== month && updated) summaries = recalculateMonth(destination, destination === next.currentMonth ? next.entries : (next.archivedData[destination] || []), summaries);
       next.summaries = summaries;
+      checkChange(snapshot,next);
+      next.control=journal(snapshot.control,(updated?"Edição":"Exclusão")+" • "+month+" • "+(updated||source?.row||original)?.person);
+      if(!updated && (source||original)){
+        next.control.trash=[{month,row:source?.row||original!,time:new Date().toISOString(),source:source?.month},...next.control.trash].slice(0,40);
+      }
       writeVerified(localStorage, `finance-edit-checkpoint:${uid}`, snapshot);
       writeVerified(localStorage, `finance-state-draft:${uid}`, next);
       localStorage.setItem(localDraftSavedAtKey(uid), String(Date.now()));
@@ -1781,6 +1825,7 @@ export default function Home() {
       setArchivedData(next.archivedData);
       setArchivedMonths(next.archivedMonths);
       setSummaries(next.summaries);
+      setControl(next.control);
       notify(updated ? "Lançamento atualizado. Salvando..." : "Lançamento apagado. Salvando...");
        if(attributed)verifyLocalRegistration(uid,attributed,destination);
       return true;
@@ -1833,10 +1878,12 @@ export default function Home() {
       rejectRegistration("Esta compra já aparece na fatura. Edite o lançamento existente.");return;
     }
     if(!Number.isSafeInteger(newEntry.id) || [snapshot.entries,...Object.values(snapshot.archivedData)].some(rows=>rows.some(row=>row.id===newEntry.id))){rejectRegistration("Identificador em conflito. Tente registrar novamente.");return;}
+    if(newEntry.purchaseName && schedule(newEntry).mode==="once" && bill(snapshot,entryMonth).some(r=>r.person===person && r.value===value && normalizedLabel(r.purchaseName||"")===normalizedLabel(newEntry.purchaseName||"")) && !window.confirm("Já existe uma compra com esse nome e valor na fatura. Registrar outra?"))return;
     const nextMonthRows = insertRegistration(snapshot.entries,snapshot.archivedData,currentMonth,entryMonth,newEntry);
     const draft:AppSnapshot={...snapshot,entries:entryMonth===currentMonth?nextMonthRows:snapshot.entries,archivedData:entryMonth===currentMonth?snapshot.archivedData:{...snapshot.archivedData,[entryMonth]:nextMonthRows},archivedMonths:entryMonth===currentMonth?snapshot.archivedMonths:Array.from(new Set([entryMonth,...snapshot.archivedMonths])),summaries:recalculateMonth(entryMonth,nextMonthRows,snapshot.summaries)};
     if(usesBillingCycle||separateInvoice){draft.selectedPerson=person;const k=paidExpenseKey(entryMonth,"FATURA");if(typeof draft.paidExpenses[k]!=="boolean")draft.paidExpenses={...draft.paidExpenses,[k]:false};}
-    try{writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Falha ao confirmar a gravação local. Confira o rascunho antes de tentar novamente.");return;}
+    try{checkChange(snapshot,draft);draft.control=journal(snapshot.control,"Registro • "+person+" • "+entryMonth);writeVerified(localStorage,`finance-state-draft:${uid}`,draft);localStorage.setItem(localDraftSavedAtKey(uid),String(Date.now()));localDirtyRef.current=true;setPendingLocal(true);latestSnapshotRef.current=draft;lastSubmittedFormRef.current=form;}catch{notify("Não foi possível confirmar a gravação. Confira o rascunho antes de tentar novamente.");return;}
+    setControl(draft.control);
     if (entryMonth === currentMonth) setEntries(nextMonthRows);
     else {
       setArchivedData((current) => ({ ...current, [entryMonth]: nextMonthRows }));
@@ -1871,6 +1918,55 @@ export default function Home() {
   },[cloudLoaded,cloudLoadError,chosenColor,endColor,gradientAngle]);
   // The original purple brand stays independent of the selected interface palette.
 
+  const hubUid=userIdRef.current||"";
+  const alertKey="finance-alerts:"+hubUid;
+  const alerts=!!hubUid&&readDraft<boolean>(localStorage,alertKey)===true;
+  const today=new Date().toDateString();
+  useEffect(()=>{
+    if(!hubUid||!cloudLoaded||syncConflict||cloudLoadError||!latestSnapshotRef.current)return;
+    try{dailyBackup(hubUid,latestSnapshotRef.current);setBackupWarn(false)}catch{setBackupWarn(true)}
+  },[hubUid,cloudLoaded,today,syncConflict,cloudLoadError]);
+  useEffect(()=>{
+    if(!alerts||!cloudLoaded||cloudLoadError||syncConflict||!Capacitor.isNativePlatform())return;
+    const target=openInvoiceMonth(new Date());
+    const upcoming=bill({entries,archivedData,currentMonth},target);
+    const names=Array.from(new Set(upcoming.map(r=>r.person)));
+    const kinds=[
+      upcoming.some(r=>{const p=schedule(r);return p.mode==="parts"&&p.part===p.count})?"last":"",
+      upcoming.some(r=>schedule(r).mode==="monthly")?"monthly":"",
+      names.some(p=>sum(upcoming.filter(r=>r.person===p))>(control?.payments[paymentKey(target,p)]||0))?"pending":""
+    ].filter(Boolean);
+    for(const kind of kinds){
+      const marker=alertKey+":"+kind;
+      if(localStorage.getItem(marker)===target)continue;
+      void NativeReminder.event({kind:kind as "last"|"monthly"|"pending"}).then(()=>localStorage.setItem(marker,target)).catch(()=>{});
+    }
+  },[alerts,alertTick,hubUid,cloudLoaded,cloudLoadError,syncConflict,today,entries,archivedData,currentMonth,control]);
+  const toggleAlerts=async()=>{
+    if(!Capacitor.isNativePlatform()){notify("Ative os avisos pelo APK Android.");return;}
+    try{
+      if(!alerts&&!(await NativeReminder.permission()).granted){notify("Permita as notificações nas configurações do Android.");return}
+      localStorage.setItem(alertKey,String(!alerts));bumpAlert(n=>n+1);
+    }catch{notify("Não foi possível ativar os avisos.");}
+  };
+  const commitHub=(b:Ledger,label:string,restore=false)=>{
+    const old=latestSnapshotRef.current;
+    if(!old||!hubUid||!cloudLoaded||cloudLoadError||pendingSyncConflictRef.current||userIdRef.current!==hubUid)return false;
+    if(!restore&&(old.entries!==entries||old.archivedData!==archivedData||old.control!==control))return false;
+    try{
+      if(restore&&(!isSnapshotComplete(b as unknown as Record<string,unknown>)||!hasAnyDetailedEntries(b as unknown as Record<string,unknown>)))throw Error("Cópia incompleta.");
+      const next:AppSnapshot=reconcileDerivedSummaries({...old,...b,control:journal(b.control,label)});
+      checkChange(old,next);
+      writeVerified(localStorage,"finance-edit-checkpoint:"+hubUid,old);
+      writeVerified(localStorage,"finance-state-draft:"+hubUid,next);
+      localStorage.setItem(localDraftSavedAtKey(hubUid),String(Date.now()));
+      latestSnapshotRef.current=next;localDirtyRef.current=true;setPendingLocal(true);
+      if(restore){applyPayloadToState(next as unknown as Record<string,unknown>);setTab("PAINEL");notify("Cópia restaurada. Confira a sincronização.");}
+      else {setEntries(next.entries);setArchivedData(next.archivedData);setArchivedMonths(next.archivedMonths);setSummaries(next.summaries);setControl(next.control)}
+      return true;
+    }catch(e){notify(e instanceof Error?e.message:"Não foi possível guardar a alteração.");return false}
+  };
+
   if (legacyRecoveryPayload) return <div className="month-modal-backdrop" role="presentation"><div className="month-modal" role="dialog" aria-modal="true" aria-labelledby="legacy-recovery-title"><span className="modal-kicker">RECUPERAÇÃO DE DADOS</span><h2 id="legacy-recovery-title">Encontramos dados antigos neste aparelho</h2><p>Esses dados ainda não estão vinculados a uma conta. Eles continuam intactos; confirme que pertencem a <strong>{accountLabel}</strong> antes de importar.</p>{legacyRecoveryError && <p role="alert">{legacyRecoveryError}</p>}<div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => { void leaveLegacyRecovery(); }}>Sair e trocar de conta</button><button type="button" className="modal-confirm" onClick={recoverLegacyData}>Recuperar nesta conta</button></div></div></div>;
   const connectionStatus=syncStatus({online:networkOnline,conflict:!!syncConflict,backupPending,busy:isSyncing||autoSyncing,pending:pendingLocal||localDirtyRef.current,failed:syncFailed,verifiedAt:syncReceipt&&syncReceipt.uid===userIdRef.current?syncReceipt.at:null,now:syncClock});
   if (!cloudLoaded) return <div className="auth-loading">Carregando seus dados salvos...</div>;
@@ -1883,14 +1979,16 @@ export default function Home() {
         <button type="button" disabled={!networkOnline||isSyncing||autoSyncing||!!syncConflict} onClick={()=>void syncNow()} style={{display:"flex",alignItems:"center",justifyContent:"center",gap:5,background:"transparent",color:"var(--aurora-ink)",border:"1px solid var(--theme-primary)",borderRadius:20,padding:"7px 10px",fontSize:12,fontWeight:600,opacity:!networkOnline||isSyncing||autoSyncing||syncConflict?.remoteUpdatedAt?0.6:1}}><RefreshCw size={14}/>Sincronizar</button>
       </div>
       {invoicePrefPending&&<div role="status" style={{margin:"0 12px",fontSize:12,color:"var(--aurora-ink)"}}>Preferência da fatura · aguardando confirmação da conta</div>}
-      {menuOpen && <div className="premium-menu-overlay" onClick={()=>setMenuOpen(false)}><aside className="premium-menu" aria-label="Menu de navegação" onClick={e=>e.stopPropagation()}><div className="premium-menu-heading"><strong>FINANÇAS</strong><button type="button" aria-label="Fechar menu" onClick={()=>setMenuOpen(false)}><X size={20}/></button></div><nav>{[["PAINEL",HomeIcon],["REGISTRO",ClipboardList],["HISTÓRICO",History],["CATEGORIAS",BarChart3],["LISTA",ClipboardList],["GRÁFICOS",BarChart3]].map(([name,Icon])=><button key={name as string} className={tab===name?"selected":""} type="button" onClick={()=>{setTab(name as string);setMenuOpen(false)}}><Icon size={19}/><span>{String(name).toLocaleLowerCase("pt-BR").replace(/^./, c => c.toLocaleUpperCase("pt-BR"))}</span></button>)}<button type="button" onClick={()=>{setMenuOpen(false);setShowSettings(true)}}><Settings2 size={19}/>Configurações</button></nav><div className="premium-menu-tools"><button type="button" className={`sync-now-button ${isSyncing ? "is-syncing" : ""}`} onClick={() => { void syncNow(); }} disabled={isSyncing} aria-label="Sincronizar agora" title={isSyncing ? "Sincronizando..." : "Sincronizar agora"}><RefreshCw size={15} /> <span>{isSyncing ? "Salvando" : "Sincronizar"}</span></button><button type="button" className={`bold-toggle ${boldText ? "active" : ""}`} onClick={toggleBoldText} aria-label="Alternar texto em negrito" title="Alternar negrito"><Bold size={15} /><span>Negrito</span></button><button className="undo-button" type="button" onClick={(event) => { event.preventDefault(); undoLastAction(); }} disabled={!canUndo} aria-label="Desfazer última ação" title="Desfazer última ação (Ctrl+Z)"><Undo2 size={16} /><span>Desfazer</span></button><button className="top-icon sign-out-button" type="button" onClick={() => { void handleSignOut(); }} aria-label="Sair da conta" title="Sair"><LogOut size={18} /><span>Sair</span></button></div></aside></div>}
+      {menuOpen && <div className="premium-menu-overlay" onClick={()=>setMenuOpen(false)}><aside className="premium-menu" aria-label="Menu de navegação" onClick={e=>e.stopPropagation()}><div className="premium-menu-heading"><strong>FINANÇAS</strong><button type="button" aria-label="Fechar menu" onClick={()=>setMenuOpen(false)}><X size={20}/></button></div><nav>{[["PAINEL",HomeIcon],["REGISTRO",ClipboardList],["HISTÓRICO",History],["CATEGORIAS",BarChart3],["LISTA",ClipboardList],["GRÁFICOS",BarChart3],["CENTRAL DA FATURA",ClipboardList]].map(([name,Icon])=><button key={name as string} className={tab===name?"selected":""} type="button" onClick={()=>{setTab(name as string);setMenuOpen(false)}}><Icon size={19}/><span>{String(name).toLocaleLowerCase("pt-BR").replace(/^./, c => c.toLocaleUpperCase("pt-BR"))}</span></button>)}<button type="button" onClick={()=>{setMenuOpen(false);setShowSettings(true)}}><Settings2 size={19}/>Configurações</button></nav><div className="premium-menu-tools"><button type="button" className={`sync-now-button ${isSyncing ? "is-syncing" : ""}`} onClick={() => { void syncNow(); }} disabled={isSyncing} aria-label="Sincronizar agora" title={isSyncing ? "Sincronizando..." : "Sincronizar agora"}><RefreshCw size={15} /> <span>{isSyncing ? "Salvando" : "Sincronizar"}</span></button><button type="button" className={`bold-toggle ${boldText ? "active" : ""}`} onClick={toggleBoldText} aria-label="Alternar texto em negrito" title="Alternar negrito"><Bold size={15} /><span>Negrito</span></button><button className="undo-button" type="button" onClick={(event) => { event.preventDefault(); undoLastAction(); }} disabled={!canUndo} aria-label="Desfazer última ação" title="Desfazer última ação (Ctrl+Z)"><Undo2 size={16} /><span>Desfazer</span></button><button className="top-icon sign-out-button" type="button" onClick={() => { void handleSignOut(); }} aria-label="Sair da conta" title="Sair"><LogOut size={18} /><span>Sair</span></button></div></aside></div>}
       {showIconPicker && <div className="icon-picker-backdrop" role="presentation" onClick={() => setShowIconPicker(false)}><div className="icon-picker-modal" role="dialog" aria-modal="true" aria-labelledby="icon-picker-title" onClick={(event) => event.stopPropagation()}><div className="icon-picker-heading"><strong id="icon-picker-title">Escolher ícone</strong><button type="button" onClick={() => setShowIconPicker(false)} aria-label="Fechar escolha de ícone"><X size={16} /></button></div><div className="icon-picker-options">{appIconOptions.map((option) => <button type="button" className={appIcon === option.id ? "selected" : ""} key={option.id} onClick={() => chooseAppIcon(option.id)}><img src={`/icons/${option.id}.svg`} alt="" /><span>{option.label}</span></button>)}</div><small>Salvo automaticamente nesta conta.</small></div></div>}
       <main className="sheet-main">
-        
+        {backupWarn&&<p role="alert">Sem espaço para o backup diário. Confira o armazenamento.</p>}
+        {tab==="CENTRAL DA FATURA"&&hubUid&&cloudLoaded&&<FinanceHub key={hubUid+invoiceMonth+currentMonth} uid={hubUid} book={{entries,archivedData,archivedMonths,currentMonth,people,control}} month={invoiceMonth} person={selectedPerson} salary={selectedSalary} copies={copiesFor(hubUid)} sync={connectionStatus.label} commit={commitHub} back={()=>setTab("PAINEL")} alerts={alerts} toggle={()=>void toggleAlerts()}/>} 
         {message && <div className="sheet-message" role="status">{message}</div>}
         {availableUpdate && <button type="button" className="premium-passkey-button" onClick={()=>{setSettingsTab("Atualização");setShowSettings(true);}}><Download size={17}/> Atualização disponível: {availableUpdate}</button>}
         {integrityIssues.length > 0 && <div className="sheet-message" role="alert">Inconsistência financeira detectada ({integrityIssues.length}). Nenhum registro foi corrigido automaticamente. {integrityIssues[0].month}: {integrityIssues[0].kind}.</div>}
       {tab === "PAINEL" && <Dashboard invoiceMonth={useInvoiceMonth?invoiceMonth:undefined} invoiceOptions={invoiceMonthOptions(new Date(),currentMonth,invoiceMonth)} onInvoiceMonthChange={setPanelInvoiceMonth} insights={selectedEntries} people={people} settings={settingsForPerson} month={currentMonth} salary={selectedSalary} showSalary={showSalary} onToggleSalary={() => setShowSalary((current) => !current)} expenses={selectedExpenses} dashboardExpenses={dashboardExpenses} leftover={leftover} card={selectedCard} generalInvoiceTotal={generalInvoiceTotal} showMascot={showMascot} selectedPerson={selectedPerson} onPersonChange={selectPerson} onRegister={() => setTab("REGISTRO")} onHistory={() => setTab("HISTÓRICO")} onCharts={()=>setTab("GRÁFICOS")} onCurrentMonth={goToCurrentMonth} onEditSalary={openSalaryEditor} onShareInvoice={()=>setShowInvoiceShare(true)} />}
+      {tab==="PAINEL"&&<button className="premium-chart-link fh-link" type="button" onClick={()=>setTab("CENTRAL DA FATURA")}><ClipboardList size={18}/>Central da fatura</button>}
         {tab==="PAINEL"&&showInvoiceShare&&<InvoiceSharePanel people={people} selectedPerson={selectedPerson} month={invoiceMonth} active={projected.active} archive={projected.archive} currentMonth={currentMonth} blocked={!cloudLoaded||!!cloudLoadError||!!syncConflict||integrityIssues.some(issue=>issue.month===invoiceMonth)} onClose={()=>setShowInvoiceShare(false)}/>}
         {tab === "GRÁFICOS" && <section className="premium-chart-page"><div className="section-title"><h1>Visão financeira</h1></div><AuroraInsights items={selectedEntries}/></section>}
         {tab === "REGISTRO" && <Register panelMonth={invoiceMonth} month={currentMonth} invoiceModeEnabled={useInvoiceMonth} onInvoiceModeChange={enabled=>{const uid=userIdRef.current;if(!uid)return;try{localStorage.setItem(invoicePendingKey(uid),String(enabled));localStorage.setItem(invoicePreferenceKey(uid),String(enabled));setUseInvoiceMonth(enabled);setInvoicePrefPending(true);setInvoicePrefRequest(n=>n+1);setForm(f=>({...f,invoiceMonth:undefined}));}catch{notify("Não foi possível salvar a preferência.");}}} form={form} setForm={setForm} onSubmit={register} people={people} origins={origins} expenses={visibleExpenses} />}
@@ -1903,7 +2001,7 @@ export default function Home() {
       {showSalaryEditor && <div className="salary-editor-backdrop" role="presentation" onClick={() => setShowSalaryEditor(false)}><div className="salary-editor-modal" role="dialog" aria-modal="true" aria-labelledby="salary-editor-title" onClick={(event) => event.stopPropagation()}><span className="modal-kicker">EDITAR SALÁRIO</span><h2 id="salary-editor-title">Salário de {currentMonth}</h2><p>Altere o valor deste mês. O salário ficará salvo no histórico mensal do Supabase.</p><label className="field-label">VALOR DO SALÁRIO<input className="sheet-input" inputMode="decimal" autoFocus value={salaryDraft} onChange={(event) => setSalaryDraft(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") saveSalary(); }} /></label><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => setShowSalaryEditor(false)}>Cancelar</button><button type="button" className="modal-confirm" onClick={saveSalary}>Salvar salário</button></div></div></div>}
       {showSettings && <div className="settings-backdrop" role="presentation" onClick={() => setShowSettings(false)}><div className={`settings-modal${settingsTab==="Lembretes"?" settings-reminders-modal":""}`} role="dialog" aria-modal="true" aria-labelledby="settings-title" onClick={(event) => event.stopPropagation()}><div className="settings-heading"><div><h2 id="settings-title">Configurações</h2></div><button type="button" className="settings-close" onClick={() => setShowSettings(false)} aria-label="Fechar configurações"><X size={18} /></button></div><div className="premium-segments settings-segments">{["Aparência","Indicadores","Lembretes","Backup","Segurança",...(Capacitor.isNativePlatform()?["Atualização"]:[])].map(n=><button key={n} type="button" aria-pressed={settingsTab===n} onClick={()=>setSettingsTab(n)}>{n}</button>)}</div>{settingsTab==="Indicadores" && <><p>Usuário logado possui salário e sobra. Os demais perfis mostram apenas despesas e cartão.</p><div className="settings-list">{configurableIndicators.map(([key, label]) => <label className={`settings-row settings-row-${key}`} key={key}><span>{label}</span><input type="checkbox" checked={settingsForPerson[key]} onChange={(event) => updateIndicator(key, event.target.checked)} /><span className="toggle-track" aria-hidden="true"><span /></span></label>)}</div></>}{settingsTab==="Lembretes" && <div className="reminder-section" key="reminder-settings">{Capacitor.isNativePlatform()?<><section className="reminder-group" aria-labelledby="reminder-permission-title"><h3 className="reminder-group-title" id="reminder-permission-title">Notificações e permissões</h3><div className="reminder-actions"><button type="button" className="palette-reset" onClick={async()=>{try{const p=await NativeReminder.permission();if(!p.granted){notify("Permissão de notificação negada.");return;}await NativeReminder.test();notify("Notificação de teste enviada.");}catch{notify("Confira as permissões do Android.");}}}>Testar notificação</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.settings()}>Permissões do Android</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.exactSettings().catch(()=>notify("Confira Alarmes e lembretes no Android."))}>Autorizar horários exatos</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.batterySettings().catch(()=>notify("Abra as informações do aplicativo."))}>Configurar bateria</button><button type="button" className="palette-reset" onClick={()=>void NativeReminder.reliability().then(setNotificationReliability).catch(()=>notify("Não foi possível consultar permissões."))}>Conferir permissões</button></div>{notificationReliability&&<div className="reminder-status" role="status"><div><span>Notificações</span><strong data-ok={notificationReliability.granted}>{notificationReliability.granted?"Permitidas":"Bloqueadas"}</strong></div><div><span>Horários exatos</span><strong data-ok={notificationReliability.exact}>{notificationReliability.exact?"Permitidos":"Pendentes"}</strong></div><div><span>Bateria</span><strong data-ok={notificationReliability.unrestricted}>{notificationReliability.unrestricted?"Sem restrições":"Conferir restrições"}</strong></div></div>}</section><section className="reminder-group" aria-labelledby="reminder-card-title"><h3 className="reminder-group-title" id="reminder-card-title">Lembretes do cartão</h3><p>Informe o dia do mês. Use 0 para desligar o aviso.</p><div className="reminder-card-fields"><label className="field-label reminder-field"><span>FECHAMENTO</span><input className="sheet-input" type="number" min="0" max="31" value={cardClosing} onChange={e=>setCardClosing(Number(e.target.value))}/></label><label className="field-label reminder-field"><span>VENCIMENTO</span><input className="sheet-input" type="number" min="0" max="31" value={cardDue} onChange={e=>setCardDue(Number(e.target.value))}/></label></div><button type="button" className="palette-reset reminder-save-button" onClick={async()=>{try{const p=await NativeReminder.permission();if(!p.granted){notify("Permissão negada.");return;}await NativeReminder.card({closing:cardClosing,due:cardDue});localStorage.setItem("finance-notify-closing",String(cardClosing));localStorage.setItem("finance-notify-due",String(cardDue));notify("Avisos da fatura configurados.");}catch{notify("Confira os dias da fatura.");}}}>Salvar avisos da fatura</button><small className="backup-note">O fechamento usado no cálculo da fatura permanece no dia 6. Lembrete local, mesmo sem internet. O Android pode atrasar a entrega para economizar bateria.</small></section></>:<small className="backup-note">Permita notificações no navegador. O atalho PWA precisa ser aberto pelo menos uma vez.</small>}</div>}{settingsTab==="Aparência" && <div className="premium-appearance"><div className="premium-segments">{[["auto","Automático"],["light","Claro"],["dark","Escuro"]].map(([v,n])=><button type="button" key={v} aria-pressed={mode===v} onClick={()=>setMode(v as "auto"|"light"|"dark")}>{n}</button>)}</div><div className="premium-gradient-preview" style={{background:`linear-gradient(${gradientAngle}deg,${chosenColor},${endColor})`}}><span className="palette-logo palette-logo-preview"><img src="/icons/premium-mobile.jpg" alt="Logo original"/></span><strong>Prévia do tema</strong></div><div className="premium-segments"><button type="button" aria-pressed={!customGradient} onClick={()=>setCustomGradient(false)}>Temas</button><button type="button" aria-pressed={customGradient} onClick={()=>setCustomGradient(true)}>Personalizar</button></div>{!customGradient ? <div className="emerald-presets">{gradientPresets.map(([name,a,b])=><button type="button" key={name} aria-pressed={chosenColor===a&&endColor===b} onClick={()=>setPalette({...smartPalette(a),end:b,angle:135})}><i style={{background:`linear-gradient(135deg,${a},${b})`}}/>{name}</button>)}</div>:<><div className="premium-color-pair">{[["Inicial",chosenColor],["Final",endColor]].map(([label,color],i)=><label key={label} className="premium-color-control"><span>Cor {label}</span><input type="color" value={color} onChange={e=>{const v=e.target.value;setPalette(i===0?{...smartPalette(v),end:endColor,angle:gradientAngle}:{...palette,end:v,angle:gradientAngle})}}/></label>)}</div><div className="premium-segments">{[[90,"Horizontal"],[135,"Diagonal"],[180,"Vertical"]].map(([v,n])=><button type="button" key={v} aria-pressed={gradientAngle===v} onClick={()=>setPalette({...palette,angle:Number(v)})}>{n}</button>)}</div></>}<button type="button" className="palette-reset" onClick={()=>setPalette({...smartPalette("#06543d"),end:"#15966c",angle:135})}>Restaurar Esmeralda</button><label className="premium-mascot-option"><span>Exibir Mascote</span><input type="checkbox" checked={showMascot} onChange={e=>setShowMascot(e.target.checked)} /></label></div>}{settingsTab==="Segurança" && <PasskeySettings/>}{settingsTab==="Atualização" && Capacitor.isNativePlatform() && <AppUpdateSettings/>}{settingsTab==="Backup" && <><button type="button" className="palette-reset month-management-button" onClick={() => { setShowSettings(false); requestNewMonth(); }}>Começar novo mês</button><button type="button" className="palette-reset backup-export-button" onClick={downloadJsonBackup}><Download size={15} /> Baixar backup JSON</button><small className="backup-note">Um backup local também é salvo automaticamente ao fechar ou colocar o app em segundo plano.</small></>}<button type="button" className="settings-done" onClick={closeSettings}>Concluir</button></div></div>}
       {showNewMonthConfirm && <div className="month-modal-backdrop" role="presentation"><div className="month-modal" role="dialog" aria-modal="true" aria-labelledby="new-month-title"><span className="modal-kicker">ARQUIVAR MÊS</span><h2 id="new-month-title">Começar um novo mês?</h2><p>Os lançamentos de <strong>{currentMonth}</strong> serão salvos no histórico e a tela ficará pronta para {nextMonth(currentMonth)}.</p><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => setShowNewMonthConfirm(false)}>Cancelar</button><button type="button" className="modal-confirm" onClick={() => { setShowNewMonthConfirm(false); startNewMonth(); }}>Começar novo mês</button></div></div></div>}
-      {syncConflict && <div className="month-modal-backdrop" role="presentation"><div className="month-modal" role="alertdialog" aria-modal="true" aria-labelledby="sync-conflict-title"><span className="modal-kicker">SINCRONIZAÇÃO</span><h2 id="sync-conflict-title">Há duas versões diferentes</h2><p>A cópia local (rascunho ou backup automático) foi preservada. Escolha qual versão manter. Restaurar a cópia local substituirá os dados online; os backups anteriores continuam no aparelho.</p><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => resolveSyncConflict("remote")} disabled={!syncConflict.remotePayload}>{syncConflict.remotePayload ? "Manter versão online" : "Versão online indisponível"}</button><button type="button" className="modal-confirm" onClick={() => resolveSyncConflict("local")}>Restaurar deste aparelho</button></div></div></div>}
+      {syncConflict && <div className="month-modal-backdrop" role="presentation"><div className="month-modal" role="alertdialog" aria-modal="true" aria-labelledby="sync-conflict-title"><span className="modal-kicker">SINCRONIZAÇÃO</span><h2 id="sync-conflict-title">Há duas versões diferentes</h2>{syncConflict.remotePayload&&<p>{comparison(syncConflict.localPayload as unknown as Book,syncConflict.remotePayload as unknown as Book)}</p>}<p>A cópia local (rascunho ou backup automático) foi preservada. Escolha qual versão manter. Restaurar a cópia local substituirá os dados online; os backups anteriores continuam no aparelho.</p><div className="month-modal-actions"><button type="button" className="modal-cancel" onClick={() => resolveSyncConflict("remote")} disabled={!syncConflict.remotePayload}>{syncConflict.remotePayload ? "Manter versão online" : "Versão online indisponível"}</button><button type="button" className="modal-confirm" onClick={() => resolveSyncConflict("local")}>Restaurar deste aparelho</button></div></div></div>}
     </div>
   );
 }
@@ -2028,7 +2126,7 @@ function Register({ panelMonth, month, form, setForm, onSubmit, people, origins,
         {separateInvoice && <Field label="MÊS DA FATURA"><Select value={destination} placeholder="Selecionar mês" label="Mês da fatura" options={invoiceMonthOptions(now,month,destination)} onChange={value=>setForm(f=>({...f,invoiceMonth:value}))}/></Field>}
         {!separateInvoice && hasWeslyFatura && <Field label="DATA DA COMPRA"><input className="sheet-input" type="date" required value={form.purchaseDate} onChange={(event) => setForm((current) => ({ ...current, purchaseDate: event.target.value }))} /></Field>}
         {!separateInvoice && hasWeslyFatura && <p className="card-cycle-note">{dateValid ? <>Esta compra entra na fatura de <strong>{month}</strong> (sem transferência automática).</> : "Informe uma data de compra válida."}</p>}
-        <label className="field-label">{separateInvoice && schedule(form).mode==="parts" ? "VALOR DA PARCELA" : "VALOR"}<input className="sheet-input" inputMode="decimal" placeholder="R$ 0,00" value={form.value} onChange={(event) => setForm((current) => ({ ...current, value: event.target.value }))} /></label>
+        <label className="field-label fh-value">{separateInvoice && schedule(form).mode==="parts" ? "VALOR DA PARCELA" : "VALOR"}<input className="sheet-input" inputMode="decimal" placeholder="R$ 0,00" value={form.value} onChange={(event) => setForm((current) => ({ ...current, value: event.target.value }))} /></label>
         <button className="register-button" type="submit">Registrar</button>
       </form>
     </section>
@@ -2096,7 +2194,7 @@ function HistoryView({ invoiceModeEnabled,entries, allEntries, invoiceMonth, gen
   const rows = (items: HistoryRowEntry[], rowMonth: string, readOnly = false, onPersonClick?: (name: string) => void) => items.map((entry, index) => {
     const sourceMonth = entry.sourceMonth || rowMonth;
     const personCell = onPersonClick ? <button type="button" className="invoice-person-filter-button" aria-pressed={normalizedLabel(invoicePersonFilter) === normalizedLabel(entry.person)} aria-label={`Filtrar fatura por ${entry.person}`} onClick={() => onPersonClick(entry.person)}>{entry.person}</button> : entry.person;
-    return <div className="table-row history-row" key={`${rowMonth}-${entry.id}-${index}`}><span>{personCell}</span><span>{entry.origin}</span><span className="history-expense-cell">{entry.expense}{purchaseLabel(entry) && <small style={{ overflowWrap: "anywhere" }}>{purchaseLabel(entry)}</small>}{invoiceModeEnabled && isCardOrigin(entry.origin)&&isInvoiceExpense(entry.expense) ? <small>Fatura: {sourceMonth}</small> : entry.purchaseDate ? <small>Compra em {formatPurchaseDate(entry.purchaseDate)}</small> : isWeslyFaturaEntry(entry.person,entry.origin,entry.expense) ? <small>Sem data · mês registrado: {sourceMonth}</small> : null}</span><strong>{brl.format(entry.value)}</strong><div className="row-actions">{!readOnly && <><button type="button" onClick={() => startEdit(sourceMonth, entry)} aria-label="Editar lançamento"><Pencil size={14} /></button><button type="button" onClick={() => onDelete(sourceMonth, entry.id)} aria-label="Apagar lançamento"><Trash2 size={14} /></button></>}</div></div>;
+    return <div className="table-row history-row" key={`${rowMonth}-${entry.id}-${index}`}><span>{personCell}</span><span>{entry.origin}</span><span className="history-expense-cell">{isCardRow(entry)&&entry.purchaseName?<><span className="fh-title">{schedule(entry).base}</span><small className="fh-detail">{[entry.purchaseType,schedule(entry).mode==="parts"?"Parcela "+schedule(entry).part+"/"+schedule(entry).count:schedule(entry).mode==="monthly"?"Assinatura mensal":"Compra única"].filter(Boolean).join(" · ")}</small></>:entry.expense}{invoiceModeEnabled && isCardOrigin(entry.origin)&&isInvoiceExpense(entry.expense) ? <small>Fatura: {sourceMonth}</small> : entry.purchaseDate ? <small>Compra em {formatPurchaseDate(entry.purchaseDate)}</small> : isWeslyFaturaEntry(entry.person,entry.origin,entry.expense) ? <small>Sem data · mês registrado: {sourceMonth}</small> : null}</span><strong>{brl.format(entry.value)}</strong><div className="row-actions">{!readOnly && <><button type="button" onClick={() => startEdit(sourceMonth, entry)} aria-label="Editar lançamento"><Pencil size={14} /></button><button type="button" onClick={() => onDelete(sourceMonth, entry.id)} aria-label="Apagar lançamento"><Trash2 size={14} /></button></>}</div></div>;
   });
   const isWeslySelected = normalizedLabel(person) === "WESLY";
   const query = search.trim().toLocaleLowerCase("pt-BR");
