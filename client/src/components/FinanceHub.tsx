@@ -96,8 +96,9 @@ export default function FinanceHub({book,month,person,salary,uid,copies,sync,bal
  {notice&&<p role="status">{notice}</p>}
  {tab<2&&<label>Perfil<select value={filter} onChange={e=>select(e.target.value)}><option value="">Todos os perfis</option>{people.map(p=><option key={p}>{p}</option>)}</select></label>}
  {tab===0&&<>
- <h2>Parcelas e assinaturas</h2><p>Restante após esta fatura</p>
+ <h2>Parcelas e assinaturas</h2><p>Total de parcelas futuras</p>
  <strong className="fh-number">{money(plans.reduce((s,r)=>s+remainingParts(r,month)*cents(r.value),0))}</strong>
+ <p>Soma das parcelas que vencem depois da fatura de {month}. Não inclui a fatura atual nem as assinaturas mensais.</p>
  {!plans.length&&<p>Nenhuma compra recorrente neste mês.</p>}
  {plans.map(r=>{const a=schedule(r),remaining=remainingParts(r,month);return <article key={r.id}>
  <div><b>{a.base}</b><strong>{money(cents(r.value))}</strong></div>
