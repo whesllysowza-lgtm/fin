@@ -7,9 +7,9 @@ android {
         applicationId "com.whesllysowza.financaspremium"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // Integridade de perfis, recorrências, pagamentos e recuperação de dados.
-        versionCode 102
-        versionName "1.91"
+        // Central da fatura com a paleta do aplicativo.
+        versionCode 103
+        versionName "1.92"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

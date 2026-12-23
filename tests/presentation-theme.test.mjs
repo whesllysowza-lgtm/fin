@@ -123,6 +123,11 @@ test("rendered login and dashboard accents match persisted palette in both modes
        const title=getComputedStyle(document.querySelector("#kicker"));
        const logo=getComputedStyle(document.querySelector("#login-logo"));
        check(sync.borderTopColor===expected,"Sync border mismatch: "+sync.borderTopColor+" vs "+expected);
+       for(const item of document.querySelectorAll(".fh button,.fh p")){
+         check(getComputedStyle(item).backgroundImage===register.backgroundImage,"Invoice hub accent drifted: "+item.textContent);
+       }
+       const bar=getComputedStyle(document.querySelector(".fh progress"));
+       check(bar.appearance==="none"&&bar.color===expected,"Invoice progress does not use the active palette");
        check(title.color===expected,"Login label mismatch");
        check(login.backgroundImage===register.backgroundImage&&login.backgroundImage.includes("linear-gradient"),"Login and dashboard buttons use different gradient");
        for(const id of ["login-logo","dashboard-logo","preview-logo"]){
@@ -137,8 +142,8 @@ test("rendered login and dashboard accents match persisted palette in both modes
  }catch(error){document.body.dataset.qa="failed";document.body.append(document.createTextNode(String(error)));}})();
  `;
  const {outputFiles}=await esbuild.build({stdin:{contents:fixture,loader:"ts",resolveDir:process.cwd()},bundle:true,write:false,platform:"browser",format:"iife"});
- const css=read("client/src/index.css").replace(/^@import[^;]*;\s*/gm,"")+"\n"+read("client/src/aurora.css")+"\n*{transition:none!important;animation:none!important}";
- const markup='<main class="auth-screen violet-auth palette-auth"><section class="auth-card"><span class="auth-logo palette-logo" id="login-logo"><img alt="" src="data:image/jpeg;base64,'+artwork+'"></span><span class="modal-kicker" id="kicker">FINANÇAS PREMIUM</span><form class="auth-form"><button id="login" type="submit">Entrar</button></form></section></main><div class="sheet-app aurora-app"><span class="sheet-logo palette-logo" id="dashboard-logo"><img alt="" src="data:image/jpeg;base64,'+artwork+'"></span><span class="palette-logo-preview" id="preview-logo"><img alt="" src="data:image/jpeg;base64,'+artwork+'"></span><button id="sync" style="border:1px solid var(--theme-primary)">Sincronizar</button><button id="register" class="register-button">Registrar</button><div id="negative" class="aurora-hero aurora-negative">Saldo negativo</div></div>';
+ const css=read("client/src/index.css").replace(/^@import[^;]*;\s*/gm,"")+"\n"+read("client/src/components/financeHub.css")+"\n"+read("client/src/aurora.css")+"\n*{transition:none!important;animation:none!important}";
+ const markup='<main class="auth-screen violet-auth palette-auth"><section class="auth-card"><span class="auth-logo palette-logo" id="login-logo"><img alt="" src="data:image/jpeg;base64,'+artwork+'"></span><span class="modal-kicker" id="kicker">FINANÇAS PREMIUM</span><form class="auth-form"><button id="login" type="submit">Entrar</button></form></section></main><div class="sheet-app aurora-app"><span class="sheet-logo palette-logo" id="dashboard-logo"><img alt="" src="data:image/jpeg;base64,'+artwork+'"></span><span class="palette-logo-preview" id="preview-logo"><img alt="" src="data:image/jpeg;base64,'+artwork+'"></span><button id="sync" style="border:1px solid var(--theme-primary)">Sincronizar</button><button id="register" class="register-button">Registrar</button><section class="fh"><nav><button aria-pressed="true">Parcelas</button></nav><button class="fh-primary">Salvar</button><p role="status">Conferido</p><progress max="3" value="1"></progress></section><div id="negative" class="aurora-hero aurora-negative">Saldo negativo</div></div>';
  const dir=mkdtempSync(join(tmpdir(),"finance-palette-qa-"));
  try{
    const file=join(dir,"index.html");

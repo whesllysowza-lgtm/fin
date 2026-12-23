@@ -1,16 +1,24 @@
-.fh{width:min(100%,720px);margin:0 auto;padding:12px 14px 108px;line-height:1.45;--ink:var(--theme-primary,#8753cf);--tint:color-mix(in srgb,var(--ink) 12%,transparent);--line:color-mix(in srgb,currentColor 15%,transparent);overflow-wrap:anywhere}
+.fh{width:min(100%,720px);margin:0 auto;padding:12px 14px 108px;line-height:1.45;--ink:var(--theme-primary,#08756f);--tint:color-mix(in srgb,var(--ink) 12%,transparent);--line:color-mix(in srgb,currentColor 15%,transparent);overflow-wrap:anywhere}
 .fh h1{font-size:1.65rem;font-weight:750;letter-spacing:-.04em;margin:16px 0}.fh h2{font-size:1.2rem;font-weight:700;margin:20px 0 8px}
-.fh p{margin:7px 0 12px;font-size:.9rem;opacity:.88}.fh p[role=status]{position:sticky;top:80px;background:#442279;color:white;padding:12px;border-radius:14px;z-index:3;opacity:1}
+.fh p{margin:7px 0 12px;font-size:.9rem;opacity:.88}.fh p[role=status]{position:sticky;top:80px;background:var(--premium-readable,#08756f);color:white;padding:12px;border-radius:14px;z-index:3;opacity:1}
 .fh header,.fh>div,.fh article>div{display:flex;gap:9px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin:8px 0}
 .fh nav,.fh .fh-picks{display:flex;flex-wrap:wrap;gap:7px;justify-content:flex-start}
 .fh button,.fh select,.fh input{font:inherit;font-size:.89rem;min-height:44px;padding:10px 12px;background:var(--tint);color:inherit;border:1px solid var(--line);border-radius:13px;max-width:100%;min-width:0}
 .fh button{font-weight:650;cursor:pointer}.fh button:disabled{opacity:.48}
-.fh button[aria-pressed=true],.fh .fh-primary{background:linear-gradient(118deg,#492088,#7843c2);color:white}
+.fh button[aria-pressed=true],.fh .fh-primary{background:var(--premium-readable,#08756f);color:white;border-color:var(--palette-button-end,#08756f)}
 .fh .fh-primary{width:100%;margin:16px auto}.fh article{padding:14px;border:1px solid var(--line);border-radius:18px;margin:12px 0}
 .fh strong{font-variant-numeric:tabular-nums;white-space:nowrap}.fh .fh-number{font-size:1.85rem;letter-spacing:-.04em}
-.fh progress{width:100%;height:9px;accent-color:var(--ink)}
+/* Paint the native bar explicitly on Android Chrome/WebView. */
+.fh progress{
+  -webkit-appearance:none;appearance:none;display:block;width:100%;height:9px;
+  border:0;border-radius:10px;overflow:hidden;background:var(--aurora-border,#324750);
+  color:var(--ink);accent-color:var(--ink);
+}
+.fh progress::-webkit-progress-bar{background:var(--aurora-border,#324750);border-radius:10px}
+.fh progress::-webkit-progress-value{background:var(--ink);border-radius:10px}
+.fh progress::-moz-progress-bar{background:var(--ink);border-radius:10px}
 .fh label{display:grid;gap:6px;font-size:.86rem;font-weight:650;margin:10px 0;min-width:0}
-.fh input,.fh select{width:100%;font-size:16px}.fh select option{color:#20182c;background:white}
+.fh input,.fh select{width:100%;font-size:16px}.fh select option{color:var(--aurora-ink,#132c34);background:var(--aurora-surface,#fff)}
 .fh .fh-pair{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 .fh>button:last-child{margin-top:22px}
 .history-expense-cell .fh-title{display:block;white-space:normal;overflow-wrap:anywhere;font-size:1rem;font-weight:680;line-height:1.3;text-transform:none}
