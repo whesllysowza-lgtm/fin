@@ -463,3 +463,82 @@ test("Purchase names and installment numbers survive both share formats",()=>{
  const next=invoiceProjection(rows,{},month,"Fevereiro 2027").rows;
  assert.equal(invoicePosterData("A","Fevereiro 2027",next).items[0].detail,"Parcela 6/10");
 });
+
+import {categoryGuard,renameControl,profileInUse,key as personKey,empty as emptyControl} from "../client/src/lib/financeCenter.ts";
+import {remainingParts,seriesKey as cycleKey} from "../client/src/lib/invoiceCycles.ts";
+import {recoverBackup,csvName} from "../client/src/lib/financeSafety.ts";
+
+test("Rename carries every individual payment and trash entry without merging profiles",()=>{
+ const a="Janeiro 2027",b="Fevereiro 2027";
+ const ctrl=emptyControl();
+ ctrl.payments={[personKey(a,"Vanessa")]:3000,[personKey(b,"Vanessa")]:1295,[personKey(a,"Pai")]:750};
+ ctrl.trash=[{month:a,row:buy(9,30,"Vanessa"),time:"2027-01-01"}];
+ const renamed=renameControl(ctrl,"Vanessa","Vane");
+ assert.deepEqual(renamed.payments,{[personKey(a,"Vane")]:3000,[personKey(b,"Vane")]:1295,[personKey(a,"Pai")]:750});
+ assert.equal(renamed.trash[0].row.person,"Vane");assert.equal(ctrl.trash[0].row.person,"Vanessa");
+ assert.throws(()=>renameControl(ctrl,"Vanessa","Pai"));
+ assert.ok(profileInUse(blank(),ctrl,"Vanessa"));
+ assert.ok(profileInUse({...blank(),archivedData:{[a]:[buy(8,7,"Pai")]}},undefined,"Pai"));
+});
+test("Reject duplicate names, removal of salary owner and changes to accounting labels",()=>{
+ assert.ok(categoryGuard("people",["Wesly","Vanessa"],1," wésly "));
+ assert.ok(categoryGuard("people",["Titular","Vanessa"],0));
+ assert.ok(categoryGuard("origins",["Cartão"],0,"Crédito"));
+ assert.ok(categoryGuard("expenses",["Fatura"],0,"Casa"));
+ assert.equal(categoryGuard("people",["Wesly","Vanessa"],1,"Vane"),"");
+ assert.equal(categoryGuard("expenses",["Casa"],0,"Água"),"");
+});
+test("An incomplete backup never copies financial rows or salaries between months",()=>{
+ const jan="Janeiro 2027",feb="Fevereiro 2027",rows=[buy(1,45)];
+ const old={currentMonth:jan,entries:rows,summaries:{[jan]:{salary:2000}},reminderDay:2,control:{payments:{old:20}}};
+ const fresh={currentMonth:feb,entries:[],archivedData:{[jan]:rows}};
+ const copy=recoverBackup(old,fresh);
+ assert.deepEqual(copy,{...fresh,reminderDay:2});
+ assert.deepEqual(recoverBackup(old,{entries:[],archivedData:{[jan]:[]}}).archivedData,{[jan]:[]});
+ assert.equal(recoverBackup(old,{currentMonth:feb}).entries,undefined);
+});
+test("Canceled, refunded and signed entries agree across panel, hub, text and poster",()=>{
+ const month="Janeiro 2027",entries=[buy(1,45),{...buy(2,20),status:"CANCELADO"},{...buy(3,10),kind:"ESTORNO"}];
+ const book={currentMonth:month,entries,archivedData:{}};
+ const before=JSON.stringify(book);
+ const policy=financePolicy({...book,person:"Wesly",accountId:"t",salaryPerson:"Wesly",summaries:{},paidExpenses:{}},month);
+ assert.equal(policy.personalInvoice,35);assert.equal(policy.familyInvoice,35);
+ assert.equal(sum(bill(book,month)),3500);
+ const msg=individualInvoiceMessage(entries,{},month,month,"Wesly");
+ assert.equal(msg.total,35);assert.equal(msg.rows.length,2);assert.match(msg.message,/Estorno/);
+ assert.match(invoicePosterData("Wesly",month,msg.rows).total,/35,00/);
+ assert.equal(financialPeriod([...entries,buy(4,-5)],{},month,month,"Wesly").card,30);
+ assert.equal(JSON.stringify(book),before);
+});
+test("Only installments before the stop month remain due",()=>{
+ const row={...buy(1,45),purchaseName:"Loja - Parcela 1/10",stopBefore:"Março 2027"};
+ const book={entries:[row],archivedData:{},currentMonth:"Janeiro 2027"};
+ assert.equal(remainingParts(row,book.currentMonth),1);
+ const feb=bill(book,"Fevereiro 2027");assert.equal(feb.length,1);
+ assert.equal(remainingParts(feb[0],"Fevereiro 2027"),0);
+ assert.equal(bill(book,"Março 2027").length,0);
+ assert.equal(remainingParts({...row,stopBefore:undefined},book.currentMonth),9);
+});
+test("One-off charge does not hide a subscription with the same name",()=>{
+ const jan="Janeiro 2027",feb="Fevereiro 2027";
+ const monthly={...buy(1,45),purchaseName:"Clube",repeatMode:"monthly" as const};
+ const single={...monthly,id:2,value:20,repeatMode:"once" as const};
+ assert.notEqual(cycleKey(monthly,feb),cycleKey(single,feb));
+ const book={entries:[monthly],archivedData:{[feb]:[single]},currentMonth:jan};
+ assert.equal(sum(bill(book,feb)),6500);assert.equal(sum(bill(book,"Março 2027")),4500);
+ for(const change of [{status:"cancelado"},{kind:"estorno"}]){
+   assert.equal(bill({...book,entries:[{...monthly,...change}],archivedData:{}},feb).length,0);
+ }
+});
+test("Import keeps Total Express, skips totals, and export protects literal names",()=>{
+ const data=readLines(["Descrição;Valor","Total Express;33,00","Total da fatura;33,00","Total;33,00"],false);
+ assert.deepEqual(data.out,[{title:"Total Express",cost:3300}]);
+ for(const v of ["+Loja","=Loja","@Loja","-Loja"])assert.equal(csvName(v),"'"+v);
+ assert.equal(csvName("Loja"),"Loja");
+});
+test("Expense input and central amounts use the same decimal and thousands separators",()=>{
+ for(const [s,c] of [["1.000",100000],["R$ 1.000,50",100050],["45.10",4510],["45,10",4510]] as const){
+  assert.equal(amount(s),c);assert.equal(Math.round(parseMoney(s)*100),c);
+ }
+ for(const s of ["0.001","1,234","1.1234"]){assert.ok(Number.isNaN(amount(s)));assert.ok(Number.isNaN(parseMoney(s)))}
+});

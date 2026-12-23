@@ -1,4 +1,4 @@
-import {months as periodNames, isValidMonth, recordedEntriesForMonth, recordedMonthGroups,
+import {canceled,credit,months as periodNames, isValidMonth, recordedEntriesForMonth, recordedMonthGroups,
   isRecordedCard as isCardOrigin, isRecordedInvoice as isInvoiceExpense} from "./financeSafety.ts";
 import {openInvoiceMonth, registrationMonth} from "./invoiceRegistration.ts";
 
@@ -38,8 +38,16 @@ function monthIndex(label:string) {
 }
 export function seriesKey(row:Entry, month:string) {
   const {base,mode,part,count}=schedule(row);
+  if(mode==="once")return JSON.stringify(["once",normalizedLabel(row.person),normalizedLabel(base),month]);
   return JSON.stringify([normalizedLabel(row.person),normalizedLabel(base).replace(/^NETFLIX ENTRETENIMENTO$/, "NETFLIX"),
     mode==="parts" ? [monthIndex(month)-part,count] : "monthly"]);
+}
+export function remainingParts(row:PurchaseInfo,month:string){
+  const {mode,count,part}=schedule(row);
+  if(mode!=="parts")return 0;
+  const left=count-part;
+  const stop=row.stopBefore;
+  return Math.max(0,stop&&isValidMonth(stop)?Math.min(left,monthIndex(stop)-monthIndex(month)-1):left);
 }
 // Materialize only the requested view. Never sync generated rows as new purchases.
 export function invoiceProjection(active:Entry[],archive:Record<string,Entry[]>,current:string,target:string) {
@@ -47,7 +55,7 @@ export function invoiceProjection(active:Entry[],archive:Record<string,Entry[]>,
   const sources=new Map<number,{month:string;row:Entry}>();
   const rows=[...originals];
   const card=(r:Entry)=>isCardOrigin(r.origin)&&isInvoiceExpense(r.expense);
-  const seen=new Set(originals.filter(card).map(r=>seriesKey(r,target)));
+  const seen=new Set(originals.filter(r=>card(r)&&!credit(r)).map(r=>seriesKey(r,target)));
   const ids=new Set(originals.map(r=>r.id));
   const groups=recordedMonthGroups(active,archive,current)
     .filter(g=>isValidMonth(g.month)&&monthIndex(g.month)<monthIndex(target))
@@ -56,11 +64,12 @@ export function invoiceProjection(active:Entry[],archive:Record<string,Entry[]>,
     const delta=monthIndex(target)-monthIndex(group.month);
     const occupied=new Set(seen);
     for(const row of group.entries) {
-      if(!card(row)||scheduleError(row)) continue;
+      if(!card(row)||credit(row)||scheduleError(row)) continue;
       const {mode,base,part,count}=schedule(row);
       const key=seriesKey(row,group.month);
       if(occupied.has(key) || mode==="once") continue;
       seen.add(key);
+      if(canceled(row))continue;
       if(row.stopBefore && monthIndex(target)>=monthIndex(row.stopBefore)) continue;
       if(mode==="parts" && part+delta>count) continue;
       let id=-Math.abs(row.id || 1);

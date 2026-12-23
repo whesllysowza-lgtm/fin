@@ -1,6 +1,6 @@
 import {useState} from "react";
 import {type Book,type Control,type Row,type Candidate,all,amount,bill,card,cents,empty,further,key,money,norm,problems,readInvoice,split,suggest,sum} from "../lib/financeCenter";
-import {schedule,scheduleError,seriesKey} from "../lib/invoiceCycles";
+import {schedule,scheduleError,seriesKey,remainingParts} from "../lib/invoiceCycles";
 import {invoiceProjection} from "../lib/invoiceCycles";
 import {isValidMonth,months} from "../lib/financeSafety";
 import "./financeHub.css";
@@ -19,11 +19,11 @@ const br=(v:number)=>(v/100).toFixed(2).replace(".",",");
 export default function FinanceHub({book,month,person,salary,uid,copies,sync,balance,commit,back,alerts,toggle}:Props){
  const [tab,go]=useState(0),[notice,say]=useState(""),[price,setPrice]=useState(""),[count,setCount]=useState("1"),[name,setName]=useState(""),[chosen,setChosen]=useState<string[]>([]),[income,setIncome]=useState(salary?br(cents(salary)):""),[draft,setDraft]=useState<Record<string,string>>({}),[items,setItems]=useState<Candidate[]>([]),[report,setReport]=useState(""),[busy,setBusy]=useState(false),[filter,select]=useState(""),[kind,setKind]=useState("Única"),[part,setPart]=useState("1");
  const ctrl=book.control||empty(),rows=bill(book,month),people=book.people,scope=rows.filter(r=>!filter||r.person===filter);
- const plans=scope.filter(r=>schedule(r).mode!=="once"),cost=amount(price),n=Number(count);
+ const plans=scope.filter(r=>r.value>0&&schedule(r).mode!=="once"),cost=amount(price),n=Number(count);
  const clone=():Ledger=>({...book,archivedMonths:[...book.archivedMonths],archivedData:{...book.archivedData},control:{...ctrl,payments:{...ctrl.payments},trash:[...ctrl.trash]}});
  const send=(b:Ledger,label:string,restore=false)=>{if(!commit(b,label,restore)){say("Não foi possível salvar. Confira o aviso de sincronização.");return false}say(label+" • salvo no aparelho. Confira a sincronização.");return true};
  const pay=(p:string,v:number)=>{
-  const total=sum(rows.filter(r=>r.person===p));
+  const total=Math.max(0,sum(rows.filter(r=>r.person===p)));
   if(!Number.isSafeInteger(v)||v<0||v>total){say("Informe um valor entre zero e o total da pessoa.");return}
   const b=clone(); b.control!.payments[key(month,p)]=v;
   if(send(b,"Pagamento de "+p+" em "+month+" • "+money(v)))setDraft({...draft,[p]:br(v)});
@@ -52,7 +52,7 @@ export default function FinanceHub({book,month,person,salary,uid,copies,sync,bal
   if(send(b,(manual?"Divisão":"Importação")+" • "+month+" • "+added+" lançamentos")){setItems([]);setReport("");setName("");setPrice("");setChosen([])}
  };
  const advance=(r:Row)=>{
-   const plan=schedule(r),left=plan.count-plan.part;
+   const plan=schedule(r),left=remainingParts(r,month);
    const src=invoiceProjection(book.entries,book.archivedData,book.currentMonth,month).sources.get(r.id)||{month,row:r};
    const raw=all(book),b=clone();
    if(left<1||left>120)return say("Confira o número de parcelas (até 120 para antecipar).");
@@ -62,7 +62,7 @@ export default function FinanceHub({book,month,person,salary,uid,copies,sync,bal
    }
    if(!window.confirm("Somar "+money(left*cents(r.value))+" à fatura de "+month+" para "+r.person+" e encerrar as parcelas futuras? Isso só muda o controle no app."))return;
    put(b,src.month,raw[src.month].map(x=>x.id===src.row.id?{...x,stopBefore:further(month,1)}:x));
-   const extra:Row={person:r.person,origin:r.origin,expense:r.expense,invoiceOwnerUserId:r.invoiceOwnerUserId,id:rowId(),value:left*cents(r.value)/100,purchaseName:plan.base+" • antecipação "+(plan.part+1)+" a "+plan.count,repeatMode:"once"};
+   const extra:Row={person:r.person,origin:r.origin,expense:r.expense,invoiceOwnerUserId:r.invoiceOwnerUserId,id:rowId(),value:left*cents(r.value)/100,purchaseName:plan.base+" • antecipação "+(plan.part+1)+" a "+(plan.part+left),repeatMode:"once"};
    put(b,month,[...(all(b)[month]||[]),extra]);
    send(b,"Antecipação • "+plan.base+" • "+month);
  };
@@ -85,7 +85,7 @@ export default function FinanceHub({book,month,person,salary,uid,copies,sync,bal
  const picked=items.filter(i=>i.checked&&!i.duplicate);
  const audit=problems(book);
  const repeats=rows.filter((r,i)=>rows.slice(0,i).some(x=>x.person===r.person&&x.value===r.value&&x.purchaseName===r.purchaseName));
- const settlements=people.map(p=>({p,total:sum(rows.filter(r=>r.person===p)),paid:ctrl.payments[key(month,p)]||0})).filter(x=>x.total||x.paid);
+ const settlements=Array.from(new Set([...people,...rows.map(r=>r.person)])).map(p=>({p,total:sum(rows.filter(r=>r.person===p)),paid:ctrl.payments[key(month,p)]||0})).filter(x=>x.total||x.paid);
  const pending=settlements.reduce((s,x)=>s+Math.max(0,x.total-x.paid),0);
  const amountField=<label>Valor por mês (R$)<input inputMode="decimal" placeholder="0,00" value={price} onChange={e=>setPrice(e.target.value)}/></label>;
  const countField=<label>Parcelas<input inputMode="numeric" maxLength={3} value={count} onChange={e=>setCount(e.target.value.replace(/\D/g,""))}/></label>;
@@ -97,9 +97,9 @@ export default function FinanceHub({book,month,person,salary,uid,copies,sync,bal
  {tab<2&&<label>Perfil<select value={filter} onChange={e=>select(e.target.value)}><option value="">Todos os perfis</option>{people.map(p=><option key={p}>{p}</option>)}</select></label>}
  {tab===0&&<>
  <h2>Parcelas e assinaturas</h2><p>Restante após esta fatura</p>
- <strong className="fh-number">{money(plans.reduce((s,r)=>{const a=schedule(r);return s+(a.mode==="parts"&& !r.stopBefore?(a.count-a.part)*cents(r.value):0)},0))}</strong>
+ <strong className="fh-number">{money(plans.reduce((s,r)=>s+remainingParts(r,month)*cents(r.value),0))}</strong>
  {!plans.length&&<p>Nenhuma compra recorrente neste mês.</p>}
- {plans.map(r=>{const a=schedule(r),remaining=r.stopBefore?0:a.count-a.part;return <article key={r.id}>
+ {plans.map(r=>{const a=schedule(r),remaining=remainingParts(r,month);return <article key={r.id}>
  <div><b>{a.base}</b><strong>{money(cents(r.value))}</strong></div>
  <p>{r.person} · {a.mode==="monthly"?"Assinatura mensal":a.part+" de "+a.count}</p>
  {a.mode==="parts"&&<><progress value={a.part} max={a.count}/><p>{remaining>0?remaining+(remaining===1?" restante · ":" restantes · ")+money(remaining*cents(r.value))+" · até "+further(month,remaining):"Última parcela"}</p>
@@ -117,9 +117,9 @@ export default function FinanceHub({book,month,person,salary,uid,copies,sync,bal
  <h2>Pagamentos individuais</h2><p>Em aberto · todos os perfis</p><strong className="fh-number">{money(pending)}</strong>
  <p>Registre o total já pago. Este controle não altera as compras, o salário ou o saldo.</p>
  {settlements.map(({p,total,paid})=><article key={p}><div><b>{p}</b><strong>{money(total)}</strong></div>
- <p>{paid>total?"Revise o pagamento":paid===total?"Pago":paid?"Parcial":"Pendente"} · Pago {money(paid)} · Falta {money(Math.max(0,total-paid))}</p>
+ <p>{total<0?"Crédito":paid>total?"Revise o pagamento":paid===total?"Pago":paid?"Parcial":"Pendente"} · Pago {money(paid)} · Falta {money(Math.max(0,total-paid))}</p>
  <label>Total já pago (R$)<input inputMode="decimal" value={draft[p]??br(paid)} onChange={e=>setDraft({...draft,[p]:e.target.value})}/></label>
- <div><button onClick={()=>pay(p,amount(draft[p]??br(paid)))}>Salvar valor</button><button onClick={()=>pay(p,total)}>Marcar pago</button></div></article>)}</>}
+ <div><button onClick={()=>pay(p,amount(draft[p]??br(paid)))}>Salvar valor</button><button disabled={total<0} onClick={()=>pay(p,total)}>Marcar pago</button></div></article>)}</>}
  {tab===3&&<>
  <h2>Dividir compra</h2>
  <label>Nome da compra<input value={name} maxLength={60} onChange={e=>setName(e.target.value)}/></label>

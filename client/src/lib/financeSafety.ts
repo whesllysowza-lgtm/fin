@@ -40,8 +40,9 @@ export function isValidMonth(label: string): boolean {
 }
 export function parseMoney(input:string):number {
  const raw=input.trim().replace(/^R\$\s*/i,"").replace(/\s/g,"");
- if(!/^[+-]?(?:\d+(?:[.,]\d{1,2})?|\d{1,3}(?:\.\d{3})+,\d{1,2})$/.test(raw))return NaN;
- const normal=raw.includes(",")?raw.replace(/\./g,"").replace(",","."):raw;
+ if(/^[+-]?0\.\d{3}$/.test(raw))return NaN;
+ if(!/^[+-]?(?:\d+(?:[.,]\d{1,2})?|\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?)$/.test(raw))return NaN;
+ const normal=raw.includes(",")||/\.\d{3}$/.test(raw)?raw.replace(/\./g,"").replace(",","."):raw;
  const n=Number(normal);return Number.isSafeInteger(Math.round(n*100))?Math.round(n*100)/100:NaN;
 }
 export function sumMoney(values:readonly number[]):number {return values.reduce((cents,value)=>cents+Math.round(value*100),0)/100;}
@@ -56,15 +57,36 @@ export function changeRecordedEntry<T extends {id:number},S extends {currentMont
  return next;
 }
 
-export type RecordedEntry={id:number;person:string;origin:string;expense:string;value:number;purchaseDate?:string};
+export type RecordedEntry={status?:string;kind?:string;id:number;person:string;origin:string;expense:string;value:number;purchaseDate?:string};
 const normalized=(v:string)=>v.trim().normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleUpperCase("pt-BR");
 export const isRecordedCard=(v:string)=>["CARTAO","CARTAO DE CREDITO"].includes(normalized(v));
 export const isRecordedInvoice=(v:string)=>["FATURA","FUTURA"].includes(normalized(v));
-const exactEntryKey=(e:RecordedEntry)=>JSON.stringify([e.id,e.person,e.origin,e.expense,e.value,e.purchaseDate||""]);
+export function canceled(row:RecordedEntry){
+ return ["CANCELADO","CANCELADA","CANCELED","CANCELLED","VOID","ANULADO","ANULADA"].includes(normalized(String(row.status||"")));
+}
+export function credit(row:RecordedEntry){
+ return row.value<0 || ["REFUND","ESTORNO","REVERSAL"].includes(normalized(String(row.kind||"")));
+}
+// View-only values. Never write a signed copy over the original purchase.
+export function netEntries<T extends RecordedEntry>(rows:readonly T[]):T[]{
+ return uniqueRecordedEntries(rows).filter(row=>!canceled(row)).map(row=>credit(row)&&row.value>0?{...row,value:-row.value}:row);
+}
+export function csvName(value:string){
+ return /^\s*[=+@-]/.test(value)?"'"+value:value;
+}
+export function recoverBackup(previous:Record<string,unknown>,recent:Record<string,unknown>){
+ const result={...recent};
+ // Only fill missing UI preferences. No prior transactions, salaries, controls or month indexes.
+ for(const k of ["indicatorSettings","palette","appIcon","boldText","reminderTime","reminderDay","reminderEnabled","alertEmail"]){
+   if(result[k]===undefined&&previous[k]!==undefined)result[k]=previous[k];
+ }
+ return result;
+}
+const exactEntryKey=(e:RecordedEntry)=>JSON.stringify([e.id,e.person,e.origin,e.expense,e.value,e.purchaseDate||"",e.status,e.kind]);
 export function uniqueRecordedEntries<T extends RecordedEntry>(rows:readonly T[]):T[]{return Array.from(new Map(rows.map(row=>[exactEntryKey(row),row])).values());}
 export function recordedEntriesForMonth<T>(active:T[],archive:Record<string,T[]>,current:string,target:string):T[]{return target===current?active:(archive[target]||[]);}
 export function financialPeriod<T extends RecordedEntry>(active:T[],archive:Record<string,T[]>,current:string,target:string,person:string){
- const rows=uniqueRecordedEntries(recordedEntriesForMonth(active,archive,current,target));
+ const rows=netEntries(recordedEntriesForMonth(active,archive,current,target));
  const profileEntries=rows.filter(e=>e.person===person);
  const invoices=rows.filter(e=>isRecordedCard(e.origin)&&isRecordedInvoice(e.expense));
  const profileInvoices=invoices.filter(e=>e.person===person);
@@ -86,7 +108,7 @@ export function auditPeriodIntegrity(active:RecordedEntry[],archive:Record<strin
   if(!isValidMonth(group.month))report(group.month,"mês inválido");
   const local=new Set<number>();
   for(const row of group.entries){
-   if(!Number.isSafeInteger(row.id)||!Number.isFinite(row.value)||row.value<=0||Math.abs(row.value*100-Math.round(row.value*100))>1e-6)report(group.month,"lançamento inválido");
+   if(!Number.isSafeInteger(row.id)||!Number.isFinite(row.value)||row.value===0||Math.abs(row.value*100-Math.round(row.value*100))>1e-6)report(group.month,"lançamento inválido");
    if(local.has(row.id))report(group.month,"identificador repetido no mês");
    const prior=seen.get(row.id);if(prior&&prior!==group.month)report(group.month,"identificador presente em outro mês");
    local.add(row.id);seen.set(row.id,group.month);
@@ -129,12 +151,7 @@ function weslyOwnedExpenseTotal(active:readonly InvoiceOwnershipEntry[],archive:
    if(conflicts.has(row.id)||!includes(row))continue;
    const belongs=row.invoiceOwnerUserId===undefined?normalized(row.person)==="WESLY":row.invoiceOwnerUserId===accountId;
    if(!belongs || !Number.isFinite(row.value))continue;
-   const status=normalized(row.status||"");
-   if(["CANCELADO","CANCELADA","CANCELED","CANCELLED","VOID","ANULADO","ANULADA"].includes(status))continue;
-   const kind=normalized(row.kind||"");
-   // A stored reversal is signed negative; an explicit refund kind may carry
-   // a positive magnitude. The original purchase is not moved or deleted.
-   amounts.push(["REFUND","ESTORNO","REVERSAL"].includes(kind)?-Math.abs(row.value):row.value);
+   if(!canceled(row))amounts.push(credit(row)?-Math.abs(row.value):row.value);
  }
  return sumMoney(amounts);
 }

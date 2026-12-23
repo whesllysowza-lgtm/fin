@@ -1,5 +1,5 @@
 import {invoiceProjection,schedule,type PurchaseInfo} from "./invoiceCycles.ts";
-import {isRecordedCard,isRecordedInvoice,isValidMonth,nextMonthSafe} from "./financeSafety.ts";
+import {parseMoney,netEntries,isRecordedCard,isRecordedInvoice,isValidMonth,nextMonthSafe} from "./financeSafety.ts";
 
 export type Row=PurchaseInfo & {id:number;person:string;origin:string;expense:string;value:number;purchaseDate?:string;invoiceOwnerUserId?:string|null};
 export type Book={entries:Row[];archivedData:Record<string,Row[]>;currentMonth:string};
@@ -7,17 +7,15 @@ export type Control={payments:Record<string,number>;trash:{month:string;row:Row;
 export const empty=():Control=>({payments:{},trash:[],log:[]});
 export const cents=(value:number)=>Math.round(value*100);
 export const amount=(raw:string)=>{
- const s=raw.trim().replace(/^R\$\s*/,"");
- if(!/^(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d{1,2})?$|^\d+\.\d{1,2}$/.test(s))return NaN;
- const n=Number(s.includes(",")||/\.\d{3}$/.test(s)?s.replaceAll(".","").replace(",","."):s);
- return Number.isSafeInteger(cents(n))?cents(n):NaN;
+ const n=parseMoney(raw);
+ return n>=0 && !/^[+-]/.test(raw.trim().replace(/^R\$\s*/i,""))?cents(n):NaN;
 };
 export const money=(n:number)=>(n/100).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
 export const key=(month:string,p:string)=>JSON.stringify([month,p]);
 export const card=(r:Row)=>isRecordedCard(r.origin)&&isRecordedInvoice(r.expense);
 export const all=(b:Book)=>({...b.archivedData,[b.currentMonth]:b.entries});
 export const sum=(rows:Row[])=>rows.reduce((s,r)=>s+cents(r.value),0);
-export const bill=(b:Book,m:string)=>invoiceProjection(b.entries,b.archivedData,b.currentMonth,m).rows.filter(card);
+export const bill=(b:Book,m:string)=>netEntries(invoiceProjection(b.entries,b.archivedData,b.currentMonth,m).rows).filter(card);
 export const further=(m:string,n:number)=>{for(let i=0;i<n;i++)m=nextMonthSafe(m);return m;};
 export function split(value:number,people:string[]){
  if(!Number.isSafeInteger(value)||!people.length||new Set(people).size!==people.length||value<people.length)return [];
@@ -28,7 +26,7 @@ export function problems(b:Book){
  const seen=new Set<number>(),issues:string[]=[];
  for(const [month,rows] of Object.entries(all(b))){
   for(const r of rows){
-   if(!isValidMonth(month)||!Number.isSafeInteger(r.id)||!Number.isFinite(r.value)||r.value<=0||!r.person?.trim())issues.push(month+" • lançamento inválido");
+   if(!isValidMonth(month)||!Number.isSafeInteger(r.id)||!Number.isFinite(r.value)||r.value===0||!r.person?.trim())issues.push(month+" • lançamento inválido");
    if(seen.has(r.id))issues.push(month+" • identificador repetido "+r.id);
    seen.add(r.id);
    const plan=schedule(r);
@@ -94,7 +92,7 @@ export function readLines(lines:string[],isPdf:boolean){
    v=f[cols.findIndex(c=>/amount|valor/.test(c))]||"";
   }
   const cost=amount(v);
-  if(!(cost>0)||!t||t.length>80||/^(total|subtotal|saldo|pagamento|estorno|limite|vencimento|resumo|crédito|[-=+@])/i.test(t)||/-\s*R\$/.test(t)){skipped++;continue}
+  if(!(cost>0)||!t||t.length>80||/^(?:(?:total|subtotal)(?:\s+(?:da |do |de )?(?:fatura|compras|despesas|geral|a pagar|gastos|pagamentos|lançamentos))?\s*:?$|saldo\b|pagamento\b|estorno\b|limite\b|vencimento\b|resumo\b|crédito\b|[-=+@])/i.test(t)||/-\s*R\$/.test(t)){skipped++;continue}
   out.push({title:t,cost});
  }
  if(!out.length||out.length>400)throw Error("Use um CSV Nubank ou PDF com texto, com até 400 compras.");
@@ -121,4 +119,39 @@ export async function readInvoice(file:File){
  }
  return readLines(lines,true);
  }finally{await doc.destroy()}
+}
+
+export function profileInUse(b:Book,control:Control|undefined,name:string){
+ const matches=(s:string)=>norm(s)===norm(name);
+ return Object.values(all(b)).some(rows=>rows.some(r=>matches(r.person))) ||
+  !!control?.trash.some(x=>matches(x.row.person)) ||
+  Object.keys(control?.payments||{}).some(k=>{
+   try{const p=JSON.parse(k);return Array.isArray(p)&&typeof p[1]==="string"&&matches(p[1])}catch{return false}
+  });
+}
+export function renameControl(control:Control,from:string,to:string):Control{
+ const payments={...control.payments};
+ for(const k of Object.keys(control.payments)){
+   let pair;
+   try{pair=JSON.parse(k)}catch{continue}
+   if(!Array.isArray(pair)||pair[1]!==from)continue;
+   const next=key(pair[0],to);
+   if(k===next)continue;
+   if(Object.prototype.hasOwnProperty.call(payments,next))throw Error("O novo nome já possui pagamentos.");
+   payments[next]=payments[k];delete payments[k];
+ }
+ const trash=control.trash.map(item=>item.row.person===from?{...item,row:{...item.row,person:to}}:item);
+ return {...control,payments,trash};
+}
+export function categoryGuard(kind:"people"|"origins"|"expenses",items:string[],index:number,next?:string){
+ const old=items[index];
+ if(!old)return "Cadastro não encontrado.";
+ if(next && items.some((s,i)=>i!==index&&norm(s)===norm(next)))return "Esse nome já está em uso.";
+ if(kind==="people"){
+   if(index===0&&!next)return "O primeiro perfil recebe o salário e não pode ser excluído.";
+   if(next && norm(old)!==norm(next) && [norm(old),norm(next)].includes("wesly"))return "O perfil Wesly tem regras próprias. Mantenha o nome original.";
+ }
+ if(kind==="origins"&&[old,next||""].some(s=>isRecordedCard(s)||["conta simples","despesas simples"].includes(norm(s))))return "Origem usada nos cálculos. Mantenha o nome original.";
+ if(kind==="expenses"&&next&&(isRecordedInvoice(old)||isRecordedInvoice(next)))return "Categoria usada na fatura. Mantenha o nome original.";
+ return "";
 }

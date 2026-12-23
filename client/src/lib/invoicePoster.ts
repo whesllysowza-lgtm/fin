@@ -1,10 +1,11 @@
 import {sharedPurchase,type ShareEntry as PosterEntry} from "./invoiceShare.ts";
-import {sumMoney} from "./financeSafety.ts";
+import {netEntries,sumMoney} from "./financeSafety.ts";
 
 const currency=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
 const clean=(s:string)=>s.replace(/\s+/g," ").trim();
 export function invoicePosterData(person:string,month:string,rows:readonly PosterEntry[]){
- if(!person.trim()||!rows.length||rows.some(r=>r.person!==person||!Number.isFinite(r.value)||r.value<=0))throw Error("Fatura individual inválida.");
+ rows=netEntries(rows);
+ if(!person.trim()||!rows.length||rows.some(r=>r.person!==person||!Number.isFinite(r.value)||r.value===0))throw Error("Fatura individual inválida.");
  return {person:clean(person),month,items:rows.map((r,i)=>({label:(i+1)+". "+sharedPurchase(r).name,detail:sharedPurchase(r).detail,date:r.purchaseDate&&/^\d{4}-\d{2}-\d{2}$/.test(r.purchaseDate)?r.purchaseDate.split("-").reverse().join("/"):"",value:currency.format(r.value)})),total:currency.format(sumMoney(rows.map(r=>r.value)))};
 }
 export async function renderInvoicePoster(person:string,month:string,rows:readonly PosterEntry[]):Promise<Blob>{

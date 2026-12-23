@@ -1,5 +1,5 @@
 import FinanceHub,{type Ledger,type Copy} from "@/components/FinanceHub";
-import {type Control,type Book,empty,checkChange,comparison,bill,sum,key as paymentKey,all,card as isCardRow} from "@/lib/financeCenter";
+import {type Control,type Book,categoryGuard,profileInUse,renameControl,norm as categoryNorm,empty,checkChange,comparison,bill,sum,key as paymentKey,all,card as isCardRow} from "@/lib/financeCenter";
 import {openInvoiceMonth} from "@/lib/invoiceRegistration";
 import { bindEditViewport } from "@/lib/editViewport";
 import EntryAmountPad from "@/components/EntryAmountPad";
@@ -15,7 +15,7 @@ import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline, clearOfflin
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { NativeReminder } from "@/lib/nativeReminder";
-import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups, parseMoney, sumMoney, changeRecordedEntry, isValidMonth, financialPeriod, auditPeriodIntegrity, uniqueRecordedEntries, recordedEntriesForMonth, isRecordedCard, isRecordedInvoice, weslySimpleExpenseTotal, bindInvoiceOwner, reconcileDerivedSummaries } from "@/lib/financeSafety";
+import { moveMonth, nextMonthSafe, writeVerified, readDraft, chooseOfflineSnapshot, invoiceEntriesForMonth, recordedMonthGroups, parseMoney, sumMoney, changeRecordedEntry, isValidMonth, financialPeriod, auditPeriodIntegrity, netEntries, csvName, recoverBackup, recordedEntriesForMonth, isRecordedCard, isRecordedInvoice, weslySimpleExpenseTotal, bindInvoiceOwner, reconcileDerivedSummaries } from "@/lib/financeSafety";
 import {type PurchaseInfo, schedule, scheduleError, invoiceProjection, seriesKey, invoiceContext, displayedInvoice, formDestination} from "@/lib/invoiceCycles";
 import FinanceMascot from "@/components/FinanceMascot";
 import AppUpdateSettings from "@/components/AppUpdateSettings";
@@ -598,25 +598,6 @@ function isSnapshotComplete(value: Record<string, unknown>) {
     && ["appIcon", "currentMonth", "alertEmail", "selectedPerson", "reminderTime"].every((key) => typeof value[key] === "string")
     && typeof value.boldText === "boolean" && typeof value.reminderEnabled === "boolean" && Number.isFinite(value.reminderDay);
 }
-function mergeSnapshotWithFallback(fallback: Record<string, unknown>, recent: Record<string, unknown>) {
-  const merged: Record<string, unknown> = { ...fallback, ...recent };
-  for (const key of ["people", "origins", "expenses", "entries", "archivedMonths"]) {
-    const previous = fallback[key], current = recent[key];
-    if (Array.isArray(previous) && previous.length > 0 && Array.isArray(current) && current.length === 0) merged[key] = previous;
-  }
-  for (const key of ["archivedData", "summaries", "hiddenExpensesByMonth", "paidExpenses", "indicatorSettings", "palette"]) {
-    const previous = fallback[key], current = recent[key];
-    if (!isSnapshotRecord(previous) || !isSnapshotRecord(current)) continue;
-    const combined: Record<string, unknown> = { ...previous, ...current };
-    for (const [nestedKey, nestedValue] of Object.entries(current)) {
-      const previousNested = previous[nestedKey];
-      if (isSnapshotRecord(previousNested) && isSnapshotRecord(nestedValue)) combined[nestedKey] = { ...previousNested, ...nestedValue };
-      else if (Array.isArray(previousNested) && previousNested.length > 0 && Array.isArray(nestedValue) && nestedValue.length === 0) combined[nestedKey] = previousNested;
-    }
-    merged[key] = combined;
-  }
-  return merged;
-}
 function readNewestLocalJsonBackup(userId: string): { snapshot: Record<string, unknown>; savedAt: number } | null {
   try {
     const backups = JSON.parse(localStorage.getItem(localBackupKey(userId)) || "[]") as Array<{ savedAt?: string; snapshot?: unknown }>;
@@ -629,8 +610,9 @@ function readNewestLocalJsonBackup(userId: string): { snapshot: Record<string, u
     const newest = candidates[0];
     if (!newest || isSnapshotComplete(newest.snapshot)) return newest || null;
     const newestComplete = candidates.find((item) => isSnapshotComplete(item.snapshot));
-    if (!newestComplete) return newest;
-    const snapshot = mergeSnapshotWithFallback(newestComplete.snapshot, newest.snapshot);
+    if (!newestComplete) return null;
+    const snapshot = recoverBackup(newestComplete.snapshot, newest.snapshot);
+    if (!isSnapshotComplete(snapshot)) return newestComplete;
     return { snapshot, savedAt: newest.savedAt };
   } catch {
     return null;
@@ -846,8 +828,9 @@ export default function Home() {
       } else if (localBackup && localDraft && (!cloudState || backupDiffersFromCloud)) {
         const backupIsNewer = localBackup.savedAt > draftSavedAt;
         if (!isSnapshotComplete(localDraft)) {
-          saveLocalJsonBackup(user.id, localDraft as unknown as AppSnapshot);
-          localDraft = isSnapshotComplete(localBackup.snapshot) && backupIsNewer ? localBackup.snapshot : mergeSnapshotWithFallback(localBackup.snapshot, localDraft);
+          const recovered=recoverBackup(localBackup.snapshot,localDraft);
+          writeVerified(localStorage, "finance-incomplete-draft:"+user.id+":"+Date.now(), localDraft);
+          localDraft=backupIsNewer||!isSnapshotComplete(recovered)?localBackup.snapshot:recovered;
           recoveredFromBackup = true;
           localStorage.setItem(localDraftKey, JSON.stringify(localDraft));
           localStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
@@ -857,6 +840,16 @@ export default function Home() {
           recoveredFromBackup = true;
           localStorage.setItem(localDraftKey, JSON.stringify(localDraft));
           localStorage.setItem(localDraftSavedAtKey(user.id), String(Date.now()));
+        }
+      }
+      if(localDraft&&!isSnapshotComplete(localDraft)){
+        const recovered=recoverBackup(localBackup?.snapshot||cloudStateNormalized||{},localDraft);
+        if(isSnapshotComplete(recovered)) localDraft=recovered;
+        else {
+          writeVerified(localStorage,"finance-incomplete-draft:"+user.id+":"+Date.now(),localDraft);
+          if(!cloudState){setCloudLoadError("Rascunho incompleto preservado. Não há uma cópia online confirmada.");setCloudLoaded(true);return;}
+          localDraft=null;
+          notify("Rascunho incompleto preservado à parte. Usando a versão online.");
         }
       }
       if (!cloudState && !localDraft) {
@@ -1458,6 +1451,25 @@ export default function Home() {
   const updateCategory = (kind: "people" | "origins" | "expenses", index: number, nextName: string) => {
     const name = nextName.trim();
     if (!name) return;
+    if(pendingSyncConflictRef.current || !cloudLoaded || cloudLoadError){notify("Confira a sincronização antes de alterar o cadastro.");return;}
+    const list={people,origins,expenses}[kind];
+    const previousName=list[index];
+    const issue=categoryGuard(kind,list,index,name);
+    if(issue){notify(issue);return;}
+    if(kind==="people"){
+      if(people.filter(x=>categoryNorm(x)===categoryNorm(previousName)).length>1){
+        notify("Há perfis repetidos. Confira as compras antes de renomear.");return;
+      }
+      if(categoryNorm(name)!==categoryNorm(previousName)&&profileInUse({entries,archivedData,currentMonth},control,name)){
+        notify("Esse nome já tem lançamentos ou pagamentos. Escolha outro.");return;
+      }
+      if(control){
+        try{setControl(renameControl(control,previousName,name))}
+        catch{notify("Confira os pagamentos dos dois nomes antes de renomear.");return;}
+      }
+    }
+    const field=kind==="people"?"person":kind==="origins"?"origin":"expense";
+    setForm(f=>f[field]===previousName?{...f,[field]:name}:f);
     const setters = { people: setPeople, origins: setOrigins, expenses: setExpenses };
     setters[kind]((current) => current.map((item, itemIndex) => itemIndex === index ? name : item));
     if (kind === "people") {
@@ -1486,7 +1498,7 @@ export default function Home() {
     if (!value) return;
     const lists = { people, origins, expenses };
     const setters = { people: setPeople, origins: setOrigins, expenses: setExpenses };
-    if (!lists[kind].some((item) => item.toLocaleLowerCase("pt-BR") === value.toLocaleLowerCase("pt-BR"))) {
+    if (!lists[kind].some((item) => categoryNorm(item) === categoryNorm(value))) {
       setters[kind]((current) => [...current, value]);
       if (kind === "people" && people.length === 0) setSelectedPerson(value);
     }
@@ -1495,6 +1507,14 @@ export default function Home() {
   const removeCategory = (kind: "people" | "origins" | "expenses", index: number) => {
     const lists = { people, origins, expenses };
     const removed = lists[kind][index];
+    if(pendingSyncConflictRef.current || !cloudLoaded || cloudLoadError){notify("Confira a sincronização antes de excluir.");return;}
+    const issue=categoryGuard(kind,lists[kind],index);
+    if(issue){notify(issue);return;}
+    if(kind==="people"&&profileInUse({entries,archivedData,currentMonth},control,removed)){
+      notify("Esse perfil tem histórico ou pagamentos. Renomeie em vez de excluir.");return;
+    }
+    if(kind==="people"&&form.person===removed)setForm(f=>({...f,person:""}));
+    if(kind==="origins"&&form.origin===removed)setForm(f=>({...f,origin:""}));
     const setters = { people: setPeople, origins: setOrigins, expenses: setExpenses };
     if (kind !== "expenses") setters[kind]((current) => current.filter((_, itemIndex) => itemIndex !== index));
     if (kind === "expenses") {
@@ -2174,6 +2194,7 @@ function HistoryView({ invoiceModeEnabled,entries, allEntries, invoiceMonth, gen
     return bindEditViewport(editBackdropRef.current, editFieldsRef.current);
   }, [editing, nativeEntryEditor]);
   const startEdit = (archiveMonth: string, entry: HistoryRowEntry) => {
+    if(entry.value<0){window.alert("Este estorno é um crédito. Não é possível editá-lo como despesa.");return;}
     const editableEntry = { ...entry };
     delete editableEntry.sourceMonth;
     setAmountPadOpen(false);
@@ -2240,9 +2261,9 @@ function HistoryView({ invoiceModeEnabled,entries, allEntries, invoiceMonth, gen
     setInvoicePersonFilter("");
   }, [person, invoiceMonth, month]);
   const activeHistoryCount=historyTab==="Faturas"?visibleGeneralInvoiceEntries.length:visibleMonthEntries.length;const hp=Math.min(historyPage,Math.max(0,Math.ceil(activeHistoryCount/4)-1));
-  const exportEntries = uniqueRecordedEntries(recordedEntriesForMonth(allEntries, archivedData, month, exportMonth)).filter((entry) => entry.person === person);
+  const exportEntries = netEntries(recordedEntriesForMonth(allEntries, archivedData, month, exportMonth)).filter((entry) => entry.person === person);
   const exportSpreadsheet = () => {
-    const csvRows = [["MÊS", exportMonth], [], ["PESSOA", "ORIGEM", "DESPESA", "TIPO DE COMPRA", "NOME DA COMPRA", "DATA DA COMPRA", "VALOR"], ...exportEntries.map((entry) => [entry.person, entry.origin, entry.expense, purchaseInfo(entry).purchaseType || "", (purchaseInfo(entry).purchaseName || "").replace(/^[=+@-]/, "'entry.expense,"), entry.purchaseDate ? formatPurchaseDate(entry.purchaseDate) : "", entry.value.toFixed(2).replace(".", ",")]), [], ["TOTAL", "", "", "", "", "", exportEntries .reduce((sum, entry) => sumMoney([sum, entry.value]), 0).toFixed(2).replace(".", ",")]];
+    const csvRows = [["MÊS", exportMonth], [], ["PESSOA", "ORIGEM", "DESPESA", "TIPO DE COMPRA", "NOME DA COMPRA", "DATA DA COMPRA", "VALOR"], ...exportEntries.map((entry) => [csvName(entry.person), csvName(entry.origin), csvName(entry.expense), csvName(purchaseInfo(entry).purchaseType || ""), csvName(purchaseInfo(entry).purchaseName || ""), entry.purchaseDate ? formatPurchaseDate(entry.purchaseDate) : "", entry.value.toFixed(2).replace(".", ",")]), [], ["TOTAL", "", "", "", "", "", exportEntries .reduce((sum, entry) => sumMoney([sum, entry.value]), 0).toFixed(2).replace(".", ",")]];
     const csv = "\ufeff" + csvRows.map((row) => row.map((cell) => `"${String(cell).replaceAll('"', '""')}"`).join(";")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
     const link = document.createElement("a");
