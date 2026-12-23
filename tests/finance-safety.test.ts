@@ -360,3 +360,66 @@ test("entry amount keypad: replacing, editing cents, backspace, clearing and exa
  assert.equal(parseMoney(startAmountPad(1234.56).text),1234.56);
  assert.deepEqual(old,{text:"10,90",replace:true});
 });
+
+
+import {displayedInvoice,formDestination,invoiceProjection,invoiceContext,scheduleError} from "../client/src/lib/invoiceCycles.ts";
+
+test("Invoice follows closing day, panel selection, restart and financial month",()=>{
+  const dec="Dezembro 2026", jan="Janeiro 2027", feb="Fevereiro 2027";
+  const now=new Date(2026,11,23,12);
+  const card={origin:"Cartão",expense:"Fatura"};
+  assert.equal(displayedInvoice(dec,"",now),jan);
+  assert.equal(displayedInvoice(feb,"",now),feb);
+  assert.equal(displayedInvoice(dec,feb,now),feb);
+  assert.equal(formDestination(true,card,dec,feb,now),feb);
+  assert.equal(formDestination(true,{...card,invoiceMonth:jan},dec,feb,now),jan);
+  assert.equal(formDestination(false,card,dec,feb,now),dec);
+  assert.equal(formDestination(true,{origin:"Conta simples",expense:"Casa"},dec,feb,now),dec);
+  assert.equal(formDestination(true,{...card,expense:"FUTURA"},dec,jan,now),feb);
+  const last=new Date(2027,0,3,23,59), first=new Date(2027,0,4,0,0);
+  assert.equal(displayedInvoice(jan,"",last),jan);
+  assert.equal(displayedInvoice(jan,"",first),feb);
+  assert.notEqual(invoiceContext(jan,last),invoiceContext(jan,first));
+  assert.equal(formDestination(true,{...card,invoiceMonth:jan},jan,feb,first),jan);
+});
+
+test("12 monthly installments from January stop in December with month switches, reload and a shared subscription",()=>{
+  const dec="Dezembro 2026",jan="Janeiro 2027";
+  const base={person:"A",origin:"Cartão",expense:"Fatura"};
+  const purchase={...base,id:1,value:45,purchaseName:"Loja - Parcela 1/12"};
+  const subscription={...base,id:2,value:12.95,purchaseName:"Netflix Entretenimento"};
+  const originals=[purchase,subscription,{...subscription,id:3,person:"B"},
+    {...base,id:4,value:71,purchaseName:"Última - Parcela 2/2"}];
+  const initial={currentMonth:dec,entries:[] as typeof originals,archivedData:{[jan]:originals} as Record<string,typeof originals>,archivedMonths:[jan]};
+  let state=initial;
+  const before=JSON.stringify(state);
+  let label=jan;
+  for(let i=1;i<=13;i++){
+    state=moveMonth(state,label);
+    state=JSON.parse(JSON.stringify(state));
+    const projected=invoiceProjection(state.entries,state.archivedData,state.currentMonth,label).rows;
+    assert.equal(projected.filter(r=>r.purchaseName?.startsWith("Netflix")).length,2);
+    assert.equal(projected.filter(r=>r.id===4).length,i===1?1:0);
+    const parts=projected.filter(r=>r.purchaseName?.startsWith("Loja"));
+    assert.equal(parts.length,i<=12?1:0);
+    if(i<=12){assert.equal(parts[0].value,45);assert.equal(parts[0].purchaseName,"Loja - Parcela "+i+"/12");}
+    assert.deepEqual(projected,invoiceProjection(state.entries,state.archivedData,state.currentMonth,label).rows);
+    label=nextMonthSafe(label);
+  }
+  state=moveMonth(state,dec);
+  assert.equal(invoiceProjection(state.entries,state.archivedData,dec,dec).rows.length,0);
+  assert.deepEqual(state.archivedData[jan],originals);
+  assert.equal(JSON.stringify(initial),before);
+  assert.equal(Object.values(state.archivedData).flat().length,4);
+  assert.ok(scheduleError({...base,purchaseName:"Loja",repeatMode:"parts",partNumber:"13",partCount:"12"}));
+});
+
+test("Identical amounts stay separate by person, saved installments supersede projections, cancellation is per person",()=>{
+  const jan="Janeiro 2027",feb="Fevereiro 2027";
+  const row={person:"A",id:11,value:25,origin:"Cartão",expense:"Fatura",purchaseName:"Loja - Parcela 3/10"};
+  const manual={...row,id:20,purchaseName:"Loja - Parcela 4/10"};
+  const rows=invoiceProjection([row,{...row,id:12,person:"B"},{...row,id:13,person:"C",stopBefore:feb}],{[feb]:[manual]},jan,feb).rows;
+  assert.deepEqual(rows.map(x=>x.person),["A","B"]);
+  assert.equal(rows[0].id,20);
+  assert.equal(rows[1].purchaseName,manual.purchaseName);
+});
