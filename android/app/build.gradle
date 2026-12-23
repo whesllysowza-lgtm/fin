@@ -7,10 +7,8 @@ android {
         applicationId "com.whesllysowza.financaspremium"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // Unified appearance, launcher variants and no voice assistant.
-        // Rebuild the same unpublished version after improving the launcher migration QA.
-        versionCode 92
-        versionName "1.81"
+        versionCode 93
+        versionName "1.82"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
