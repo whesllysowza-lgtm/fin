@@ -17,13 +17,25 @@ export async function renderInvoicePoster(person:string,month:string,rows:readon
   for(const word of value.split(/\s+/)){const candidate=line?line+" "+word:word;if(ctx.measureText(candidate).width<=width){line=candidate;continue;}if(line){lines.push(line);line="";}for(const ch of Array.from(word)){if(line&&ctx.measureText(line+ch).width>width){lines.push(line);line="";}line+=ch;}}
   if(line)lines.push(line);return lines;
  };
- const name=wrap(data.person,620,font(86,true));
+ const nameSize=80;
+ const name=wrap(data.person,600,font(nameSize,true));
+ // Use the same baseline as the final render, including descenders such as y and g.
+ ctx.textBaseline="middle";
+ const bounds=name.map(v=>ctx.measureText(v));
+ const nameY:number[]=[];
+ let bottom=385;
+ for(const m of bounds){
+   const center=bottom+Math.max(42,m.actualBoundingBoxAscent||0);
+   nameY.push(center);
+   bottom=center+Math.max(46,m.actualBoundingBoxDescent||0)+18;
+ }
+ const pillY=Math.ceil(bottom+24);
+ const logoY=Math.round((385+pillY+108-222)/2);
  const items=data.items.map(r=>({...r,lines:wrap(r.label,812,font(36,true))}));
  const rowHeight=(r:typeof items[number])=>r.lines.length*46+76;
- const pillY=385+name.length*98;
- const start=Math.max(730,pillY+154);
+ const start=pillY+200;
  const end=start+items.reduce((n,r)=>n+rowHeight(r),0);
- const height=Math.max(1350,end+225);
+ const height=Math.max(1350,end+258);
  if(height>16000)throw Error("Fatura extensa demais para uma imagem. Use a mensagem de texto para enviar todos os itens.");
  canvas.height=height;
  const linear=(x:number,y:number,x2:number,y2:number,stops:[number,string][])=>{const g=ctx.createLinearGradient(x,y,x2,y2);stops.forEach(([p,c])=>g.addColorStop(p,c));return g;};
@@ -42,14 +54,14 @@ export async function renderInvoicePoster(person:string,month:string,rows:readon
  logo.src="/icons/premium-mobile.jpg?v=26";
  try {
    await logo.decode();
-   ctx.save();ctx.beginPath();ctx.roundRect(78,446,222,222,54);ctx.clip();
-   ctx.drawImage(logo,78,446,222,222);ctx.restore();
+   ctx.save();ctx.beginPath();ctx.roundRect(78,logoY,222,222,54);ctx.clip();
+   try {ctx.drawImage(logo,78,logoY,222,222);} finally {ctx.restore();}
  } catch {
-   rounded(78,446,222,222,54,"#075761");
-   text(Array.from(data.person)[0]||"F",189,557,94,true,"#fff","center");
+   rounded(78,logoY,222,222,54,"#075761");
+   text(Array.from(data.person)[0]||"F",189,logoY+111,94,true,"#fff","center");
  }
  line(347,385,347,start-50,linear(347,385,347,start-50,[[0,"#508384"],[1,"#29464d"]]),3);
- name.forEach((v,i)=>text(v,393,437+i*98,86,true,"#fff","left",600));
+ name.forEach((v,i)=>text(v,393,nameY[i],nameSize,true,"#fff","left",600));
  rounded(385,pillY,600,108,54,linear(385,pillY,985,pillY+108,[[0,"#086c69"],[.5,"#08756f"],[1,"#086c69"]]),"#38948b",3);
  text("Total: "+data.total,685,pillY+54,57,true,"#fff","center",548);
  const cardIcon=(x:number,y:number)=>{rounded(x,y,57,40,8,null,"#fff",3);line(x+3,y+13,x+54,y+13,"#fff",3);line(x+10,y+29,x+22,y+29,"#fff",3);};
@@ -63,7 +75,7 @@ export async function renderInvoicePoster(person:string,month:string,rows:readon
   text(item.value,1003,valueY,36,true,"#fff","right",300);
   line(89,y+h-12,1003,y+h-12,linear(89,y+h-12,1003,y+h-12,[[0,"#31474f"],[.5,"#48636b"],[1,"#31474f"]]),2);y+=h;
  }
- const footerY=height-205;
+ const footerY=height-235;
  rounded(52,footerY,976,143,32,linear(32,footerY,1048,footerY+143,[[0,"#102029"],[.5,"#102029"],[1,"#102029"]]),"#31474f",2);
  text("FINANÇAS PREMIUM",540,footerY+46,33,true,"#fff","center");
  text(data.items.length+" lançamento(s) • Total da fatura registrada",540,footerY+95,26,false,"#c5d8de","center",930);
