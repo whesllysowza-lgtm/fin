@@ -24,7 +24,7 @@ body { color: var(--aurora-ink); }
   --theme-primary: color-mix(in srgb,var(--aurora-account-accent, #35d69f) 58%,#086c50) !important;
   --theme-muted: var(--aurora-muted);
   --theme-border-soft: var(--aurora-border);
-  --theme-shadow-soft: #8773ff22;
+  --theme-shadow-soft: #08756f22;
   background: var(--aurora-backdrop) !important;
   color: var(--aurora-ink) !important; background-attachment: scroll !important;
   width: 100% !important; max-width: none !important; min-height: 100dvh;
@@ -41,7 +41,7 @@ body { color: var(--aurora-ink); }
 .aurora-app .sheet-brand { gap: 11px; }
 .aurora-app .sheet-brand strong { font-size: 17px !important; color: var(--aurora-ink) !important; }
 .aurora-app .sheet-brand small { color: var(--aurora-muted) !important; font-size: 12px !important; }
-.aurora-app .sheet-logo { width: 42px; height: 42px; border-radius: 13px; box-shadow: 0 0 18px #9d83ff3b !important; }
+.aurora-app .sheet-logo { width: 42px; height: 42px; border-radius: 13px; box-shadow: 0 0 18px #08756f3b !important; }
 .aurora-app .top-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .sheet-app.aurora-app .top-actions > button, .aurora-theme-toggle {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
@@ -66,7 +66,7 @@ body { color: var(--aurora-ink); }
 .aurora-app .person-switcher option { background: var(--aurora-surface); color: var(--aurora-ink); }
 .aurora-hero { grid-column: 1/-1; position: relative; isolation: isolate; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 24px; min-height: 174px; overflow: hidden; border-radius: 22px; border: 1px solid #86edc34d; color: #fff; background: linear-gradient(120deg,#087d5a,#07513f); box-shadow: 0 12px 35px #0003,inset 0 1px #ffffff35; }
 .aurora-hero::before { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(105deg,transparent 28%,#ffffff16 50%,transparent 72%); transform: translateX(-110%); animation: aurora-shine 9s 1s infinite; pointer-events: none; }
-.aurora-hero.aurora-negative { background: linear-gradient(125deg,#472145,#7b294d 65%,#412546); }
+.aurora-hero.aurora-negative { background: linear-gradient(125deg,#813748,#772c3f 65%,#572431); }
 .aurora-hero-copy { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
 .aurora-hero-copy .aurora-eyebrow { flex-basis: 100%; font-size: 11px; letter-spacing: .12em; color: #c9f5e6; font-weight: 650; }
 .aurora-hero-copy > strong { flex-basis: 100%; color: #fff; font-size: clamp(27px,5vw,42px); letter-spacing: -.045em; font-weight: 750; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
@@ -84,7 +84,7 @@ body { color: var(--aurora-ink); }
 .sheet-app.aurora-app .metric.metric-tone-danger > strong { color: var(--aurora-danger) !important; }
 .sheet-app.aurora-app .metric.metric-tone-positive > strong { color: var(--aurora-positive) !important; }
 .aurora-app .dashboard-actions { display: grid !important; grid-template-columns: 1.2fr 1fr !important; gap: 12px; margin: 16px 0; }
-.sheet-app.aurora-app :is(.green-action,.register-button,.settings-done,.modal-confirm) { background: linear-gradient(115deg,#14956e,#08664e) !important; color: white !important; border: 1px solid #8bf5cb33 !important; box-shadow: 0 7px 22px #7958e436 !important; border-radius: 12px; min-height: 46px; font-size: 13px !important; }
+.sheet-app.aurora-app :is(.green-action,.register-button,.settings-done,.modal-confirm) { background: linear-gradient(115deg,#14956e,#08664e) !important; color: white !important; border: 1px solid #8bf5cb33 !important; box-shadow: 0 7px 22px #07576126 !important; border-radius: 12px; min-height: 46px; font-size: 13px !important; }
 .sheet-app.aurora-app .danger-action { background: linear-gradient(115deg,#ab3458,#812041) !important; }
 .sheet-app.aurora-app :is(.light-action,.modal-cancel,.palette-reset,.export-button) { background: var(--aurora-glass) !important; color: var(--aurora-ink) !important; border: 1px solid var(--aurora-border) !important; box-shadow: none !important; border-radius: 12px; min-height: 42px; }
 .aurora-insights { display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; margin: 0 0 16px; }
@@ -113,7 +113,7 @@ body { color: var(--aurora-ink); }
 .sheet-app.aurora-app .settings-modal .settings-list .settings-row { min-height: 42px; font-size: 11px; padding: 5px; border: 1px solid var(--aurora-border); border-radius: 8px; }
 .sheet-app.aurora-app .settings-modal .settings-row > span:first-child { white-space: normal; }
 .sheet-app.aurora-app .sheet-message { padding: 12px 16px; background: var(--aurora-glass) !important; color: var(--aurora-mint) !important; border: 1px solid var(--aurora-border) !important; border-radius: 11px; }
-.sheet-app.aurora-app .site-piggy-walker img { filter: drop-shadow(0 0 12px #ad92ff70); }
+.sheet-app.aurora-app .site-piggy-walker img { filter: drop-shadow(0 0 12px #08756f30); }
 .auth-screen { background: var(--aurora-backdrop) !important; padding: 24px 16px 80px; }
 .auth-card { position: relative; background: var(--aurora-glass) !important; color: var(--aurora-ink) !important; border: 1px solid var(--aurora-border) !important; border-radius: 24px; box-shadow: var(--aurora-shadow) !important; backdrop-filter: blur(20px); padding: 32px 25px; animation: aurora-in .4s ease; }
 .auth-card .aurora-theme-toggle { position: absolute; right: 18px; top: 18px; }
@@ -122,12 +122,12 @@ body { color: var(--aurora-ink); }
 .auth-card :is(.modal-kicker,.auth-switch,.auth-forgot,.auth-back,.auth-message) { color: var(--aurora-violet) !important; }
 .auth-card .auth-error { color: var(--aurora-danger) !important; background: var(--aurora-surface) !important; }
 .auth-card .auth-form input { background: var(--aurora-base) !important; border: 1px solid var(--aurora-border) !important; border-radius: 11px; min-height: 46px; }
-.auth-card :is(.auth-logo,.auth-form button) { background: linear-gradient(135deg,#14956e,#08664e) !important; color: white !important; border-radius: 12px; box-shadow: 0 7px 22px #7958e436 !important; }
+.auth-card :is(.auth-logo,.auth-form button) { background: linear-gradient(135deg,#14956e,#08664e) !important; color: white !important; border-radius: 12px; box-shadow: 0 7px 22px #07576126 !important; }
 .auth-loading { background: var(--aurora-backdrop) !important; color: var(--aurora-ink) !important; }
-.install-app-button, :root[data-user-theme-active="true"] .install-app-button { background: #087c5d !important; color: #fff !important; border: 1px solid #35d69f70 !important; box-shadow: 0 4px 18px #7055e333 !important; }
+.install-app-button, :root[data-user-theme-active="true"] .install-app-button { background: #087c5d !important; color: #fff !important; border: 1px solid #35d69f70 !important; box-shadow: 0 4px 18px #07576133 !important; }
 .aurora-app button:not(:disabled), .auth-card button:not(:disabled) { transition: background-color .2s, border-color .2s, box-shadow .2s, filter .2s; }
 .aurora-app button:focus-visible, .auth-card button:focus-visible, .aurora-app input:focus-visible, .auth-card input:focus-visible, .aurora-app select:focus-visible, .aurora-app [tabindex]:focus-visible { outline: 2px solid var(--aurora-violet) !important; outline-offset: 3px; }
-@media (hover:hover) { .aurora-app .metric:hover { border-color: var(--aurora-violet) !important; box-shadow: 0 8px 24px #8773ff29 !important; } .aurora-app button:not(:disabled):hover { filter: brightness(1.09); } }
+@media (hover:hover) { .aurora-app .metric:hover { border-color: var(--aurora-violet) !important; box-shadow: 0 8px 24px #08756f29 !important; } .aurora-app button:not(:disabled):hover { filter: brightness(1.09); } }
 @media (min-width: 900px) {
   .sheet-app.aurora-app .sheet-main { grid-template-columns: 208px minmax(0,1fr); gap: 22px; }
   .sheet-app.aurora-app .sheet-tabs { position: sticky; top: 95px; grid-column: 1; grid-row: 1 / span 3; flex-direction: column; overflow: visible !important; min-height: 360px; padding: 14px 10px; align-self: start; }
@@ -624,7 +624,7 @@ html.android-native .auth-screen,html.android-native .auth-card,html.android-nat
 html.android-native .auth-card .auth-logo{width:48px!important;height:48px!important;overflow:hidden!important;display:grid!important;place-items:center!important;font-size:24px!important;line-height:1!important;}
 html.android-native .auth-card .auth-logo img{display:block!important;width:48px!important;height:48px!important;max-width:100%!important;object-fit:contain!important;font-size:0!important;}
 
-html.android-native .auth-logo[data-logo-error="true"]::after{content:"F";font-weight:800;color:#fff;background:#572aa1;display:grid;place-items:center;width:48px;height:48px;border-radius:12px;}
+html.android-native .auth-logo[data-logo-error="true"]::after{content:"F";font-weight:800;color:#fff;background:#075761;display:grid;place-items:center;width:48px;height:48px;border-radius:12px;}
 
 /* Compact field values: keep labels above and text on one line. */
 .sheet-app.aurora-app .emerald-select > span:first-child { flex:1 1 auto!important; min-width:0!important; white-space:nowrap!important; overflow:hidden!important; text-overflow:ellipsis!important; overflow-wrap:normal!important; word-break:normal!important; }
@@ -632,10 +632,8 @@ html.android-native .auth-logo[data-logo-error="true"]::after{content:"F";font-w
 .sheet-app.aurora-app .register-card .select-wrap { min-width:0!important; width:100%; }
 @media(max-width:720px) { .sheet-app.aurora-app .register-card .emerald-select { font-size:clamp(12px,3.4vw,14px)!important; padding:6px 10px!important; } }
 
-/* Violeta Premium: login nativo isolado da paleta financeira. */
+/* Login nativo com a mesma paleta do painel. */
 .auth-password-field { display:contents; }
-html.android-native .violet-auth { --login-bg:#f3eefb; --login-panel:#fff; --login-field:#faf7ff; --login-border:#d9cce9; --login-ink:#261b36; --login-muted:#655872; --login-accent:#7135bd; --login-soft:#f1e6ff; --login-button:#793bd2; background:var(--login-bg)!important; color:var(--login-ink)!important; }
-html.android-native.dark .violet-auth,html.android-native .dark .violet-auth { --login-bg:#0b0910; --login-panel:#16121d; --login-field:#08070c; --login-border:#392c49; --login-ink:#f5f2fa; --login-muted:#b7b1c2; --login-accent:#b28aff; --login-soft:#201331; --login-button:#793bd2; }
 html.android-native .violet-auth .auth-card { background:var(--login-panel)!important; color:var(--login-ink)!important; border-color:var(--login-border)!important; border-radius:24px!important; padding:24px 18px!important; }
 html.android-native .violet-auth .auth-logo { background:transparent!important; box-shadow:none!important; margin-bottom:18px!important; }
 html.android-native .violet-auth .auth-card h1 { color:var(--login-ink)!important; text-transform:none!important; font-weight:750!important; letter-spacing:-.035em!important; }
@@ -731,7 +729,7 @@ html.android-native .violet-auth .auth-card .auth-switch { border-top:1px solid 
  --custom-action:var(--palette-button-end,#156b9a);
  --premium-readable:linear-gradient(var(--gradient-angle),var(--palette-button-start,#19658d),var(--palette-button-end,#156b9a));
  --palette-chart-0:hsl(var(--custom-hue) 68% 48%);--palette-chart-1:hsl(calc(var(--custom-hue) + 36) 65% 63%);
- --palette-chart-2:hsl(calc(var(--custom-hue) - 36) 64% 39%);--palette-chart-3:hsl(calc(var(--custom-hue) + 68) 53% 72%);
+ --palette-chart-2:hsl(calc(var(--custom-hue) - 36) 64% 39%);--palette-chart-3:hsl(calc(var(--custom-hue) + 16) 24% 74%);
  --palette-chart-4:hsl(calc(var(--custom-hue) - 68) 59% 53%);--palette-chart-5:hsl(var(--custom-hue) 25% 76%);
 }
 :root.dark{--palette-accent:var(--palette-dark-accent,#8fd3ff);--emerald-active:var(--palette-accent);--emerald-active-bg:color-mix(in srgb,var(--palette-accent) 16%,var(--aurora-surface));}

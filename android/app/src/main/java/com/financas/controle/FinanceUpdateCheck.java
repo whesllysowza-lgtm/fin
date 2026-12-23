@@ -53,7 +53,7 @@ final class FinanceUpdateCheck {
   try{
    Intent open=new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
    PendingIntent pi=PendingIntent.getActivity(c,NOTIFICATION_ID,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-   Notification n=new NotificationCompat.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.stat_sys_download_done).setContentTitle("Nova atualização disponível").setContentText(version+" — abra o aplicativo para atualizar.").setAutoCancel(true).setContentIntent(pi).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build();
+   Notification n=FinanceNotification.builder(c,CHANNEL).setContentTitle("Nova atualização disponível").setContentText(version+" — abra o aplicativo para atualizar.").setAutoCancel(true).setContentIntent(pi).setVisibility(NotificationCompat.VISIBILITY_PRIVATE).build();
    c.getSystemService(NotificationManager.class).notify(NOTIFICATION_ID,n);
    prefs.edit().putLong("notified_version",code).apply();
   }catch(SecurityException ignored){}

@@ -113,7 +113,7 @@ test("rendered login and dashboard accents match persisted palette in both modes
    view.remove();
    for(const p of [{start:"#08756f",end:"#08756f",angle:135},{start:"#240000",end:"#d51c15",angle:135},{start:"#06543d",end:"#15966c",angle:90},{start:"#522099",end:"#d4a0ff",angle:180}]){
      saveDevicePalette(localStorage,p);applyPresentationTheme(root,readDevicePalette(localStorage));
-     const tokens=presentationTokens(p);
+     const tokens=presentationTokens(p.start==="#522099"?{start:"#08756f",end:"#08756f",angle:135}:p);
      for(const dark of [false,true]){
        root.classList.toggle("dark",dark);
        const expected=color(tokens[dark?"--palette-dark-accent":"--palette-light-accent"]);
@@ -165,4 +165,19 @@ test("Every install manifest and shortcut points at the petrol PNG files",()=>{
      assert.equal(png.readUInt32BE(16)+"x"+png.readUInt32BE(20),icon.sizes);
    }
  }
+});
+
+test("retired presets fall back to petrol while custom pairs survive",()=>{
+ const load=(start,end)=>readDevicePalette({getItem:()=>JSON.stringify({start,end,angle:90})});
+ for(const pair of ["56309a9462ce","29074b8e35e9","3d0b78b96bff","19082f7539cb","522099d4a0ff"]){
+   assert.deepEqual(load("#"+pair.slice(0,6),"#"+pair.slice(6)),{start:"#08756f",end:"#08756f",angle:135});
+ }
+ assert.deepEqual(load("#522099","#011234"),{start:"#522099",end:"#011234",angle:90});
+});
+test("retired Android launcher images use approved artwork",()=>{
+ const bytes=path=>readFileSync(new URL("../"+path,import.meta.url));
+ for(const path of ["android/app/src/main/res/drawable-nodpi/finance_premium_logo.jpg","android/app/src/main/res/drawable-nodpi/finance_premium_launcher_original.jpg"]){
+   assert.ok(bytes(path).equals(bytes("client/public/icons/premium-mobile.jpg")));
+ }
+ assert.doesNotMatch(read("client/src/aurora.css")+read("client/public/icons/finance-coin.svg"),/#(?:572aa1|793bd2|b28aff|7652b8|8773ff|29074b|522099)/i);
 });

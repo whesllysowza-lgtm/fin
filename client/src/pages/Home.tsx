@@ -9,7 +9,7 @@ import {syncStatus} from "@/lib/syncStatus";
 import {financePolicy} from "@/lib/financePolicy";
 import {invoicePreferenceKey,invoiceMode,invoiceAccountField,invoicePendingKey,invoicePreferenceDecision,invoiceMonthOptions,insertRegistration} from "@/lib/invoiceRegistration";
 import {dashboardFinance,originValidation} from "@/lib/batataFinance";
-import {applyPresentationTheme,saveDevicePalette} from "@/lib/presentationTheme";
+import {applyPresentationTheme,saveDevicePalette,retiredPreset} from "@/lib/presentationTheme";
 import { Capacitor, registerPlugin } from "@capacitor/core";
 import { FinanceBiometric, setVaultUser, offlineUser, restoreOnline, clearOfflineSession } from "@/lib/nativeBiometric";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
@@ -111,7 +111,7 @@ const appIconOptions: { id: AppIcon; label: string }[] = [{ id: "finance-wallet"
 const emptyMonthlySummary = (): MonthlySummary => ({ salary: 0, expenses: 0, card: 0 });
 
 const defaultPalette: ThemePalette = { primary: "#38a9e8", background: "#f0f9ff", card: "#d9f1ff", text: "#12344d" };
-const gradientPresets = [["Petróleo","#08756f","#08756f"],["Esmeralda","#06543d","#15966c"],["Oceano","#164492","#287bc2"],["Violeta","#56309a","#9462ce"],["Dourado","#795018","#ae8739"],["Rosé","#8f3155","#c45f89"],["Grafite","#303030","#606775"],["Turquesa","#075b61","#159b94"],["Rubi","#881c39","#bc4056"],["Safira","#293779","#6269bc"],["Logo Premium","#29074b","#8e35e9"],["Violeta Neon","#3d0b78","#b96bff"],["Ametista","#19082f","#7539cb"],["Lilás Premium","#522099","#d4a0ff"]];
+const gradientPresets = [["Petróleo","#08756f","#08756f"],["Esmeralda","#06543d","#15966c"],["Oceano","#164492","#287bc2"],["Dourado","#795018","#ae8739"],["Rosé","#8f3155","#c45f89"],["Grafite","#303030","#606775"],["Turquesa","#075b61","#159b94"],["Rubi","#881c39","#bc4056"],["Safira","#293779","#6269bc"],["Prata","#354e56","#4e6871"]];
 const validColor = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 function gradientEnd(primary:string) {const {h,s}=hexToHsl(primary);return hslToHex(h,Math.max(.25,s),.43); }
 function smartPalette(primary: string): ThemePalette {
@@ -1936,8 +1936,9 @@ export default function Home() {
     setUseBrand(false);
     setPalette(next);
   };
-  const chosenColor = useBrand || !validColor(palette.primary) ? "#08756f" : palette.primary;
-  const endColor = useBrand ? "#08756f" : validColor(palette.end) ? palette.end : gradientEnd(chosenColor);
+  const brandActive = useBrand || retiredPreset(palette.primary,palette.end);
+  const chosenColor = brandActive || !validColor(palette.primary) ? "#08756f" : palette.primary;
+  const endColor = brandActive ? "#08756f" : validColor(palette.end) ? palette.end : gradientEnd(chosenColor);
   const gradientAngle = [90,135,180].includes(palette.angle || 0) ? palette.angle! : 135;
   // Wait for the account's palette to hydrate; never overwrite the pre-login palette with a loading default.
   useEffect(()=>{

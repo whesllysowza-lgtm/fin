@@ -7,8 +7,17 @@ export function normalizeDevicePalette(value: unknown): DevicePalette {
   const v = value as Partial<DevicePalette> | null;
   return {start:validHex(v?.start)?v.start.toLowerCase():defaultDevicePalette.start,end:validHex(v?.end)?v.end.toLowerCase():defaultDevicePalette.end,angle:[90,135,180].includes(v?.angle ?? 0)?v!.angle!:135};
 }
+// Map discontinued preset pairs only. Keep the account's saved settings intact.
+const retiredPairs = new Set(["56309a9462ce","29074b8e35e9","3d0b78b96bff","19082f7539cb","522099d4a0ff"]);
+export function retiredPreset(start?:string,end?:string){
+  return !!start && !!end && validHex(start) && validHex(end) &&
+    retiredPairs.has((start.slice(1)+end.slice(1)).toLowerCase());
+}
 export function readDevicePalette(storage: Pick<Storage,"getItem">): DevicePalette {
-  try {return normalizeDevicePalette(JSON.parse(storage.getItem(devicePaletteKey)||"null"));} catch {return {...defaultDevicePalette};}
+  try {
+    const p=normalizeDevicePalette(JSON.parse(storage.getItem(devicePaletteKey)||"null"));
+    return retiredPreset(p.start,p.end)?{...defaultDevicePalette}:p;
+  } catch {return {...defaultDevicePalette};}
 }
 export function saveDevicePalette(storage: Pick<Storage,"setItem">, value: DevicePalette) {
   try {storage.setItem(devicePaletteKey,JSON.stringify(normalizeDevicePalette(value)));} catch {}

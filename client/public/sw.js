@@ -1,4 +1,4 @@
-const CACHE_NAME = "financas-wesly-v28";
+const CACHE_NAME = "financas-wesly-v29";
 const CACHE_PREFIX = "financas-wesly-";
 const APP_SHELL = ["/icons/premium-petrol-web-192.png", "/icons/premium-petrol-web-512.png", "/icons/premium-petrol-web-maskable.png", "/", "/icons/premium-mobile.jpg", "/icons/premium-web.svg", "/manifest.webmanifest", "/icons/finance-icon.svg", "/icons/finance-wallet.svg", "/icons/finance-chart.svg", "/icons/finance-coin.svg", "/icons/finance-piggy.svg", "/icons/finance-wallet-192.png", "/icons/finance-wallet-512.png", "/icons/finance-chart-192.png", "/icons/finance-chart-512.png", "/icons/finance-coin-192.png", "/icons/finance-coin-512.png", "/icons/finance-piggy-192.png", "/icons/finance-piggy-512.png", "/manifests/finance-wallet.webmanifest", "/manifests/finance-chart.webmanifest", "/manifests/finance-coin.webmanifest", "/manifests/finance-piggy.webmanifest"];
 

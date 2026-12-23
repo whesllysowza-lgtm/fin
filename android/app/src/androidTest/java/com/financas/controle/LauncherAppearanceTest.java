@@ -21,6 +21,13 @@ import java.util.List;
 public class LauncherAppearanceTest {
  @Test public void permanentLauncherIgnoresPreviouslyEnabledColorAliases(){
    Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+   for (String channel : new String[]{FinanceUpdateCheck.CHANNEL, FinanceReminderReceiver.CHANNEL}) {
+     android.app.Notification notification = FinanceNotification.builder(context,channel).setContentTitle("Teste").build();
+     assertEquals(R.drawable.ic_finance_status, notification.getSmallIcon().getResId());
+     assertEquals(Color.rgb(8,117,111),notification.color);
+     assertNotNull(notification.getLargeIcon());
+     assertPetrolAndSilver(render(notification.getLargeIcon().loadDrawable(context)));
+   }
    PackageManager pm=context.getPackageManager();
    Intent query=new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(context.getPackageName());
    String[] legacy={"Premium","Original","Red","Orange","Gold","Green","Emerald","Teal","Blue","Indigo","Violet","Pink","Ruby"};
