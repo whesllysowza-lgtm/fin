@@ -1,10 +1,11 @@
-import {sumMoney,type RecordedEntry} from "./financeSafety.ts";
-type PosterEntry=RecordedEntry&{purchaseDate?:string};
+import {sharedPurchase,type ShareEntry as PosterEntry} from "./invoiceShare.ts";
+import {sumMoney} from "./financeSafety.ts";
+
 const currency=new Intl.NumberFormat("pt-BR",{style:"currency",currency:"BRL"});
 const clean=(s:string)=>s.replace(/\s+/g," ").trim();
 export function invoicePosterData(person:string,month:string,rows:readonly PosterEntry[]){
  if(!person.trim()||!rows.length||rows.some(r=>r.person!==person||!Number.isFinite(r.value)||r.value<=0))throw Error("Fatura individual inválida.");
- return {person:clean(person),month,items:rows.map((r,i)=>({label:(i+1)+". "+clean(r.origin)+" / "+clean(r.expense),date:r.purchaseDate&&/^\d{4}-\d{2}-\d{2}$/.test(r.purchaseDate)?r.purchaseDate.split("-").reverse().join("/"):"",value:currency.format(r.value)})),total:currency.format(sumMoney(rows.map(r=>r.value)))};
+ return {person:clean(person),month,items:rows.map((r,i)=>({label:(i+1)+". "+sharedPurchase(r).name,detail:sharedPurchase(r).detail,date:r.purchaseDate&&/^\d{4}-\d{2}-\d{2}$/.test(r.purchaseDate)?r.purchaseDate.split("-").reverse().join("/"):"",value:currency.format(r.value)})),total:currency.format(sumMoney(rows.map(r=>r.value)))};
 }
 export async function renderInvoicePoster(person:string,month:string,rows:readonly PosterEntry[]):Promise<Blob>{
  const data=invoicePosterData(person,month,rows);
@@ -17,10 +18,10 @@ export async function renderInvoicePoster(person:string,month:string,rows:readon
   if(line)lines.push(line);return lines;
  };
  const name=wrap(data.person,620,font(86,true));
- const items=data.items.map(r=>({...r,lines:wrap(r.label,565,font(32,true))}));
- const rowHeight=(r:typeof items[number])=>Math.max(108,r.lines.length*40+(r.date?32:0)+68);
+ const items=data.items.map(r=>({...r,lines:wrap(r.label,812,font(36,true))}));
+ const rowHeight=(r:typeof items[number])=>r.lines.length*46+76;
  const pillY=385+name.length*98;
- const start=pillY+143;
+ const start=Math.max(730,pillY+154);
  const end=start+items.reduce((n,r)=>n+rowHeight(r),0);
  const height=Math.max(1350,end+225);
  if(height>16000)throw Error("Fatura extensa demais para uma imagem. Use a mensagem de texto para enviar todos os itens.");
@@ -50,19 +51,20 @@ export async function renderInvoicePoster(person:string,month:string,rows:readon
  const avatarBg=ctx.createRadialGradient(190,ay,14,190,ay,123);avatarBg.addColorStop(0,"#471b68");avatarBg.addColorStop(1,"#160326");ctx.fillStyle=avatarBg;ctx.fill();ctx.strokeStyle="#e526ff";ctx.lineWidth=4;ctx.shadowColor="#c900ff";ctx.shadowBlur=20;ctx.stroke();ctx.restore();
  ctx.fillStyle=linear(190,ay-78,190,ay+78,[[0,"#f2d6ff"],[1,"#a15be9"]]);ctx.beginPath();ctx.arc(190,ay-32,38,0,Math.PI*2);ctx.fill();
  ctx.beginPath();ctx.moveTo(118,ay+72);ctx.quadraticCurveTo(124,ay+15,190,ay+15);ctx.quadraticCurveTo(256,ay+15,262,ay+72);ctx.quadraticCurveTo(262,ay+84,250,ay+84);ctx.lineTo(130,ay+84);ctx.quadraticCurveTo(118,ay+84,118,ay+72);ctx.fill();
- line(347,385,347,Math.max(820,end-18),linear(347,385,347,Math.max(820,end-18),[[0,"#ab24f6"],[1,"#400070"]]),3);
+ line(347,385,347,start-50,linear(347,385,347,start-50,[[0,"#ab24f6"],[1,"#400070"]]),3);
  name.forEach((v,i)=>text(v,393,437+i*98,86,true,"#fff","left",600));
  rounded(385,pillY,600,108,54,linear(385,pillY,985,pillY+108,[[0,"#b800e8"],[.5,"#8500c9"],[1,"#42007d"]]),"#c529ff",3,10);
  text("Total: "+data.total,685,pillY+54,57,true,"#fff","center",548);
  const cardIcon=(x:number,y:number)=>{rounded(x,y,57,40,8,null,"#fff",3);line(x+3,y+13,x+54,y+13,"#fff",3);line(x+10,y+29,x+22,y+29,"#fff",3);};
  let y=start;
  for(const item of items){
-  const h=rowHeight(item);cardIcon(391,y+9);
-  item.lines.forEach((v,i)=>text(v,462,y+25+i*40,32,true,"#fff","left",565));
-  const valueY=y+item.lines.length*40+22;
-  if(item.date)text(item.date,462,valueY,24,false,"#cdb9e3","left",235);
+  const h=rowHeight(item);cardIcon(89,y+6);
+  item.lines.forEach((v,i)=>text(v,170,y+26+i*46,36,true,"#fff","left",812));
+  const valueY=y+item.lines.length*46+24;
+  const caption=[item.detail,item.date].filter(Boolean).join(" · ");
+  if(caption)text(caption,170,valueY,29,false,"#d7afea","left",510);
   text(item.value,1003,valueY,36,true,"#fff","right",300);
-  line(391,y+h-12,1003,y+h-12,linear(391,y+h-12,1003,y+h-12,[[0,"#341747"],[.5,"#b862e9"],[1,"#341747"]]),2);y+=h;
+  line(89,y+h-12,1003,y+h-12,linear(89,y+h-12,1003,y+h-12,[[0,"#341747"],[.5,"#b862e9"],[1,"#341747"]]),2);y+=h;
  }
  const footerY=height-205;
  rounded(32,footerY,1016,143,64,linear(32,footerY,1048,footerY+143,[[0,"#230831"],[.5,"#12031e"],[1,"#290444"]]),"#7125a0",2);

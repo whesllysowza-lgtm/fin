@@ -446,3 +446,20 @@ test("Local import reads decimal comma and quoted CSV and excludes credits",()=>
  assert.deepEqual(readLines(['date,title,amount','2027-01-02,"Nome, Loja",25.90','2027-01-03,Estorno,-25.90'],false).out,[{title:"Nome, Loja",cost:2590}]);
  assert.equal(readLines(["title amount","Netflix Entretenimento 25,9","Total 25,9"],true).out.length,1);
 });
+
+test("Purchase names and installment numbers survive both share formats",()=>{
+ const month="Janeiro 2027";
+ const base={person:"A",origin:"CARTÃO",expense:"FATURA"};
+ const rows=[{...base,id:1,purchaseName:"Loja Azul - Parcela 5/10",value:45},{...base,id:2,purchaseName:"Netflix Entretenimento",value:12.95},{...base,id:3,purchaseType:"Mercado",value:4},{...base,id:4,person:"B",purchaseName:"Outra pessoa",value:50}];
+ const result=individualInvoiceMessage(rows,{},month,month,"A");
+ const poster=invoicePosterData("A",month,result.rows);
+ assert.deepEqual(poster.items.map(x=>x.label),["1. Loja Azul","2. Netflix Entretenimento","3. Mercado"]);
+ assert.equal(poster.items[0].detail,"Parcela 5/10");
+ assert.equal(poster.items[1].detail,"Assinatura mensal");
+ assert.equal(result.total,61.95);
+ assert.ok(result.message.includes("Loja Azul · Parcela 5/10"));
+ assert.ok(result.message.includes("Netflix Entretenimento · Assinatura mensal"));
+ assert.ok(!result.message.includes("Outra pessoa"));
+ const next=invoiceProjection(rows,{},month,"Fevereiro 2027").rows;
+ assert.equal(invoicePosterData("A","Fevereiro 2027",next).items[0].detail,"Parcela 6/10");
+});
