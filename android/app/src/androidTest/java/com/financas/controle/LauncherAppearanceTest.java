@@ -33,6 +33,10 @@ public class LauncherAppearanceTest {
    String[] legacy={"Premium","Original","Red","Orange","Gold","Green","Emerald","Teal","Blue","Indigo","Violet","Pink","Ruby"};
    android.content.ComponentName canonical=new android.content.ComponentName(context.getPackageName(),"com.financas.controle.LauncherPremiumPetrol");
    try{
+     android.content.ComponentName host = new android.content.ComponentName(context, MainActivity.class);
+     assertPetrolAndSilver(render(pm.getApplicationIcon(context.getPackageName())));
+     assertPetrolAndSilver(render(pm.getActivityIcon(host)));
+     assertPetrolAndSilver(render(pm.getActivityLogo(host)));
      assertPermanentLauncher(context,pm,query,canonical);
      for(String tone:legacy){
        android.content.ComponentName old=new android.content.ComponentName(context.getPackageName(),"com.financas.controle.Launcher"+tone);

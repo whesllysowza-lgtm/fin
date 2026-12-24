@@ -116,6 +116,10 @@ test("rendered login and dashboard accents match persisted palette in both modes
      const tokens=presentationTokens(p.start==="#522099"?{start:"#08756f",end:"#08756f",angle:135}:p);
      for(const dark of [false,true]){
        root.classList.toggle("dark",dark);
+       for(const selector of ["body",".auth-screen.palette-auth",".sheet-app.aurora-app"]){
+         const bg=getComputedStyle(document.querySelector(selector));
+         check(bg.backgroundColor===color(dark?"#000000":"#f0f5f6")&&bg.backgroundImage==="none","Unexpected canvas color "+selector+" "+bg.backgroundColor);
+       }
        const expected=color(tokens[dark?"--palette-dark-accent":"--palette-light-accent"]);
        const sync=getComputedStyle(document.querySelector("#sync"));
        const login=getComputedStyle(document.querySelector("#login"));
@@ -157,6 +161,8 @@ test("rendered login and dashboard accents match persisted palette in both modes
 test("Every install manifest and shortcut points at the petrol PNG files",()=>{
  for(const name of ["manifest",...["wallet","chart","coin","piggy"].map(id=>"manifests/finance-"+id)]){
    const m=JSON.parse(read("client/public/"+name+".webmanifest"));
+   assert.equal(m.background_color,"#000000");
+   assert.equal(m.theme_color,"#000000");
    assert.ok(m.icons.some(icon=>icon.purpose==="maskable"));
    for(const icon of [...m.icons,...(m.shortcuts||[]).flatMap(s=>s.icons)]){
      assert.ok(icon.src.startsWith("/icons/premium-petrol-web-"));

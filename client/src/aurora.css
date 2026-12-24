@@ -778,8 +778,10 @@ html.android-native .auth-logo[data-logo-error=true]::after{background:#075761!i
 
 /* Petrol brand, including the shared purchase fields in the edit dialog. */
 :root { --aurora-base:#f0f5f6;--aurora-surface:#fff;--aurora-glass:#fff;--aurora-border:#cbdadc;--aurora-ink:#132c34;--aurora-muted:#50636a }
-:root.dark { --aurora-base:#0f191f;--aurora-surface:#17262e;--aurora-glass:#17262e;--aurora-border:#324750;--aurora-ink:#f1f6f8;--aurora-muted:#b4c7ce }
+:root.dark { --aurora-base:#000000;--aurora-surface:#101010;--aurora-glass:#101010;--aurora-border:#353535;--aurora-ink:#fafafa;--aurora-muted:#bdbdbd }
 .dark .sheet-app.aurora-app .premium-menu,.sheet-app.aurora-app .sheet-topbar {background:var(--aurora-surface)!important}
+html.dark .sheet-app.aurora-app .sheet-topbar {background:var(--aurora-base)!important}
+.auth-screen.palette-auth .auth-card .premium-passkey-button svg {color:var(--palette-accent)!important;filter:none!important}
 .sheet-app.aurora-app .sync-strip {padding:0 4px!important;background:transparent!important;border:0!important;color:var(--aurora-muted)!important}
 .sheet-app.aurora-app .sync-strip button {border:0!important;min-width:44px;min-height:44px;color:var(--theme-primary)!important}
 .sheet-app.aurora-app .register-view {width:100%;max-width:600px;margin:auto;min-width:0}
