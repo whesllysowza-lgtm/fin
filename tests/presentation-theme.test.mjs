@@ -51,6 +51,11 @@ test("launch aliases are one default, same activity and same logo artwork, no vo
  const nativeLogo=readFileSync(new URL("../android/app/src/main/res/drawable-nodpi/finance_premium_petrol.png",import.meta.url));
  const identity=readFileSync(new URL("../android/app/src/main/res/mipmap-nodpi/ic_financas_petroleo.png",import.meta.url));
  assert.ok(identity.equals(nativeLogo));
+ const adaptive=read("android/app/src/main/res/mipmap-anydpi-v26/ic_financas_petroleo.xml");
+ assert.ok(adaptive.includes("<adaptive-icon") && adaptive.includes("@color/finance_icon_background") && adaptive.includes("@drawable/finance_icon_foreground"));
+ const foreground=read("android/app/src/main/res/drawable-v26/finance_icon_foreground.xml");
+ assert.ok(foreground.includes("@drawable/finance_premium_petrol"));
+ assert.ok(read("android/app/src/main/res/values/finance_brand.xml").includes("#00545A"));
  for(const tag of ["application","activity"]){
    const opening=manifest.split("<"+tag)[1].split(">")[0];
    for(const key of ["icon","roundIcon","logo"])assert.ok(opening.includes('android:'+key+'="@mipmap/ic_financas_petroleo"'));

@@ -37,7 +37,14 @@ public class LauncherAppearanceTest {
      int identity=R.mipmap.ic_financas_petroleo;
      assertEquals(identity,context.getApplicationInfo().icon);
      assertEquals(identity,pm.getActivityInfo(host,0).getIconResource());
-     assertTrue(render(pm.getApplicationIcon(context.getPackageName())).sameAs(render(context.getDrawable(R.drawable.finance_premium_petrol))));
+     Drawable appIcon=pm.getApplicationIcon(context.getPackageName());
+     if (android.os.Build.VERSION.SDK_INT >= 26) {
+       assertTrue(appIcon instanceof android.graphics.drawable.AdaptiveIconDrawable);
+       assertTrue(pm.getActivityIcon(host) instanceof android.graphics.drawable.AdaptiveIconDrawable);
+       assertTrue(pm.getActivityLogo(host) instanceof android.graphics.drawable.AdaptiveIconDrawable);
+     }
+     assertTrue(render(appIcon).sameAs(render(context.getDrawable(identity))));
+     assertPetrolAndSilver(render(context.getDrawable(R.drawable.finance_premium_petrol)));
      assertPetrolAndSilver(render(pm.getApplicationIcon(context.getPackageName())));
      assertPetrolAndSilver(render(pm.getActivityIcon(host)));
      assertPetrolAndSilver(render(pm.getActivityLogo(host)));

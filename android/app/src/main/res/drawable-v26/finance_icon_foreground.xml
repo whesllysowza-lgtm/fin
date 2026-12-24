@@ -1,0 +1,4 @@
+<!-- Keep the silver mark inside the mask when Android expands the adaptive layers. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/finance_premium_petrol"
+    android:inset="20.5%" />

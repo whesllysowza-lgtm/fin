@@ -31,10 +31,10 @@ test "$first_install" = "$after_upgrade"
 echo '::notice::Official APK updated the previous signed version in place.'
 bash mobile/test-keyboard.sh
 
-# Also reproduce an upgrade from the last release with the drawable-based application icon.
-baseline="$RUNNER_TEMP/finance-1.95.apk"
-curl -fsSL --retry 3 --max-time 90 "https://github.com/whesllysowza-lgtm/fin/releases/download/android-v106/Financas-Premium.apk" -o "$baseline"
-echo "146250e6f23fdba97ed1af1543628348dc7ded48b3c8b0b5c86a1e528bd5c7bf  $baseline" | sha256sum -c -
+# Also reproduce an upgrade from the last release with the static mipmap icon.
+baseline="$RUNNER_TEMP/finance-1.96.apk"
+curl -fsSL --retry 3 --max-time 90 "https://github.com/whesllysowza-lgtm/fin/releases/download/android-v107/Financas-Premium.apk" -o "$baseline"
+echo "bae4101a268f50fe5f1d63e6da973ffda00331f33928cd4942fdb0f2450a1fb4  $baseline" | sha256sum -c -
 adb uninstall "$app"
 adb install "$baseline"
 adb shell am start -W -n "$app/com.financas.controle.LauncherPremiumPetrol"
@@ -42,7 +42,7 @@ adb shell input keyevent KEYCODE_HOME
 adb install -r "$signed_apk"
 adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$app" | grep -F 'LauncherPremiumPetrol'
 adb shell am start -W -n "$app/com.financas.controle.LauncherPremiumPetrol" | grep -F 'Status: ok'
-echo '::notice::Signed upgrade from 1.95 launched successfully.'
+echo '::notice::Signed upgrade from 1.96 launched successfully.'
 
 # Switch the disposable emulator to the debug build for instrumentation.
 adb uninstall "$app"

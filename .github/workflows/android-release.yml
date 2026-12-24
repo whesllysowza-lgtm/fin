@@ -100,7 +100,9 @@ jobs:
           "$aapt" dump badging "$apk" > "$RUNNER_TEMP/badging.txt"
           "$aapt" dump resources "$apk" > "$RUNNER_TEMP/resources.txt"
           grep -F 'drawable/finance_premium_launcher_original' "$RUNNER_TEMP/resources.txt"
-          python3 - "$apk" "$RUNNER_TEMP/badging.txt" <<'PY'
+          grep -F 'mipmap/ic_financas_petroleo' "$RUNNER_TEMP/resources.txt"
+          python3 - "$apk" "$RUNNER_TEMP/badging.txt" "$aapt" <<'PY'
+          import subprocess
           import sys, re, zipfile
           from pathlib import Path
           from PIL import Image
@@ -111,6 +113,10 @@ jobs:
               assert paths, 'Launcher icon missing from manifest'
               for p in set(paths):
                   data=z.read(p)
+                  if p.endswith(".xml"):
+                      tree=subprocess.check_output([sys.argv[3],"dump","xmltree",sys.argv[1],p],text=True)
+                      assert all("E: "+node in tree for node in ("adaptive-icon","background","foreground")), "Invalid adaptive icon"
+                      continue
                   with Image.open(BytesIO(data)) as im:
                       im.load()
                       assert min(im.size)>=48, 'Launcher image too small'
