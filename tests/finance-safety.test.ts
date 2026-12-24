@@ -236,7 +236,7 @@ test("payment list uses the selected invoice period without moving ordinary expe
  assert.equal(financialPeriod(rows,archive,"Dezembro 2026","Dezembro 2026","Wesly").card,0);
 });
 
-import {financePolicy} from "../client/src/lib/financePolicy.ts";
+import {financePolicy,financialInsights} from "../client/src/lib/financePolicy.ts";
 test("central policy: 2400 independent scenarios across 12 month boundaries and profiles",()=>{
  let seed=81;const rnd=(n:number)=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed%n;};
  const months=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
@@ -541,4 +541,35 @@ test("Expense input and central amounts use the same decimal and thousands separ
   assert.equal(amount(s),c);assert.equal(Math.round(parseMoney(s)*100),c);
  }
  for(const s of ["0.001","1,234","1.1234"]){assert.ok(Number.isNaN(amount(s)));assert.ok(Number.isNaN(parseMoney(s)))}
+});
+
+test("Visão financeira: December bills and the selected January invoice appear once for Wesly",()=>{
+ const dec="Dezembro 2026",jan="Janeiro 2027";
+ const bills=[595,100,85,85,28].map((v,i)=>buy(i,v,"Wesly","DESPESAS SIMPLES",["CASA","PAI","ACADEMIA","INTERNET","ÁGUA"][i]));
+ const charges=[123.62,12.95,83.33,71,174.90,150].map((v,i)=>buy(10+i,v));
+ const input={accountId:"test",person:"Wesly",salaryPerson:"Wesly",currentMonth:dec,entries:[...bills,buy(9,33)],archivedData:{[jan]:[...charges,buy(16,42,"Pai")]},summaries:{},paidExpenses:{},balanceInvoiceMonth:jan};
+ const before=JSON.stringify(input);
+ const view=financialInsights(financePolicy(input,dec));
+ assert.equal(view.invoiceMonth,jan);
+ assert.equal(view.rows.length,11);
+ assert.equal(view.rows.filter(x=>x.billed).length,6);
+ assert.equal(view.groups.find(x=>x.name==="FATURA")?.value,615.80);
+ assert.equal(view.chartTotal,1508.80);
+ assert.equal(financialInsights(financePolicy({...input,person:"Pai"},dec)).chartTotal,42);
+ assert.equal(financialInsights(financePolicy({...input,balanceInvoiceMonth:undefined},dec)).chartTotal,926);
+ assert.equal(financialInsights(financePolicy({...input,balanceInvoiceMonth:"Fevereiro 2027"},dec)).chartTotal,893);
+ assert.equal(JSON.stringify(input),before);
+});
+
+test("Visão financeira: small net invoice stays visible with many categories and credits",()=>{
+ const month="Janeiro 2027";
+ const simple=Array.from({length:8},(_,i)=>buy(i,10,"Wesly","CONTA SIMPLES","Conta "+i));
+ const card=buy(10,6,"Wesly","Cartão","Futura");
+ const input={accountId:"test",person:"Wesly",salaryPerson:"Wesly",currentMonth:month,entries:[...simple,card,card,{...buy(11,5),kind:"ESTORNO"},{...buy(12,15),status:"CANCELADO"}],archivedData:{},summaries:{},paidExpenses:{},balanceInvoiceMonth:month};
+ const view=financialInsights(financePolicy(input,month));
+ assert.equal(view.groups.length,6);
+ assert.equal(view.groups.find(x=>x.name==="FATURA")?.value,1);
+ assert.equal(view.chartTotal,81);
+ assert.equal(view.rows.length,10);
+ assert.equal(view.rows[0].entry.value,-5);
 });
