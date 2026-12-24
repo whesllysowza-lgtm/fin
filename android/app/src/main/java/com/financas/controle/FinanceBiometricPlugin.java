@@ -19,6 +19,14 @@ import org.json.JSONObject;
 
 @CapacitorPlugin(name="FinanceBiometric")
 public class FinanceBiometricPlugin extends Plugin {
+ private String biometricSubtitle(){
+   Context context=getContext();
+   try{
+     String version=context.getPackageManager().getPackageInfo(context.getPackageName(),0).versionName;
+     if(version!=null && !version.isEmpty())return "Finanças Premium · "+version;
+   }catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
+   return "Finanças Premium";
+ }
  private static final String LEGACY_ALIAS="finance_session_v2";
  private static final String PREFIX="finance_session_v3_";
  private volatile boolean pending=false;
@@ -109,7 +117,7 @@ public class FinanceBiometricPlugin extends Plugin {
       }
       @Override public void onAuthenticationError(int code,CharSequence message){pending=false;if(enroll){try{store().deleteEntry(keyAlias);}catch(Exception ignored){}}call.reject(message.toString());}
      });
-     prompt.authenticate(new BiometricPrompt.PromptInfo.Builder().setTitle(enroll?"Cadastrar Digital":"Entrar Com Digital").setSubtitle("Finanças Premium").setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).setNegativeButtonText("Cancelar").build(),new BiometricPrompt.CryptoObject(cipher));
+     prompt.authenticate(new BiometricPrompt.PromptInfo.Builder().setTitle(enroll?"Cadastrar Digital":"Entrar Com Digital").setSubtitle(biometricSubtitle()).setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG).setNegativeButtonText("Cancelar").build(),new BiometricPrompt.CryptoObject(cipher));
     }catch(Exception e){pending=false;if(enroll){try{store().deleteEntry(keyAlias);}catch(Exception ignored){}}call.reject("Não foi possível acessar a chave biométrica. Use sua senha.");}
    });
  }

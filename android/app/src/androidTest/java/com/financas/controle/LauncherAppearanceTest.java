@@ -34,6 +34,10 @@ public class LauncherAppearanceTest {
    android.content.ComponentName canonical=new android.content.ComponentName(context.getPackageName(),"com.financas.controle.LauncherPremiumPetrol");
    try{
      android.content.ComponentName host = new android.content.ComponentName(context, MainActivity.class);
+     int identity=R.mipmap.ic_financas_petroleo;
+     assertEquals(identity,context.getApplicationInfo().icon);
+     assertEquals(identity,pm.getActivityInfo(host,0).getIconResource());
+     assertTrue(render(pm.getApplicationIcon(context.getPackageName())).sameAs(render(context.getDrawable(R.drawable.finance_premium_petrol))));
      assertPetrolAndSilver(render(pm.getApplicationIcon(context.getPackageName())));
      assertPetrolAndSilver(render(pm.getActivityIcon(host)));
      assertPetrolAndSilver(render(pm.getActivityLogo(host)));
@@ -51,7 +55,7 @@ public class LauncherAppearanceTest {
    }catch(PackageManager.NameNotFoundException e){throw new AssertionError(e);}
  }
  private void assertPermanentLauncher(Context context,PackageManager pm,Intent query,android.content.ComponentName canonical){
-   int expected=R.drawable.finance_premium_petrol;
+   int expected=R.mipmap.ic_financas_petroleo;
    List<ResolveInfo> results=pm.queryIntentActivities(query,0);
    assertEquals("Only one discoverable launcher",1,results.size());
    assertEquals(canonical.getClassName(),results.get(0).activityInfo.name);

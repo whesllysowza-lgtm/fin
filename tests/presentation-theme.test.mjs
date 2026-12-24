@@ -41,14 +41,20 @@ test("launch aliases are one default, same activity and same logo artwork, no vo
  assert.ok(discoverable[0].includes('android:enabled="true"'));
  for(const alias of aliases){
    assert.ok(alias.includes('android:targetActivity="com.financas.controle.MainActivity"'));
-   assert.ok(alias.includes('android:icon="@drawable/finance_premium_petrol"'));
-   assert.ok(alias.includes('android:roundIcon="@drawable/finance_premium_petrol"'));
+   assert.ok(alias.includes('android:icon="@mipmap/ic_financas_petroleo"'));
+   assert.ok(alias.includes('android:roundIcon="@mipmap/ic_financas_petroleo"'));
  }
  for(const tone of [...launcherTones,"Premium"]){
    const alias=aliases.find(x=>x.includes('Launcher'+tone+'"'));assert.ok(alias,tone);
    assert.doesNotMatch(alias,/android.intent.category.LAUNCHER/);
  }
  const nativeLogo=readFileSync(new URL("../android/app/src/main/res/drawable-nodpi/finance_premium_petrol.png",import.meta.url));
+ const identity=readFileSync(new URL("../android/app/src/main/res/mipmap-nodpi/ic_financas_petroleo.png",import.meta.url));
+ assert.ok(identity.equals(nativeLogo));
+ for(const tag of ["application","activity"]){
+   const opening=manifest.split("<"+tag)[1].split(">")[0];
+   for(const key of ["icon","roundIcon","logo"])assert.ok(opening.includes('android:'+key+'="@mipmap/ic_financas_petroleo"'));
+ }
  const webLogo=readFileSync(new URL("../client/public/icons/premium-mobile.jpg",import.meta.url));
  assert.equal(nativeLogo.subarray(0,4).toString("hex"),"89504e47");
  assert.equal(webLogo.subarray(0,2).toString("hex"),"ffd8");

@@ -3,10 +3,10 @@
 
     <application
         android:allowBackup="false" android:usesCleartextTraffic="false"
-        android:icon="@drawable/finance_premium_petrol"
+        android:icon="@mipmap/ic_financas_petroleo"
         android:label="@string/app_name"
-        android:logo="@drawable/finance_premium_petrol"
-        android:roundIcon="@drawable/finance_premium_petrol"
+        android:logo="@mipmap/ic_financas_petroleo"
+        android:roundIcon="@mipmap/ic_financas_petroleo"
         android:supportsRtl="true"
         android:theme="@style/AppTheme.NoActionBar">
 
@@ -14,9 +14,9 @@
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name="com.financas.controle.MainActivity"
             android:label="@string/title_activity_main"
-            android:icon="@drawable/finance_premium_petrol"
-            android:roundIcon="@drawable/finance_premium_petrol"
-            android:logo="@drawable/finance_premium_petrol"
+            android:icon="@mipmap/ic_financas_petroleo"
+            android:roundIcon="@mipmap/ic_financas_petroleo"
+            android:logo="@mipmap/ic_financas_petroleo"
             android:theme="@style/AppTheme.NoActionBar"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustPan"
@@ -28,7 +28,7 @@
         <activity-alias android:name="com.financas.controle.LauncherPremiumPetrol"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="true" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -39,67 +39,67 @@
         <activity-alias android:name="com.financas.controle.LauncherPremium"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="true" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherOriginal"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="true" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherRed"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherOrange"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherGold"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherGreen"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherEmerald"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherTeal"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherBlue"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherIndigo"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherViolet"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherPink"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
         <activity-alias android:name="com.financas.controle.LauncherRuby"
             android:targetActivity="com.financas.controle.MainActivity"
             android:enabled="false" android:exported="true"
-            android:label="@string/app_name" android:icon="@drawable/finance_premium_petrol" android:roundIcon="@drawable/finance_premium_petrol">
+            android:label="@string/app_name" android:icon="@mipmap/ic_financas_petroleo" android:roundIcon="@mipmap/ic_financas_petroleo">
         </activity-alias>
 
         <service android:name="com.financas.controle.FinanceUpdateJob" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="true" />
